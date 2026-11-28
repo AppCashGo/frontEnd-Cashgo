@@ -108,6 +108,17 @@
   object-fit: cover;
 }
 
+.welcomeFrame {
+  width: min(100%, 34rem);
+  aspect-ratio: 883 / 439;
+}
+
+.welcomeFrame .showcaseImage {
+  position: absolute;
+  inset: 0;
+  object-fit: contain;
+}
+
 .showcaseCopy {
   display: grid;
   gap: 0.65rem;
@@ -464,6 +475,10 @@
 
   .showcaseFrame {
     width: min(100%, 18rem);
+  }
+
+  .welcomeFrame {
+    width: min(100%, 22rem);
   }
 
   .landingContent { grid-row: 1; padding-bottom: 1.65rem; }

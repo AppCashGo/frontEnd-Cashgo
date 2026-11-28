@@ -1,5 +1,6 @@
 import { useDeferredValue, useEffect, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
+import { ConfirmationArtwork } from '@/shared/components/ui/ConfirmationArtwork'
 import {
   Banknote,
   BellRing,
@@ -552,7 +553,10 @@ export function CustomersPage() {
   ) : null
 
   const paymentStatus = quickPaymentFeedback ? (
-    <p className={styles.quickPaymentFeedback} role="status">{quickPaymentFeedback}</p>
+    <div className={styles.quickPaymentFeedback} role="status">
+      <ConfirmationArtwork kind="payment" />
+      <span>{quickPaymentFeedback}</span>
+    </div>
   ) : null
 
   if (isRetailPreset) {

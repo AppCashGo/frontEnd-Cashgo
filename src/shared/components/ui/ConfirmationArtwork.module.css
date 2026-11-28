@@ -1,0 +1,11 @@
+.artwork {
+  display: block;
+  width: var(--confirmation-artwork-size, 3.5rem);
+  flex: 0 0 auto;
+}
+
+.artwork img {
+  display: block;
+  width: 100%;
+  height: auto;
+}

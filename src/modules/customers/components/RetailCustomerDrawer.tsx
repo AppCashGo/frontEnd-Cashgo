@@ -1,4 +1,5 @@
 import { RecordActions } from '@/shared/components/ui/RecordActions'
+import { ConfirmationArtwork } from '@/shared/components/ui/ConfirmationArtwork'
 import { CustomerPurchaseProduct } from '@/modules/customers/components/CustomerPurchaseProduct'
 import { SalesCustomerAvatar } from '@/modules/sales/components/SalesVisuals'
 import { SearchableSelect } from '@/shared/components/ui/SearchableSelect'
@@ -98,6 +99,8 @@ type PaymentReceiptState = {
   paymentIds: string[]
   saleNumbers: string[]
   amount: number
+  remaining: number
+  isPortfolioPayment: boolean
 }
 
 type CustomerDetailTab = 'summary' | 'receivables' | 'payments' | 'history'
@@ -1267,12 +1270,14 @@ export function RetailCustomerDrawer({
 
     let paymentIds: string[]
     let saleNumbers: string[]
+    let remaining: number
 
     try {
       if (isOldestPayment) {
         const result = await onRegisterOldestPayment(customer.id, input)
         paymentIds = result.allocations.map((allocation) => allocation.paymentId)
         saleNumbers = result.allocations.map((allocation) => allocation.saleNumber)
+        remaining = Math.max(totalOutstanding - result.amount, 0)
       } else {
         const updatedReceivable = await onRegisterPayment(selectedReceivable!.id, input)
         const createdPayment = updatedReceivable.payments[updatedReceivable.payments.length - 1]
@@ -1281,6 +1286,7 @@ export function RetailCustomerDrawer({
         }
         paymentIds = [createdPayment.id]
         saleNumbers = [selectedReceivable!.saleNumber]
+        remaining = updatedReceivable.balance
       }
     } catch (error) {
       if (isCashSessionRequiredError(error)) {
@@ -1297,6 +1303,8 @@ export function RetailCustomerDrawer({
       paymentIds,
       saleNumbers,
       amount,
+      remaining,
+      isPortfolioPayment: isOldestPayment,
     })
     focusDetailSection('customer-payment-receipt')
     setPaymentForm((currentForm) => ({
@@ -2466,12 +2474,13 @@ export function RetailCustomerDrawer({
         {detailTab === 'receivables' && lastReceipt ? (
           <section className={styles.receiptPanel} id="customer-payment-receipt" tabIndex={-1}>
             <div className={styles.paymentSuccess} role="status">
-              <CheckCircle2 aria-hidden="true" />
+              <ConfirmationArtwork key={lastReceipt.paymentIds[0]} kind="payment" />
               <div>
                 <strong>Abono registrado</strong>
                 <span>
                   {formatCurrency(lastReceipt.amount)} aplicado a {lastReceipt.saleNumbers.length}{' '}
                   {lastReceipt.saleNumbers.length === 1 ? 'factura' : 'facturas'}.
+                  {' '}{lastReceipt.isPortfolioPayment ? 'Saldo de facturas' : 'Saldo de la factura'}: {formatCurrency(lastReceipt.remaining)}.
                 </span>
               </div>
             </div>

@@ -58,6 +58,7 @@ export function DashboardPage() {
   const { soundEnabled, playSound, toggleSound } = useWorkspaceSound()
   const user = useAuthSessionStore((state) => state.user)
   const business = getActiveBusiness(user)
+  const businessId = business?.id ?? user?.businessId
   const businessName =
     business?.businessName || user?.businessName || 'Mi negocio'
   const logoUrl = resolveApiAssetUrl(business?.logoUrl ?? user?.logoUrl)
@@ -222,7 +223,15 @@ export function DashboardPage() {
         </div>
       </section>
 
-      {canSetUpBusiness ? <BusinessSetupChecklist progress={summary?.setupProgress} /> : null}
+      {canSetUpBusiness && businessId ? (
+        <BusinessSetupChecklist
+          key={businessId}
+          businessId={businessId}
+          businessName={businessName}
+          logoUrl={logoUrl}
+          progress={summary?.setupProgress}
+        />
+      ) : null}
 
       <section
         aria-label="Ventas y cobros de hoy"

@@ -1,4 +1,5 @@
 import { SearchableSelect } from '@/shared/components/ui/SearchableSelect'
+import { ConfirmationArtwork } from '@/shared/components/ui/ConfirmationArtwork'
 import {
   useCurrentCashRegisterQuery,
   useReserveSummaryQuery,
@@ -126,6 +127,7 @@ type FeedbackTone = 'success' | 'info' | 'error'
 type FeedbackMessage = {
   tone: FeedbackTone
   text: string
+  purchaseId?: string
 }
 
 type InlineProductField = 'price' | 'cost' | 'stock'
@@ -1521,7 +1523,8 @@ export function RetailInventoryWorkspace() {
       setPurchaseFormState(createDefaultPurchaseFormState())
       setFeedbackMessage({
         tone: 'success',
-        text: copy.purchaseSuccess,
+        text: copy.purchaseSuccess(purchaseItems.length),
+        purchaseId: purchase.id,
       })
     } catch (error) {
       if (error instanceof ApiError && error.code === 'PURCHASE_PRODUCT_CHANGED') {
@@ -1796,7 +1799,12 @@ export function RetailInventoryWorkspace() {
           }
           role={feedbackMessage.tone === 'error' ? 'alert' : 'status'}
         >
-          <span>{feedbackMessage.text}</span>
+          <div className={styles.feedbackContent}>
+            {feedbackMessage.purchaseId ? (
+              <ConfirmationArtwork key={feedbackMessage.purchaseId} kind="inventory" />
+            ) : null}
+            <span>{feedbackMessage.text}</span>
+          </div>
           <button
             aria-label="Cerrar mensaje"
             className={styles.feedbackClose}

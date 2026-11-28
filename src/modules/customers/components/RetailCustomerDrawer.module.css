@@ -1084,19 +1084,13 @@
 
 .paymentSuccess {
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   gap: 0.75rem;
   border: 1px solid #9ed9ba;
   border-radius: 0.9rem;
   background: #edfbf3;
   color: #176b46;
   padding: 0.85rem 0.95rem;
-}
-
-.paymentSuccess svg {
-  width: 1.35rem;
-  height: 1.35rem;
-  flex: 0 0 auto;
 }
 
 .paymentSuccess strong,

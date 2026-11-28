@@ -1,13 +1,13 @@
 import { useRef, useState } from 'react'
 import {
   AlertCircle,
-  CheckCircle2,
   Download,
   FileSpreadsheet,
   UploadCloud,
   X,
 } from 'lucide-react'
 import { AppButton } from '@/shared/components/ui/AppButton'
+import { ConfirmationArtwork } from '@/shared/components/ui/ConfirmationArtwork'
 import {
   getProductImportTemplateRows,
   productImportTemplateCopy,
@@ -273,7 +273,7 @@ export function ProductImportPanel({
         <section className={styles.section}>
           <div className={styles.success} role="status">
             <h3>
-              <CheckCircle2 aria-hidden="true" /> Importación completada
+              <ConfirmationArtwork kind="inventory" /> Importación completada
             </h3>
             <dl>
               <div>

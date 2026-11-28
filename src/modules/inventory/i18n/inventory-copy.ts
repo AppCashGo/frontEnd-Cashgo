@@ -147,7 +147,8 @@ const inventoryCopy = {
     purchaseReasonSupplier: 'Notas de la compra',
     purchaseReasonPlaceholder: 'Compra de reposición o ingreso al inventario',
     purchaseSubmit: 'Registrar compra',
-    purchaseSuccess: 'Compra registrada correctamente.',
+    purchaseSuccess: (count: number) =>
+      `Compra registrada · ${count} ${count === 1 ? 'producto actualizado' : 'productos actualizados'}.`,
     adjustmentTitle: 'Ajustar inventario',
     adjustmentDescription:
       'Registra una salida, una entrada manual o ajusta el stock final con trazabilidad.',
@@ -349,7 +350,8 @@ const inventoryCopy = {
     purchaseReasonSupplier: 'Purchase notes',
     purchaseReasonPlaceholder: 'Restock or inventory intake note',
     purchaseSubmit: 'Register purchase',
-    purchaseSuccess: 'Purchase registered successfully.',
+    purchaseSuccess: (count: number) =>
+      `Purchase recorded · ${count} ${count === 1 ? 'product' : 'products'} updated.`,
     adjustmentTitle: 'Adjust inventory',
     adjustmentDescription:
       'Record stock exits, manual entries or set the final stock with an audit trail.',

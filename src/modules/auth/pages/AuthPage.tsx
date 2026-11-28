@@ -5,6 +5,8 @@ import { LoginForm } from "@/modules/auth/components/LoginForm";
 import { RegistrationWizard } from "@/modules/auth/components/RegistrationWizard";
 import devicesMotion from "@/shared/assets/animations/cashgo-devices.webp";
 import devicesStill from "@/shared/assets/animations/cashgo-devices-still.webp";
+import welcomeMotion from "@/shared/assets/animations/cashgo-login-welcome.webp";
+import welcomeStill from "@/shared/assets/animations/cashgo-login-welcome-still.webp";
 import posMotion from "@/shared/assets/animations/cashgo-pos-login.webp";
 import posStill from "@/shared/assets/animations/cashgo-pos-login-still.webp";
 import { BrandLogo } from "@/shared/components/brand/BrandLogo";
@@ -51,8 +53,9 @@ export function AuthPage() {
     }
   }, [activeTranslation, languageCode, setLanguagePreference, translationId]);
 
+  const isSpanish = languageCode === "es";
   const authCopy =
-    languageCode === "es"
+    isSpanish
       ? {
           brandTagline: "POS + ERP para vender, cobrar y crecer",
           landingTitle: "Sincronizado en todos tus dispositivos",
@@ -105,9 +108,17 @@ export function AuthPage() {
       {mode === "landing" ? (
         <div className={styles.landingLayout}>
           <aside className={styles.showcasePanel}>
-            <picture className={styles.showcaseFrame}>
-              <source media="(prefers-reduced-motion: no-preference)" srcSet={devicesMotion} />
-              <img alt="" className={styles.showcaseImage} decoding="async" src={devicesStill} />
+            <picture className={isSpanish ? `${styles.showcaseFrame} ${styles.welcomeFrame}` : styles.showcaseFrame}>
+              <source
+                media="(prefers-reduced-motion: no-preference)"
+                srcSet={isSpanish ? welcomeMotion : devicesMotion}
+              />
+              <img
+                alt=""
+                className={styles.showcaseImage}
+                decoding="async"
+                src={isSpanish ? welcomeStill : devicesStill}
+              />
             </picture>
 
             <div className={styles.showcaseCopy}>

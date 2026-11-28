@@ -22,6 +22,7 @@ import styles from './ToastProvider.module.css'
 
 type ToastRecord = Required<Pick<ToastInput, 'message' | 'tone' | 'title'>> & {
   duration: number
+  illustration?: ToastInput['illustration']
   id: string
 }
 
@@ -85,6 +86,7 @@ export function ToastProvider({ children }: PropsWithChildren) {
       const nextToast: ToastRecord = {
         duration,
         id,
+        illustration: toast.illustration,
         message: toast.message,
         title: toast.title ?? getDefaultTitle(tone),
         tone,
@@ -196,7 +198,7 @@ export function ToastProvider({ children }: PropsWithChildren) {
               } as CSSProperties
             }
           >
-            <span className={styles.icon}>{getToastIcon(toast.tone)}</span>
+            {toast.illustration ?? <span className={styles.icon}>{getToastIcon(toast.tone)}</span>}
             <div className={styles.content}>
               <p className={styles.title}>{toast.title}</p>
               <p className={styles.message}>{toast.message}</p>

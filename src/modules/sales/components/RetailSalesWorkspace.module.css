@@ -2051,7 +2051,7 @@
 
 .saleSuccessIllustration {
   display: block;
-  width: 7rem;
+  width: clamp(8rem, 24dvh, 11.5rem);
   aspect-ratio: 1;
   justify-self: center;
   background: radial-gradient(ellipse at 50% 65%, #dff6e7, transparent 70%);
@@ -2302,7 +2302,7 @@
   }
 
   .saleSuccessIllustration {
-    width: 5.25rem;
+    width: clamp(7rem, 22dvh, 9.5rem);
   }
 
   .changeQuickAmounts {

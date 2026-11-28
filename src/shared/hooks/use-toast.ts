@@ -1,4 +1,4 @@
-import { createContext, useContext } from 'react'
+import { createContext, useContext, type ReactNode } from 'react'
 
 export type ToastTone = 'success' | 'error' | 'warning' | 'info'
 
@@ -7,6 +7,7 @@ export type ToastInput = {
   title?: string
   message: string
   duration?: number
+  illustration?: ReactNode
 }
 
 export type ToastMessageOptions = {

@@ -39,6 +39,8 @@ import { useAuthSessionStore } from "@/modules/auth/hooks/use-auth-session-store
 import { getActiveBusinessRole } from "@/modules/auth/utils/get-active-business";
 import { isTeamManagementRole } from "@/shared/constants/user-roles";
 import { FormValidationAlert } from "@/shared/components/ui/FormValidationAlert";
+import { ConfirmationArtwork } from "@/shared/components/ui/ConfirmationArtwork";
+import { useToast } from "@/shared/hooks/use-toast";
 import { downloadBlobFile } from "@/shared/utils/download-blob-file";
 import { CashRegisterRetailDrawer } from "./CashRegisterRetailDrawer";
 import { CashRegisterReserveBreakdown } from "./CashRegisterReserveBreakdown";
@@ -356,6 +358,7 @@ export function CashRegisterSessionDrawer({
   onReserveAdjust,
   onViewTransferHistory,
 }: CashRegisterSessionDrawerProps) {
+  const { show } = useToast();
   const role = useAuthSessionStore((state) =>
     getActiveBusinessRole(state.user),
   );
@@ -695,7 +698,7 @@ export function CashRegisterSessionDrawer({
     setErrorMessage(null);
 
     try {
-      await onCloseSession({
+      const closedSession = await onCloseSession({
         closingAmount: closingAmountValue,
         closingBalances: paymentMethodsOrder.map(({ method }) => ({
           method,
@@ -705,6 +708,18 @@ export function CashRegisterSessionDrawer({
       });
       setClosingNote("");
       onClose();
+      const salesTotal = closedSession?.salesTotal ?? currentSession?.salesTotal ?? 0;
+      show({
+        tone: "success",
+        title: "Caja cerrada",
+        duration: 6500,
+        message: `Ventas del turno: ${formatCashRegisterCurrency(salesTotal)}. Efectivo contado: ${formatCashRegisterCurrency(closingAmountValue)}. ${
+          hasClosingDifference
+            ? `Diferencia neta: ${formatCashRegisterCurrency(closingDifference)}. Consulta el detalle en Cierres de caja.`
+            : "Arqueo sin diferencias."
+        }`,
+        illustration: <ConfirmationArtwork kind="cash" />,
+      });
     } catch (error) {
       setErrorMessage(
         error instanceof Error
