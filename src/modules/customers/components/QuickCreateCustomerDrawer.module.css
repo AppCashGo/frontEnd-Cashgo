@@ -15,21 +15,37 @@
   padding-top: 0.35rem;
 }
 
-.notice {
-  display: grid;
-  gap: 0.25rem;
-  padding: 0.9rem 1rem;
-  border: 1px solid var(--ui-primary-muted);
+.customerMatch {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.65rem;
+  padding: 0.8rem;
+  border: 1px solid #c7e6db;
   border-radius: var(--ui-radius-lg);
-  background: var(--ui-primary-soft);
-  color: var(--ui-text-secondary);
-  font-size: 0.84rem;
-  line-height: 1.45;
+  background: #f1faf6;
+  color: #176047;
 }
 
-.notice strong {
+.customerMatch svg {
+  width: 1.2rem;
+  height: 1.2rem;
+  flex-shrink: 0;
+}
+
+.customerMatch div {
+  display: grid;
+  min-width: 0;
+  gap: 0.18rem;
+  overflow-wrap: anywhere;
+}
+
+.customerMatch span {
+  font-size: 0.8rem;
+}
+
+.customerMatch strong {
   color: var(--ui-text);
-  font-size: 0.9rem;
+  font-size: 0.94rem;
 }
 
 .field {

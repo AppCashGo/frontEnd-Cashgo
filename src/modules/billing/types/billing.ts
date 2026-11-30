@@ -86,6 +86,7 @@ export type BillingDocumentSummary = {
   paymentMethods: CashRegisterPaymentMethod[];
   customer: BillingDocumentCustomer | null;
   dianStatus: string | null;
+  isExternalElectronicInvoice?: boolean;
 };
 
 export type BillingDocumentPayment = {
@@ -131,6 +132,8 @@ export type BillingDocumentCreditNote = {
 };
 
 export type BillingDocumentDetail = BillingDocumentSummary & {
+  cufe?: string | null;
+  alegra?: { reference: string; invoiceId: string | null; message: string | null };
   sellerName: string | null;
   items: BillingDocumentItem[];
   payments: BillingDocumentPayment[];
@@ -160,6 +163,16 @@ export type BillingConfiguration = BillingBusinessSummary & {
   businessId: string;
   resolution: BillingResolution | null;
 };
+
+export type ElectronicBillingSetup = {
+  testSetId: string | null;
+  autoPrintSaleTicket: boolean;
+  connectionStatus: "NOT_CONNECTED";
+};
+
+export type ElectronicBillingSetupInput = Partial<
+  Pick<ElectronicBillingSetup, "testSetId" | "autoPrintSaleTicket">
+>;
 
 export type BillingConfigurationInput = {
   legalName?: string | null;
@@ -194,5 +207,7 @@ export type BillingAvailableSale = {
 export type CreateBillingInvoiceInput = {
   saleId: string;
   type: BillingInvoiceType;
+  issueWithAlegra?: true;
+  externalInvoice?: { number: string; cufe: string; issuedDate: string };
   note?: string | null;
 };

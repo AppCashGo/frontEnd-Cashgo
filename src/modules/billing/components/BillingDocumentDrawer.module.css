@@ -321,3 +321,8 @@
     justify-self: stretch;
   }
 }
+
+.externalCufe {
+  font-size: 0.82rem;
+  overflow-wrap: anywhere;
+}

@@ -1,6 +1,6 @@
 import { SearchableSelect } from "@/shared/components/ui/SearchableSelect";
 import { useEffect, useMemo, useState } from 'react'
-import { UserPlus } from 'lucide-react'
+import { BadgeCheck, UserCheck, UserPlus } from 'lucide-react'
 import { useCreateCustomerMutation } from '@/modules/customers/hooks/use-customers-query'
 import type { CustomerSummary } from '@/modules/customers/types/customer'
 import { DrawerActionFooter } from '@/shared/components/ui/DrawerActionFooter'
@@ -14,7 +14,7 @@ type QuickCreateCustomerDrawerProps = {
   customers: CustomerSummary[]
   isOpen: boolean
   onClose: () => void
-  onCreated: (customer: CustomerSummary) => void
+  onSelected: (customer: CustomerSummary) => void
 }
 
 type FormState = {
@@ -62,7 +62,7 @@ export function QuickCreateCustomerDrawer({
   customers,
   isOpen,
   onClose,
-  onCreated,
+  onSelected,
 }: QuickCreateCustomerDrawerProps) {
   const createCustomerMutation = useCreateCustomerMutation()
   const resetCreateCustomerMutation = createCustomerMutation.reset
@@ -78,6 +78,21 @@ export function QuickCreateCustomerDrawer({
     setValidationError(null)
     resetCreateCustomerMutation()
   }, [isOpen, resetCreateCustomerMutation])
+
+  const existingCustomer = useMemo(() => {
+    const number = normalizeDocument(form.documentNumber)
+    if (number.length < 4) return null
+
+    const matches = customers.filter(customer =>
+      customer.documentNumber && normalizeDocument(customer.documentNumber) === number,
+    )
+    const sameType = matches.filter(customer =>
+      customer.documentType?.trim().toUpperCase() === form.documentType,
+    )
+    if (sameType.length === 1) return sameType[0]
+    if (matches.length === 1 && !matches[0].documentType?.trim()) return matches[0]
+    return null
+  }, [customers, form.documentNumber, form.documentType])
 
   const duplicateError = useMemo(() => {
     const name = normalizeText(form.name)
@@ -126,6 +141,11 @@ export function QuickCreateCustomerDrawer({
   }
 
   const handleSubmit = async () => {
+    if (existingCustomer) {
+      onSelected(existingCustomer)
+      return
+    }
+
     const name = form.name.trim().replace(/\s+/g, ' ')
     const phone = normalizeOptionalValue(form.phone)
     const documentNumber = normalizeOptionalValue(form.documentNumber)
@@ -161,7 +181,7 @@ export function QuickCreateCustomerDrawer({
         balance: 0,
       })
 
-      onCreated(customer)
+      onSelected(customer)
     } catch {
       // The mutation exposes the server error below the form.
     }
@@ -202,10 +222,10 @@ export function QuickCreateCustomerDrawer({
             form="quick-create-customer-form"
             isLoading={createCustomerMutation.isPending}
             loadingLabel="Creando cliente…"
-            startIcon={<UserPlus aria-hidden="true" />}
+            startIcon={existingCustomer ? <UserCheck aria-hidden="true" /> : <UserPlus aria-hidden="true" />}
             type="submit"
           >
-            Crear y seleccionar
+            {existingCustomer ? "Usar este cliente" : "Crear y seleccionar"}
           </AppButton>
         </DrawerActionFooter>
       }
@@ -219,45 +239,15 @@ export function QuickCreateCustomerDrawer({
           void handleSubmit()
         }}
       >
-        <div className={styles.notice}>
-          <strong>Evita registros duplicados</strong>
-          <span>CashGo validará nombre, celular, documento y correo.</span>
-        </div>
-
-        <label className={styles.field}>
-          <span>Nombre completo *</span>
-          <input
-            autoFocus
-            autoComplete="name"
-            maxLength={120}
-            placeholder="Ej. María Torres"
-            type="text"
-            value={form.name}
-            onChange={(event) => updateField('name', event.target.value)}
-          />
-        </label>
-
-        <label className={styles.field}>
-          <span>Celular</span>
-          <input
-            autoComplete="tel"
-            inputMode="tel"
-            maxLength={24}
-            placeholder="Ej. 320 123 4567"
-            type="tel"
-            value={form.phone}
-            onChange={(event) => updateField('phone', event.target.value)}
-          />
-        </label>
-
         <div className={styles.documentGrid}>
           <label className={styles.field}>
-            <span>Tipo</span>
+            <span>Tipo de documento</span>
             <SearchableSelect
+              aria-label="Tipo de documento"
               value={form.documentType}
               onChange={(event) => updateField('documentType', event.target.value)}
             >
-              <option value="CC">Cédula</option>
+              <option value="CC">Cédula (CC)</option>
               <option value="CE">Cédula extranjería</option>
               <option value="NIT">NIT</option>
               <option value="PASSPORT">Pasaporte</option>
@@ -267,7 +257,9 @@ export function QuickCreateCustomerDrawer({
           <label className={styles.field}>
             <span>Número de documento</span>
             <input
-              inputMode="numeric"
+              autoFocus
+              autoComplete="off"
+              inputMode={form.documentType === 'CC' || form.documentType === 'NIT' ? 'numeric' : 'text'}
               maxLength={32}
               placeholder="Ej. 1001234567"
               type="text"
@@ -277,31 +269,70 @@ export function QuickCreateCustomerDrawer({
           </label>
         </div>
 
-        <label className={styles.field}>
-          <span>Correo electrónico</span>
-          <input
-            autoComplete="email"
-            maxLength={160}
-            placeholder="cliente@correo.com"
-            type="email"
-            value={form.email}
-            onChange={(event) => updateField('email', event.target.value)}
-          />
-        </label>
+        {existingCustomer ? (
+          <div className={styles.customerMatch} role="status">
+            <BadgeCheck aria-hidden="true" />
+            <div>
+              <span>Cliente de este negocio</span>
+              <strong>{existingCustomer.name}</strong>
+              <span>{existingCustomer.email || 'Sin correo registrado'}</span>
+            </div>
+          </div>
+        ) : (
+          <>
+            <label className={styles.field}>
+              <span>Nombre o razón social *</span>
+              <input
+                autoComplete="name"
+                maxLength={120}
+                placeholder="Ej. María Torres"
+                type="text"
+                value={form.name}
+                onChange={(event) => updateField('name', event.target.value)}
+              />
+            </label>
 
-        <label className={styles.field}>
-          <span>Dirección</span>
-          <input
-            autoComplete="street-address"
-            maxLength={180}
-            placeholder="Dirección del cliente"
-            type="text"
-            value={form.address}
-            onChange={(event) => updateField('address', event.target.value)}
-          />
-        </label>
+            <label className={styles.field}>
+              <span>Correo electrónico</span>
+              <input
+                autoComplete="email"
+                maxLength={160}
+                placeholder="cliente@correo.com"
+                type="email"
+                value={form.email}
+                onChange={(event) => updateField('email', event.target.value)}
+              />
+            </label>
 
-        {duplicateError || errorMessage ? (
+            <label className={styles.field}>
+              <span>Celular</span>
+              <input
+                autoComplete="tel"
+                inputMode="tel"
+                maxLength={24}
+                placeholder="Ej. 320 123 4567"
+                type="tel"
+                value={form.phone}
+                onChange={(event) => updateField('phone', event.target.value)}
+              />
+            </label>
+
+            <label className={styles.field}>
+              <span>Dirección</span>
+              <input
+                autoComplete="street-address"
+                maxLength={180}
+                placeholder="Dirección del cliente"
+                type="text"
+                value={form.address}
+                onChange={(event) => updateField('address', event.target.value)}
+              />
+            </label>
+
+          </>
+        )}
+
+        {!existingCustomer && (duplicateError || errorMessage) ? (
           <FormValidationAlert message={errorMessage ?? duplicateError ?? ''} />
         ) : null}
       </form>

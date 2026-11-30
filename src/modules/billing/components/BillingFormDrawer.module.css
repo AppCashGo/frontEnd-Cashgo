@@ -261,3 +261,14 @@
 .optionMeta span { display: inline-flex; align-items: center; gap: 0.28rem; }
 .searchInput input { border: 0; box-shadow: none; }
 .availableSalesError { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; justify-content: space-between; padding: 0.7rem; border-radius: 0.6rem; background: #fff0eb; color: #944431; }
+
+.externalHint {
+  margin: 0;
+  font-size: 0.85rem;
+  color: var(--ui-text-secondary);
+}
+
+.externalInput {
+  min-width: 0;
+  width: 100%;
+}

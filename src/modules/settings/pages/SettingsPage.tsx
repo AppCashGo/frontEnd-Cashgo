@@ -1,8 +1,9 @@
 import { type ReactNode, useState } from "react";
-import { Bell, Building2, LayoutGrid, Package, Printer } from "lucide-react";
+import { Bell, Building2, LayoutGrid, Package, Printer, ReceiptText } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import { AdditionalSettingsPanel } from "@/modules/settings/components/AdditionalSettingsPanel";
 import { BusinessSettingsPanel } from "@/modules/settings/components/BusinessSettingsPanel";
+import { ElectronicBillingSettingsPanel } from "@/modules/settings/components/ElectronicBillingSettingsPanel";
 import { InventorySettingsPanel } from "@/modules/settings/components/InventorySettingsPanel";
 import { OperationalSettingsPanel } from "@/modules/settings/components/OperationalSettingsPanel";
 import { PrintSettingsPanel } from "@/modules/settings/components/PrintSettingsPanel";
@@ -47,6 +48,7 @@ const defaultBusinessTaxSetup = {
 
 const settingsTabs = [
   { id: "general", label: "General", icon: LayoutGrid },
+  { id: "billing", label: "Facturación electrónica", icon: ReceiptText },
   { id: "print", label: "Impresión", icon: Printer },
 ] as const;
 
@@ -76,7 +78,7 @@ export function SettingsPage() {
   const navigate = useNavigate();
   const navigationPreset = useBusinessNavigationPreset();
   const isRetailPreset = navigationPreset === "retail";
-  const [retailTab, setRetailTab] = useState<"general" | "print">(
+  const [retailTab, setRetailTab] = useState<(typeof settingsTabs)[number]["id"]>(
     "general",
   );
   const currentUser = useAuthSessionStore((state) => state.user);
@@ -216,8 +218,8 @@ export function SettingsPage() {
                 onClick={() => setRetailTab(id)}
                 onKeyDown={(event) => {
                   const nextIndex = {
-                    ArrowLeft: 1 - index,
-                    ArrowRight: 1 - index,
+                    ArrowLeft: (index + settingsTabs.length - 1) % settingsTabs.length,
+                    ArrowRight: (index + 1) % settingsTabs.length,
                     Home: 0,
                     End: settingsTabs.length - 1,
                   }[event.key];
@@ -336,6 +338,17 @@ export function SettingsPage() {
               </SettingsGroup>
             </>
           ) : null}
+        </div>
+
+        <div
+          aria-labelledby="settings-tab-billing"
+          hidden={retailTab !== "billing"}
+          id="settings-panel-billing"
+          role="tabpanel"
+        >
+          {retailTab === "billing" && (
+            <ElectronicBillingSettingsPanel key={currentUser.businessId} businessId={currentUser.businessId} />
+          )}
         </div>
 
         <div
@@ -462,6 +475,8 @@ export function SettingsPage() {
             }}
             onSubmit={handleBusinessTaxSubmit}
           />
+
+          <ElectronicBillingSettingsPanel key={currentUser.businessId} businessId={currentUser.businessId} />
 
           <OperationalSettingsPanel
             businessSettings={businessSettings}

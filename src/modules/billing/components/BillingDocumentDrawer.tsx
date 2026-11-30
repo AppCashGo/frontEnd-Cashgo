@@ -25,6 +25,7 @@ import {
 import type { AppLanguageCode } from "@/shared/i18n/app-dictionary";
 import { AppButton } from "@/shared/components/ui/AppButton";
 import { resolveApiAssetUrl } from "@/shared/services/api-client";
+import { AlegraInvoiceControls } from "./AlegraInvoiceControls";
 import styles from "./BillingDocumentDrawer.module.css";
 
 type BillingDocumentDrawerProps = {
@@ -34,6 +35,7 @@ type BillingDocumentDrawerProps = {
   isLoading: boolean;
   isSubmitting: boolean;
   activeCashRegisterId?: string;
+  alegraIssuanceEnabled?: boolean;
   onClose: () => void;
   onCollectPayment: (input: BillingCollectionInput) => Promise<void>;
   onDownloadReceipt: () => Promise<void>;
@@ -105,6 +107,7 @@ export function BillingDocumentDrawer({
   isLoading,
   isSubmitting,
   activeCashRegisterId,
+  alegraIssuanceEnabled,
   onClose,
   onCollectPayment,
   onDownloadReceipt,
@@ -164,23 +167,41 @@ export function BillingDocumentDrawer({
           <p className={styles.emptyText}>{copy.missingDocument}</p>
         ) : (
           <>
-            <div className={styles.actions}>
-              <AppButton
-                startIcon={<Printer aria-hidden="true" size={17} />}
-                type="button"
-                variant="secondary"
-                onClick={() => void onPrintReceipt()}
-              >
-                {copy.printReceipt}
-              </AppButton>
-              <AppButton
-                startIcon={<Download aria-hidden="true" size={17} />}
-                type="button"
-                onClick={() => void onDownloadReceipt()}
-              >
-                {copy.downloadReceipt}
-              </AppButton>
-            </div>
+            {document.alegra ? (
+              <AlegraInvoiceControls key={document.id} document={document} canIssue={alegraIssuanceEnabled === true} />
+            ) : document.isExternalElectronicInvoice ? (
+              <section className={styles.section}>
+                <h4 className={styles.sectionTitle}>{languageCode === "en" ? "External electronic invoice" : "Factura electrónica externa"}</h4>
+                <p>{languageCode === "en" ? "Check the original document and its validation with DIAN." : "Consulta el documento original y su validación en la DIAN."}</p>
+                <div className={styles.actions}>
+                  {document.cufe && (
+                    <a href={`https://catalogo-vpfe.dian.gov.co/document/searchqr?documentkey=${encodeURIComponent(document.cufe)}`}
+                      target="_blank" rel="noreferrer">
+                      {languageCode === "en" ? "View in DIAN" : "Consultar en la DIAN"}
+                    </a>
+                  )}
+                </div>
+                {document.cufe && <p className={styles.externalCufe}>CUFE {document.cufe}</p>}
+              </section>
+            ) : (
+              <div className={styles.actions}>
+                <AppButton
+                  startIcon={<Printer aria-hidden="true" size={17} />}
+                  type="button"
+                  variant="secondary"
+                  onClick={() => void onPrintReceipt()}
+                >
+                  {copy.printReceipt}
+                </AppButton>
+                <AppButton
+                  startIcon={<Download aria-hidden="true" size={17} />}
+                  type="button"
+                  onClick={() => void onDownloadReceipt()}
+                >
+                  {copy.downloadReceipt}
+                </AppButton>
+              </div>
+            )}
 
             <section className={styles.section}>
               <h4 className={styles.sectionTitle}>{copy.documentSummary}</h4>
@@ -209,10 +230,9 @@ export function BillingDocumentDrawer({
                         document.invoiceStatus,
                       )}`}
                     >
-                      {getBillingInvoiceStatusLabel(
-                        document.invoiceStatus,
-                        languageCode,
-                      )}
+                      {document.isExternalElectronicInvoice
+                        ? (languageCode === "en" ? "Linked" : "Vinculada")
+                        : getBillingInvoiceStatusLabel(document.invoiceStatus, languageCode)}
                     </span>
                   </p>
                 </div>

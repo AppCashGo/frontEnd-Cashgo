@@ -21,10 +21,12 @@
   flex: 1;
 }
 
-.primary a {
+.primary a,
+.secondary a {
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  gap: 0.35rem;
   min-height: var(--ui-control-height);
   padding: 0 13px;
   border: 1px solid var(--ui-border-strong);
@@ -84,7 +86,8 @@
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
-  .wrapper[data-modal] .secondary button {
+  .wrapper[data-modal] .secondary button,
+  .wrapper[data-modal] .secondary a {
     min-height: 44px;
     padding-inline: 0.35rem;
     font-size: 0.8rem;

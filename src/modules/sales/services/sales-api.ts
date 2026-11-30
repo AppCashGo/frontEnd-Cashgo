@@ -209,6 +209,14 @@ export async function convertSaleToCredit(
   return normalizeSaleRecord(sale)
 }
 
+export function getSaleReceiptPreferences(businessId: string) {
+  return getJson<{ autoPrintSaleTicket: boolean }>('/sales/receipt-preferences', { businessId })
+}
+
+export function getPrintableSaleTicket(saleId: string, businessId: string) {
+  return getJson<{ html: string }>(`/sales/${saleId}/ticket`, { businessId })
+}
+
 export function downloadSaleReceipt(saleId: string) {
   return getBlob(`/sales/${saleId}/receipt`, {
     accept: 'application/pdf',

@@ -1,3 +1,4 @@
+import { issueAlegraInvoice, refreshAlegraInvoice } from "../services/alegra-connection-api";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   collectBillingDocument,
@@ -6,19 +7,23 @@ import {
   downloadBillingReport,
   getAvailableBillingSales,
   getBillingConfiguration,
+  getElectronicBillingSetup,
   getBillingDocumentDetail,
   getBillingDocuments,
   updateBillingConfiguration,
+  updateElectronicBillingSetup,
 } from "@/modules/billing/services/billing-api";
 import type {
   BillingConfigurationInput,
   BillingCollectionInput,
   CreateBillingInvoiceInput,
   BillingDocumentsFilters,
+  ElectronicBillingSetupInput,
 } from "@/modules/billing/types/billing";
 import { cashRegisterCurrentQueryKey, cashRegisterHistoryQueryKey } from "@/modules/cash-register/hooks/use-cash-register-query";
 import { customersQueryKey } from "@/modules/customers/hooks/use-customers-query";
 import { dashboardSummaryQueryKey } from "@/modules/dashboard/hooks/use-dashboard-summary-query";
+import { saleReceiptPreferencesQueryKey } from "@/modules/sales/hooks/use-sale-receipt-preferences";
 import { salesQueryKey } from "@/modules/sales/hooks/use-create-sale-mutation";
 
 export const billingQueryKey = ["billing"] as const;
@@ -65,10 +70,10 @@ export function useBillingDocumentsQuery(filters: BillingDocumentsFilters) {
   });
 }
 
-export function useBillingConfigurationQuery() {
+export function useBillingConfigurationQuery(businessId?: string) {
   return useQuery({
-    queryKey: billingConfigurationQueryKey,
-    queryFn: () => getBillingConfiguration(),
+    queryKey: businessId ? [...billingConfigurationQueryKey, businessId] : billingConfigurationQueryKey,
+    queryFn: () => getBillingConfiguration(businessId),
   });
 }
 
@@ -105,24 +110,56 @@ export function useCollectBillingDocumentMutation() {
   });
 }
 
-export function useUpdateBillingConfigurationMutation() {
+export function useUpdateBillingConfigurationMutation(businessId?: string) {
   const queryClient = useQueryClient();
 
   return useMutation({
     mutationFn: (input: BillingConfigurationInput) =>
-      updateBillingConfiguration(input),
+      updateBillingConfiguration(input, businessId),
     onSuccess: async () => {
       await invalidateBillingQueries(queryClient);
     },
   });
 }
 
-export function useCreateBillingInvoiceMutation() {
+export function useElectronicBillingSetupQuery(businessId: string) {
+  return useQuery({
+    queryKey: [...billingQueryKey, "electronic-setup", businessId],
+    queryFn: () => getElectronicBillingSetup(businessId),
+  });
+}
+
+export function useUpdateElectronicBillingSetupMutation(businessId: string) {
   const queryClient = useQueryClient();
 
   return useMutation({
-    mutationFn: (input: CreateBillingInvoiceInput) =>
-      createBillingDocumentFromSale(input),
+    mutationFn: (input: ElectronicBillingSetupInput) => updateElectronicBillingSetup(businessId, input),
+    onSuccess: (setup) => {
+      queryClient.setQueryData([...billingQueryKey, "electronic-setup", businessId], setup);
+      queryClient.setQueryData(saleReceiptPreferencesQueryKey(businessId), {
+        autoPrintSaleTicket: setup.autoPrintSaleTicket,
+      });
+    },
+  });
+}
+
+export function useCreateBillingInvoiceMutation(businessId = "") {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: ({ issueWithAlegra, ...input }: CreateBillingInvoiceInput) =>
+      issueWithAlegra ? issueAlegraInvoice(businessId, input.saleId) : createBillingDocumentFromSale(input),
+    onSuccess: async () => {
+      await invalidateBillingQueries(queryClient);
+    },
+  });
+}
+
+export function useRefreshAlegraInvoiceMutation(businessId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ documentId, ...input }: { documentId: string; invoiceId?: string; continueEmission?: boolean }) =>
+      refreshAlegraInvoice(businessId, documentId, input),
     onSuccess: async () => {
       await invalidateBillingQueries(queryClient);
     },

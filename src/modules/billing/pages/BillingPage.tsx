@@ -1,3 +1,7 @@
+import { useSearchParams } from "react-router-dom";
+import { useQuery } from "@tanstack/react-query";
+import { useAuthSessionStore } from "@/modules/auth/hooks/use-auth-session-store";
+import { getAlegraConnectionConfiguration } from "@/modules/billing/services/alegra-connection-api";
 import { WorkspaceBusinessTitle } from "@/shared/components/retail/WorkspaceBusinessTitle";
 import workspaceVisual from "@/shared/components/retail/WorkspaceVisual.module.css";
 import { SearchableSelect } from "@/shared/components/ui/SearchableSelect";
@@ -103,6 +107,8 @@ export function BillingPage() {
   const [selectedDocumentId, setSelectedDocumentId] = useState<string | null>(null);
   const [isConfigurationOpen, setIsConfigurationOpen] = useState(false);
   const [isCreateInvoiceOpen, setIsCreateInvoiceOpen] = useState(false);
+  const [params, setParams] = useSearchParams();
+  const saleForInvoice = params.get("sale")?.trim().slice(0, 40) || "";
   const deferredSearchValue = useDeferredValue(searchValue.trim());
   const filters = useMemo(
     () => ({
@@ -121,7 +127,16 @@ export function BillingPage() {
   const currentCashRegisterQuery = useCurrentCashRegisterQuery();
   const collectMutation = useCollectBillingDocumentMutation();
   const updateConfigurationMutation = useUpdateBillingConfigurationMutation();
-  const createInvoiceMutation = useCreateBillingInvoiceMutation();
+  const user = useAuthSessionStore((state) => state.user);
+  const businessId = user?.businessId ?? "";
+  const canManageAlegra = user?.role === "OWNER" || user?.role === "ADMIN";
+  const alegraConfiguration = useQuery({
+    queryKey: ["billing", "alegra", businessId],
+    queryFn: () => getAlegraConnectionConfiguration(businessId),
+    enabled: Boolean(businessId && canManageAlegra),
+    retry: false,
+  });
+  const createInvoiceMutation = useCreateBillingInvoiceMutation(businessId);
   const receiptMutation = useDownloadBillingReceiptMutation();
   const reportMutation = useDownloadBillingReportMutation();
   const documents = billingQuery.data ?? [];
@@ -217,10 +232,21 @@ export function BillingPage() {
     setIsConfigurationOpen(false);
   }
 
+  function closeCreateInvoice() {
+    setIsCreateInvoiceOpen(false);
+    if (saleForInvoice) {
+      setParams((current) => {
+        const next = new URLSearchParams(current);
+        next.delete("sale");
+        return next;
+      }, { replace: true });
+    }
+  }
+
   async function handleCreateInvoice(input: CreateBillingInvoiceInput) {
     const createdDocument = await createInvoiceMutation.mutateAsync(input);
 
-    setIsCreateInvoiceOpen(false);
+    closeCreateInvoice();
     setSelectedDocumentId(createdDocument.id);
   }
 
@@ -435,10 +461,9 @@ export function BillingPage() {
                             document.invoiceStatus,
                           )}`}
                         >
-                          {getBillingInvoiceStatusLabel(
-                            document.invoiceStatus,
-                            languageCode,
-                          )}
+                          {document.isExternalElectronicInvoice
+                            ? (languageCode === "en" ? "Linked" : "Vinculada")
+                            : getBillingInvoiceStatusLabel(document.invoiceStatus, languageCode)}
                         </span>
                       </td>
                       <td>{document.customer?.name ?? copy.noCustomer}</td>
@@ -518,14 +543,18 @@ export function BillingPage() {
       />
 
       <CreateBillingInvoiceDrawer
-        isOpen={isCreateInvoiceOpen}
+        key={saleForInvoice || "create-invoice"}
+        initialSaleSearch={saleForInvoice}
+        canIssueWithAlegra={canManageAlegra && alegraConfiguration.data?.issuanceEnabled === true}
+        isOpen={isCreateInvoiceOpen || Boolean(saleForInvoice)}
         isSubmitting={createInvoiceMutation.isPending}
         languageCode={languageCode}
-        onClose={() => setIsCreateInvoiceOpen(false)}
+        onClose={closeCreateInvoice}
         onSubmit={handleCreateInvoice}
       />
 
       <BillingDocumentDrawer
+        alegraIssuanceEnabled={canManageAlegra && alegraConfiguration.data?.issuanceEnabled === true}
         activeCashRegisterId={currentCashRegister?.id}
         document={detailQuery.data ?? null}
         isLoading={detailQuery.isLoading}

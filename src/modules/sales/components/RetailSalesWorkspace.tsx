@@ -1785,7 +1785,7 @@ export function RetailSalesWorkspace() {
     setQuickCustomerTarget(target)
   }
 
-  function handleQuickCustomerCreated(customer: CustomerSummary) {
+  function handleQuickCustomerSelected(customer: CustomerSummary) {
     if (quickCustomerTarget === 'QUICK_SALE') {
       setQuickSaleForm((currentState) => ({
         ...currentState,
@@ -3678,7 +3678,7 @@ export function RetailSalesWorkspace() {
         customers={customers}
         isOpen={quickCustomerTarget !== null}
         onClose={() => setQuickCustomerTarget(null)}
-        onCreated={handleQuickCustomerCreated}
+        onSelected={handleQuickCustomerSelected}
       />
 
       {isQuickSaleDrawerOpen ? (

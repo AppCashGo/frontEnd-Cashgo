@@ -1,9 +1,13 @@
-import { Download, MessageCircle, Printer, RotateCcw, Undo2 } from 'lucide-react'
-import { useState, type ReactNode } from 'react'
+import { useQuery } from '@tanstack/react-query'
+import { getAlegraConnectionConfiguration } from '@/modules/billing/services/alegra-connection-api'
+import { Download, MessageCircle, Printer, ReceiptText, RotateCcw, Undo2 } from 'lucide-react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { createCustomerCollectionActivity } from '@/modules/customers/services/customers-api'
 import { useAuthSessionStore } from '@/modules/auth/hooks/use-auth-session-store'
-import { downloadSaleReceipt } from '@/modules/sales/services/sales-api'
+import { useSaleReceiptPreferences } from '@/modules/sales/hooks/use-sale-receipt-preferences'
+import { downloadSaleReceipt, getPrintableSaleTicket } from '@/modules/sales/services/sales-api'
+import { printSaleTicket } from '@/modules/sales/utils/print-sale-ticket'
 import type { SaleReceipt } from '@/modules/sales/types/sale'
 import { routePaths } from '@/routes/route-paths'
 import { AppButton } from '@/shared/components/ui/AppButton'
@@ -13,7 +17,6 @@ import { normalizeWhatsAppPhone } from '@/shared/utils/normalize-whatsapp-phone'
 import {
   downloadPdfBlob,
   openWhatsApp,
-  printPdfBlob,
   sharePdfFile,
 } from '@/shared/utils/pdf-document-actions'
 import styles from './SaleCompletionActions.module.css'
@@ -30,18 +33,57 @@ export function SaleCompletionActions({
   summary?: ReactNode
 }) {
   const businessName = useAuthSessionStore((state) => state.user?.businessName ?? 'CashGo')
+  const businessId = useAuthSessionStore((state) => state.user?.businessId ?? '')
+  const role = useAuthSessionStore((state) => state.user?.role)
+  const canManageAlegra = role === 'OWNER' || role === 'ADMIN'
+  const alegraConfiguration = useQuery({
+    queryKey: ['billing', 'alegra', businessId],
+    queryFn: () => getAlegraConnectionConfiguration(businessId),
+    enabled: Boolean(businessId && canManageAlegra),
+    staleTime: 60_000,
+    retry: false,
+  })
+  const receiptPreferences = useSaleReceiptPreferences(businessId)
+  const handledSale = useRef('')
   const [activeAction, setActiveAction] = useState<string | null>(null)
   const [feedback, setFeedback] = useState<string | null>(null)
+
+  useEffect(() => {
+    if (!receiptPreferences.isSuccess || !businessId) return
+    const key = `${businessId}:${sale.id}`
+    if (handledSale.current === key) return
+    handledSale.current = key
+    if (!receiptPreferences.data.autoPrintSaleTicket) return
+
+    setActiveAction('print')
+    void (async () => {
+      try {
+        const { html } = await getPrintableSaleTicket(sale.id, businessId)
+        if (useAuthSessionStore.getState().user?.businessId === businessId) {
+          await printSaleTicket(html)
+        }
+      } catch {
+        setFeedback('La venta quedó registrada. Puedes usar Imprimir para abrir el ticket.')
+      } finally {
+        setActiveAction(null)
+      }
+    })()
+  }, [businessId, receiptPreferences.data, receiptPreferences.isSuccess, sale.id])
 
   async function run(action: 'print' | 'download' | 'share') {
     setActiveAction(action)
     setFeedback(null)
     try {
+      if (action === 'print') {
+        handledSale.current = `${businessId}:${sale.id}`
+        const { html } = await getPrintableSaleTicket(sale.id, businessId)
+        await printSaleTicket(html)
+        return
+      }
+
       const { blob, filename } = await downloadSaleReceipt(sale.id)
       const resolvedFilename = filename ?? `${sale.saleNumber}.pdf`
-      if (action === 'print') {
-        printPdfBlob(blob)
-      } else if (action === 'download') {
+      if (action === 'download') {
         downloadPdfBlob(blob, resolvedFilename)
       } else {
         if (!sale.customer?.phone) throw new Error('El cliente no tiene teléfono registrado.')
@@ -76,6 +118,11 @@ export function SaleCompletionActions({
         <AppButton disabled={activeAction !== null && activeAction !== 'print'} isLoading={activeAction === 'print'} loadingLabel="Preparando…" startIcon={<Printer aria-hidden="true" />} variant="secondary" onClick={() => void run('print')}>Imprimir</AppButton>
         <AppButton disabled={activeAction !== null && activeAction !== 'download'} isLoading={activeAction === 'download'} loadingLabel="Descargando…" startIcon={<Download aria-hidden="true" />} variant="secondary" onClick={() => void run('download')}>Descargar</AppButton>
         {sale.customer ? <AppButton disabled={activeAction !== null && activeAction !== 'share'} isLoading={activeAction === 'share'} loadingLabel="Compartiendo…" startIcon={<MessageCircle aria-hidden="true" />} variant="secondary" onClick={() => void run('share')}>Compartir</AppButton> : null}
+        {canManageAlegra && alegraConfiguration.data?.issuanceEnabled && (
+          <Link to={`${routePaths.billing}?sale=${encodeURIComponent(sale.saleNumber)}`}>
+            <ReceiptText aria-hidden="true" size={16} /> Facturar con Alegra
+          </Link>
+        )}
         {onCorrectSale ? <AppButton startIcon={<Undo2 aria-hidden="true" />} variant="warning" onClick={onCorrectSale}>Corregir o devolver</AppButton> : null}
         </div>
         {summary && feedback ? <p role="alert">{feedback}</p> : null}

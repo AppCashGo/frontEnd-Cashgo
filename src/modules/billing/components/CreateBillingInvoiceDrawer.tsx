@@ -9,7 +9,7 @@ import {
   getBillingCopy,
   getBillingInvoiceTypeLabel,
 } from "@/modules/billing/i18n/billing-copy";
-import { getCreateBillingInvoiceFormSchema } from "@/modules/billing/schemas/create-billing-invoice-form-schema";
+import { getCreateBillingInvoiceFormSchema, type CreateBillingInvoiceFormValues } from "@/modules/billing/schemas/create-billing-invoice-form-schema";
 import type {
   BillingAvailableSale,
   CreateBillingInvoiceInput,
@@ -28,20 +28,19 @@ type CreateBillingInvoiceDrawerProps = {
   languageCode: AppLanguageCode;
   isOpen: boolean;
   isSubmitting: boolean;
+  canIssueWithAlegra?: boolean;
+  initialSaleSearch?: string;
   onClose: () => void;
   onSubmit: (input: CreateBillingInvoiceInput) => Promise<void>;
-};
-
-type CreateBillingInvoiceFormValues = {
-  saleId: string;
-  type: "SIMPLE_RECEIPT" | "POS_DOCUMENT" | "ELECTRONIC_INVOICE";
-  note: string;
 };
 
 const defaultValues: CreateBillingInvoiceFormValues = {
   saleId: "",
   type: "SIMPLE_RECEIPT",
   note: "",
+  invoiceNumber: "",
+  cufe: "",
+  issuedDate: "",
 };
 
 function getSaleLabel(
@@ -56,12 +55,14 @@ export function CreateBillingInvoiceDrawer({
   languageCode,
   isOpen,
   isSubmitting,
+  canIssueWithAlegra,
+  initialSaleSearch = "",
   onClose,
   onSubmit,
 }: CreateBillingInvoiceDrawerProps) {
   const copy = getBillingCopy(languageCode);
   const formId = "billing-create-invoice-form";
-  const [searchValue, setSearchValue] = useState("");
+  const [searchValue, setSearchValue] = useState(initialSaleSearch);
   const [selectedSnapshot, setSelectedSnapshot] = useState<BillingAvailableSale | null>(null);
   const deferredSearchValue = useDeferredValue(searchValue.trim());
   const availableSalesQuery = useAvailableBillingSalesQuery(
@@ -79,10 +80,17 @@ export function CreateBillingInvoiceDrawer({
     formState: { errors },
   } = useForm<CreateBillingInvoiceFormValues>({
     resolver: zodResolver(getCreateBillingInvoiceFormSchema(languageCode)),
-    defaultValues,
+    defaultValues: {
+      ...defaultValues,
+      type: initialSaleSearch && canIssueWithAlegra ? "ALEGRA" : defaultValues.type,
+    },
   });
 
   const selectedSaleId = watch("saleId");
+  const documentType = watch("type");
+  const isExternal = documentType === "ELECTRONIC_INVOICE";
+  const isAlegra = documentType === "ALEGRA";
+  const isEnglish = languageCode === "en";
   const selectedSale =
     availableSales.find((sale) => sale.id === selectedSaleId) ??
     (selectedSnapshot?.id === selectedSaleId ? selectedSnapshot : null);
@@ -91,8 +99,12 @@ export function CreateBillingInvoiceDrawer({
     try {
       await onSubmit({
         saleId: values.saleId,
-        type: values.type,
-        note: values.note.trim().length > 0 ? values.note.trim() : null,
+        type: values.type === "ALEGRA" ? "ELECTRONIC_INVOICE" : values.type,
+        ...(values.type === "ALEGRA" ? { issueWithAlegra: true as const } : {}),
+        note: values.note?.trim() || null,
+        ...(values.type === "ELECTRONIC_INVOICE" && values.invoiceNumber && values.cufe && values.issuedDate
+          ? { externalInvoice: { number: values.invoiceNumber, cufe: values.cufe, issuedDate: values.issuedDate } }
+          : {}),
       });
       reset(defaultValues);
       setSearchValue("");
@@ -137,7 +149,9 @@ export function CreateBillingInvoiceDrawer({
             startIcon={<ReceiptText aria-hidden="true" size={17} />}
             type="submit"
           >
-            {copy.createInvoiceSubmit}
+            {isAlegra
+              ? (isEnglish ? "Issue electronic invoice" : "Emitir factura electrónica")
+              : isExternal ? (isEnglish ? "Link invoice" : "Vincular factura") : copy.createInvoiceSubmit}
           </AppButton>
         </DrawerActionFooter>
       }
@@ -178,20 +192,59 @@ export function CreateBillingInvoiceDrawer({
               <option value="POS_DOCUMENT">
                 {getBillingInvoiceTypeLabel("POS_DOCUMENT", languageCode)}
               </option>
-              <option disabled value="ELECTRONIC_INVOICE">
-                {getBillingInvoiceTypeLabel("ELECTRONIC_INVOICE", languageCode)} ·{" "}
-                {languageCode === "en" ? "Coming soon" : "Próximamente"}
+              {canIssueWithAlegra && (
+                <option value="ALEGRA">
+                  {isEnglish ? "Electronic invoice via Alegra" : "Factura electrónica con Alegra"}
+                </option>
+              )}
+              <option value="ELECTRONIC_INVOICE">
+                {isEnglish ? "Externally issued electronic invoice" : "Factura electrónica emitida externamente"}
               </option>
             </SearchableSelect>
           </label>
 
-          <details className={styles.noteDisclosure} open={errors.note ? true : undefined}>
+          {isAlegra && (
+            <p className={styles.externalHint}>
+              {isEnglish
+                ? "CashGo checks the draft in Alegra and requests issuance for this sale."
+                : "CashGo compara el borrador en Alegra con esta venta y solicita la emisión a la DIAN."}
+            </p>
+          )}
+          {isExternal && (
+            <div className={styles.section}>
+              <p className={styles.externalHint}>
+                {isEnglish
+                  ? "Use the document already issued in DIAN or by your provider. Check that its customer and total match the selected sale."
+                  : "Usa la factura ya emitida en la DIAN o por tu proveedor. Comprueba que el cliente y el total coincidan con la venta."}
+              </p>
+              <a href="https://catalogo-vpfe.dian.gov.co/User/Login" target="_blank" rel="noreferrer">
+                {isEnglish ? "Open DIAN billing portal" : "Abrir portal de facturación DIAN"}
+              </a>
+              <label className={styles.field}>
+                <span className={styles.fieldLabel}>{isEnglish ? "Full invoice number" : "Número completo de factura"}</span>
+                <input className={styles.externalInput} maxLength={40} placeholder="FE123" {...register("invoiceNumber")} />
+                {errors.invoiceNumber && <p className={styles.errorMessage}>{errors.invoiceNumber.message}</p>}
+              </label>
+              <label className={styles.field}>
+                <span className={styles.fieldLabel}>CUFE</span>
+                <input className={styles.externalInput} maxLength={96} spellCheck={false} {...register("cufe")} />
+                {errors.cufe && <p className={styles.errorMessage}>{errors.cufe.message}</p>}
+              </label>
+              <label className={styles.field}>
+                <span className={styles.fieldLabel}>{isEnglish ? "Issue date" : "Fecha de expedición"}</span>
+                <input className={styles.externalInput} type="date" {...register("issuedDate")} />
+                {errors.issuedDate && <p className={styles.errorMessage}>{errors.issuedDate.message}</p>}
+              </label>
+            </div>
+          )}
+
+          {!isAlegra && <details className={styles.noteDisclosure} open={errors.note ? true : undefined}>
             <summary>{copy.createInvoiceNote}</summary>
             <textarea aria-label={copy.createInvoiceNote} className={styles.textarea} rows={3} {...register("note")} />
             {errors.note ? (
               <p className={styles.errorMessage}>{errors.note.message}</p>
             ) : null}
-          </details>
+          </details>}
         </section>
 
         {selectedSale ? (

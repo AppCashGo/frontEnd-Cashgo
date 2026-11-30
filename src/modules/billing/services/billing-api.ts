@@ -7,6 +7,8 @@ import type {
   BillingDocumentSummary,
   BillingDocumentsFilters,
   CreateBillingInvoiceInput,
+  ElectronicBillingSetup,
+  ElectronicBillingSetupInput,
 } from "@/modules/billing/types/billing";
 import {
   getBlob,
@@ -47,14 +49,27 @@ export function getBillingDocuments(filters: BillingDocumentsFilters) {
   return getJson<BillingDocumentSummary[]>(`/billing${toSearchParams(filters)}`);
 }
 
-export function getBillingConfiguration() {
-  return getJson<BillingConfiguration>("/billing/config");
+export function getBillingConfiguration(businessId?: string) {
+  return getJson<BillingConfiguration>("/billing/config", { businessId });
 }
 
-export function updateBillingConfiguration(input: BillingConfigurationInput) {
+export function updateBillingConfiguration(input: BillingConfigurationInput, businessId?: string) {
   return patchJson<BillingConfiguration, BillingConfigurationInput>(
     "/billing/config",
     input,
+    { businessId },
+  );
+}
+
+export function getElectronicBillingSetup(businessId: string) {
+  return getJson<ElectronicBillingSetup>("/billing/electronic-setup", { businessId });
+}
+
+export function updateElectronicBillingSetup(businessId: string, input: ElectronicBillingSetupInput) {
+  return patchJson<ElectronicBillingSetup, ElectronicBillingSetupInput>(
+    "/billing/electronic-setup",
+    input,
+    { businessId },
   );
 }
 
