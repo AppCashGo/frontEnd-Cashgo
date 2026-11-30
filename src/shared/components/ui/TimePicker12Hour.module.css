@@ -1,79 +1,46 @@
 .picker {
   display: grid;
-  width: 100%;
-  grid-template-columns: minmax(4.6rem, 1fr) auto minmax(4.6rem, 1fr) auto;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr) minmax(3.6rem, 1.25fr);
   align-items: center;
-  gap: 0.4rem;
   min-width: 0;
+  padding-inline: 0.15rem;
+  border: 1px solid var(--ui-border);
+  border-radius: 0.65rem;
+  background: var(--ui-surface);
 }
 
-.segment {
-  width: 100%;
-  min-height: 2.9rem;
-  padding: 0.65rem 0.7rem;
-  border: 1px solid #cbd5e1;
-  border-radius: 0.7rem;
-  background: #fff;
-  color: #1f2937;
-  font: inherit;
-  font-weight: 800;
+.picker:focus-within {
+  border-color: var(--ui-primary);
+  box-shadow: var(--ui-focus-ring);
+}
+
+.picker .segment {
+  gap: 0.35rem;
+  min-height: 2.7rem;
+  padding: 0.45rem 0.55rem;
+  font-weight: 750;
+  font-variant-numeric: tabular-nums;
+}
+
+.picker .segment:focus-visible {
+  background: var(--ui-primary-soft);
+  color: var(--ui-primary);
 }
 
 .separator {
-  color: #64748b;
-  font-weight: 900;
+  color: var(--ui-text-secondary);
+  font-weight: 800;
 }
 
-.periodToggle {
-  display: grid;
-  grid-template-columns: repeat(2, 1fr);
-  padding: 0.2rem;
-  border: 1px solid #cbd5e1;
-  border-radius: 0.7rem;
-  background: #eef2f7;
+.picker .period {
+  border-radius: 0;
+  border-inline-start: 1px solid var(--ui-border);
+  font-size: 0.83rem;
 }
 
-.periodToggle button {
-  min-height: 2.45rem;
-  padding: 0.45rem 0.6rem;
-  border: 0;
-  border-radius: 0.52rem;
-  background: transparent;
-  color: #64748b;
-  cursor: pointer;
-  font: inherit;
-  font-size: 0.76rem;
-  font-weight: 900;
-  white-space: nowrap;
-}
-
-.periodToggle button:disabled {
-  cursor: not-allowed;
-  opacity: 0.58;
-}
-
-.periodToggle .periodActive {
-  background: #fff;
-  color: #3046d3;
-  box-shadow: 0 0.15rem 0.45rem rgba(15, 23, 42, 0.12);
-}
-
-@container (max-width: 30rem) {
-  .picker {
-    grid-template-columns: minmax(4.2rem, 1fr) auto minmax(4.2rem, 1fr);
-  }
-
-  .periodToggle {
-    grid-column: 1 / -1;
-  }
-}
-
-@media (max-width: 480px) {
-  .picker {
-    gap: 0.3rem;
-  }
-
-  .periodToggle button {
-    min-height: 2.3rem;
+@media (max-width: 400px) {
+  .picker .segment {
+    gap: 0.2rem;
+    padding-inline: 0.38rem;
   }
 }

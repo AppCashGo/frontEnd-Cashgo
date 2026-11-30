@@ -3,6 +3,7 @@ import { postFormData } from '@/shared/services/api-client'
 
 export type InvoiceProduct = {
   description: string
+  catalogSearchName?: string | null
   sku: string | null
   barcode: string | null
   quantity: number | null

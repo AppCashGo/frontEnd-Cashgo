@@ -61,7 +61,7 @@ export function TimePicker12Hour({
   )
 
   return (
-    <div aria-label={ariaLabel} className={styles.picker} role="group">
+    <div aria-label={ariaLabel} className={`ui-field-group ${styles.picker}`} role="group">
       <SearchableSelect
         aria-label={`${ariaLabel}, hora`}
         className={styles.segment}
@@ -107,24 +107,20 @@ export function TimePicker12Hour({
           </option>
         ))}
       </SearchableSelect>
-      <div aria-label={`${ariaLabel}, periodo`} className={styles.periodToggle}>
-        {(['AM', 'PM'] as const).map((period) => (
-          <button
-            aria-pressed={parsedTime.period === period}
-            className={parsedTime.period === period ? styles.periodActive : undefined}
-            disabled={disabled}
-            key={period}
-            type="button"
-            onClick={() =>
-              onChange(
-                buildTime(parsedTime.hour12, parsedTime.minute, period),
-              )
-            }
-          >
-            {period === 'AM' ? 'a. m.' : 'p. m.'}
-          </button>
-        ))}
-      </div>
+      <SearchableSelect
+        aria-label={`${ariaLabel}, periodo`}
+        className={`${styles.segment} ${styles.period}`}
+        disabled={disabled}
+        value={parsedTime.period}
+        onChange={(event) =>
+          onChange(
+            buildTime(parsedTime.hour12, parsedTime.minute, event.target.value as TimePeriod),
+          )
+        }
+      >
+        <option value="AM">a. m.</option>
+        <option value="PM">p. m.</option>
+      </SearchableSelect>
     </div>
   )
 }

@@ -25,6 +25,7 @@ import {
 } from 'lucide-react'
 import { CustomerDetailPanel } from '@/modules/customers/components/CustomerDetailPanel'
 import { CustomerMetricCard } from '@/modules/customers/components/CustomerMetricCard'
+import { CustomerRowAction } from '@/modules/customers/components/CustomerRowAction'
 import { CustomerQuickPaymentDrawer } from '@/modules/customers/components/CustomerQuickPaymentDrawer'
 import { CustomerPurchaseHistoryPanel } from '@/modules/customers/components/CustomerPurchaseHistoryPanel'
 import { CustomersListPanel } from '@/modules/customers/components/CustomersListPanel'
@@ -898,14 +899,14 @@ export function CustomersPage() {
               <table className={`${retailStyles.table} ${styles.customersTable}`}>
                 <thead>
                   <tr>
-                    <th>Nombre</th>
-                    <th>Celular</th>
-                    <th>Documento</th>
-                    <th>Total por cobrar</th>
-                    <th>Próximo vencimiento</th>
-                    <th>Compras</th>
-                    <th>Prioridad</th>
-                    <th>Acciones</th>
+                    <th scope="col">Nombre</th>
+                    <th scope="col">Celular</th>
+                    <th scope="col">Documento</th>
+                    <th scope="col">Total por cobrar</th>
+                    <th scope="col">Próximo vencimiento</th>
+                    <th scope="col">Compras</th>
+                    <th scope="col">Prioridad</th>
+                    <th scope="col">Acciones</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -939,9 +940,6 @@ export function CustomersPage() {
                     ? paginatedCustomers.map((customer) => {
                         const priority = getCollectionPriority(customer)
                         const cannotDelete = customer.openReceivablesCount > 0
-                        const deleteTooltip = cannotDelete
-                          ? 'No se puede eliminar mientras tenga deudas pendientes. Registra el pago o una nota crédito primero.'
-                          : 'Eliminará al cliente de la lista. Sus ventas, pagos y notas crédito permanecerán en el historial contable.'
 
                         return (
                           <tr key={customer.id}>
@@ -991,53 +989,39 @@ export function CustomersPage() {
                             <td data-label="Acciones">
                               <div className={styles.rowActions}>
                                 {canRegisterPayment && customer.openReceivablesCount > 0 ? (
-                                  <button
-                                    aria-label={`Registrar abono a ${customer.name}`}
-                                    className={`${styles.customerRowAction} ${styles.quickPaymentAction}`}
-                                    type="button"
+                                  <CustomerRowAction
+                                    label={`Registrar abono a ${customer.name}`}
+                                    tooltip="Registrar abono"
+                                    tone="payment"
                                     onClick={() => openQuickPayment(customer)}
                                   >
-                                    <Banknote aria-hidden="true" /> Registrar abono
-                                  </button>
+                                    <Banknote aria-hidden="true" />
+                                  </CustomerRowAction>
                                 ) : null}
-                                <button
-                                  className={styles.customerRowAction}
-                                  type="button"
+                                <CustomerRowAction
+                                  label="Detalle"
+                                  tooltip="Ver detalle"
                                   onClick={() => openCustomerDetail(customer.id)}
                                 >
-                                  <Eye aria-hidden="true" /> Detalle
-                                </button>
-                                <button
-                                  className={styles.customerRowAction}
-                                  type="button"
+                                  <Eye aria-hidden="true" />
+                                </CustomerRowAction>
+                                <CustomerRowAction
+                                  label="Editar"
+                                  tooltip="Editar cliente"
                                   onClick={() => openEditCustomer(customer.id)}
                                 >
-                                  <Pencil aria-hidden="true" /> Editar
-                                </button>
-                                <span className={styles.deleteAction}>
-                                  <button
-                                    aria-describedby={`delete-customer-tooltip-${customer.id}`}
-                                    aria-disabled={cannotDelete}
-                                    aria-label={`Eliminar cliente ${customer.name}`}
-                                    className={styles.deleteButton}
-                                    disabled={deleteCustomerMutation.isPending}
-                                    type="button"
-                                    onClick={() => {
-                                      if (!cannotDelete) {
-                                        void handleDeleteCustomer(customer)
-                                      }
-                                    }}
-                                  >
-                                    <Trash2 aria-hidden="true" />
-                                  </button>
-                                  <span
-                                    className={styles.deleteTooltip}
-                                    id={`delete-customer-tooltip-${customer.id}`}
-                                    role="tooltip"
-                                  >
-                                    {deleteTooltip}
-                                  </span>
-                                </span>
+                                  <Pencil aria-hidden="true" />
+                                </CustomerRowAction>
+                                <CustomerRowAction
+                                  disabled={deleteCustomerMutation.isPending}
+                                  disabledReason={cannotDelete ? 'No se puede eliminar mientras tenga deudas pendientes. Registra el pago o una nota crédito primero.' : undefined}
+                                  label={`Eliminar cliente ${customer.name}`}
+                                  tooltip="Eliminar cliente"
+                                  tone="danger"
+                                  onClick={() => void handleDeleteCustomer(customer)}
+                                >
+                                  <Trash2 aria-hidden="true" />
+                                </CustomerRowAction>
                               </div>
                             </td>
                           </tr>

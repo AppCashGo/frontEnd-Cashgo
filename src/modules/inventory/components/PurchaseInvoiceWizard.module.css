@@ -165,8 +165,7 @@
 .lineName,
 .linkCell,
 .invoiceRow label,
-.picker label,
-.createForm {
+.picker label {
   display: grid;
   min-width: 0;
   gap: 0.2rem;
@@ -198,8 +197,7 @@
 }
 
 .linkCell > div,
-.reviewNotes,
-.pickerActions {
+.reviewNotes {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -215,15 +213,86 @@
 }
 
 .linkCell button {
-  min-height: 2.3rem;
-  padding: 0.25rem 0.45rem;
-  border: 0;
-  border-radius: 0.45rem;
+  display: inline-flex;
+  min-height: 2.5rem;
+  align-items: center;
+  justify-content: center;
+  gap: 0.36rem;
+  padding: 0.35rem 0.6rem;
+  border: 1px solid #c6d9f7;
+  border-radius: 0.6rem;
   background: #e9f1ff;
   color: #194d92;
   font-size: 0.78rem;
   font-weight: 750;
   cursor: pointer;
+}
+
+.linkCell button svg,
+.unmatchedAlert svg {
+  width: 1rem;
+  height: 1rem;
+  flex-shrink: 0;
+}
+
+.linkCell button:hover {
+  border-color: #729add;
+  background: #dbeaff;
+}
+
+.linkCell .createAction {
+  border-color: #c5e4d9;
+  background: #f0faf6;
+  color: #155c46;
+}
+
+.linkCell .createAction:hover {
+  border-color: #88bea9;
+  background: #e2f5ed;
+}
+
+.unmatchedAlert {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.65rem;
+  padding: 0.72rem 0.85rem;
+  border: 1px solid #efce92;
+  border-radius: 0.7rem;
+  background: #fff6e4;
+  color: #794509;
+}
+
+.unmatchedAlert svg {
+  margin-top: 0.18rem;
+}
+
+.unmatchedAlert p {
+  margin: 0.15rem 0 0;
+  font-size: 0.84rem;
+}
+
+.invoiceRow:focus {
+  outline: 2px solid #729add;
+  outline-offset: -2px;
+}
+
+.invoiceRow .fieldIssue {
+  color: #a22f25;
+  font-size: 0.74rem;
+}
+
+.results .suggested {
+  color: #156449;
+  font-weight: 750;
+}
+
+.productWorkspace {
+  position: fixed;
+  inset: 0;
+  z-index: 120;
+  overflow: auto;
+  overscroll-behavior: contain;
+  background: var(--ui-surface-muted);
 }
 
 .status {
@@ -321,10 +390,6 @@
   width: 1.1rem;
 }
 
-.createForm {
-  gap: 0.7rem;
-}
-
 .error {
   margin: 0.6rem 0 0;
   color: #a22f25;
@@ -374,6 +439,10 @@
 
   .linkCell {
     grid-column: span 2;
+  }
+
+  .linkCell button {
+    min-height: 2.75rem;
   }
 
   .remove {

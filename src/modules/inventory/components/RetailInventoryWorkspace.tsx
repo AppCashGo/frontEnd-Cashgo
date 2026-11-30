@@ -2918,6 +2918,7 @@ export function RetailInventoryWorkspace() {
           isOpen={isPurchaseSourceOpen}
           isEnglish={languageCode === 'en'}
           products={purchasableProducts}
+          isLoadingProducts={productsQuery.isLoading}
           onManual={openManualPurchase}
           onReady={applyInvoicePurchase}
           onClose={handleClosePurchaseDrawer}

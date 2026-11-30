@@ -1,3 +1,4 @@
+import { getInvoiceCustomerIssue } from '@/modules/customers/utils/invoice-customer-details'
 import { SearchableSelect } from "@/shared/components/ui/SearchableSelect";
 import { useEffect, useMemo, useState } from 'react'
 import { BadgeCheck, UserCheck, UserPlus } from 'lucide-react'
@@ -276,6 +277,7 @@ export function QuickCreateCustomerDrawer({
               <span>Cliente de este negocio</span>
               <strong>{existingCustomer.name}</strong>
               <span>{existingCustomer.email || 'Sin correo registrado'}</span>
+              <span>{getInvoiceCustomerIssue(existingCustomer) ?? 'Documento y correo listos para solicitar factura.'}</span>
             </div>
           </div>
         ) : (
@@ -303,6 +305,12 @@ export function QuickCreateCustomerDrawer({
                 onChange={(event) => updateField('email', event.target.value)}
               />
             </label>
+
+            <small className={styles.fiscalHint} role="status">
+              {form.documentNumber
+                ? getInvoiceCustomerIssue(form) ?? 'Documento y correo listos para solicitar factura.'
+                : 'Para solicitar factura electrónica, registra el documento y el correo del cliente.'}
+            </small>
 
             <label className={styles.field}>
               <span>Celular</span>

@@ -1,0 +1,40 @@
+.option {
+  display: grid;
+  grid-template-columns: 1.25rem minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.7rem;
+  min-height: 52px;
+  padding: 0.65rem 0.8rem;
+  border: 1px solid var(--ui-border);
+  border-radius: var(--ui-radius-md);
+  background: var(--ui-surface);
+  color: var(--ui-text);
+}
+
+.option[data-selected] {
+  border-color: var(--ui-primary);
+  background: var(--ui-primary-soft);
+}
+
+.option svg {
+  width: 1.15rem;
+  height: 1.15rem;
+  color: var(--ui-primary);
+}
+
+.option span {
+  display: grid;
+  gap: 0.12rem;
+}
+
+.option small {
+  color: var(--ui-text-secondary);
+  line-height: 1.35;
+}
+
+.option input {
+  width: 1.18rem;
+  height: 1.18rem;
+  margin: 0;
+  accent-color: var(--ui-primary);
+}

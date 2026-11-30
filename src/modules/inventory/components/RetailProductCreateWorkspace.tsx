@@ -48,6 +48,7 @@ import {
   IMAGE_UPLOAD_ACCEPT,
   validateImageUploadFile,
 } from "@/shared/utils/image-upload-validation";
+import { isSameInvoiceProductName } from "@/modules/inventory/utils/purchase-invoice-review";
 import styles from "./RetailProductCreateWorkspace.module.css";
 
 export type RetailProductCreateWorkspaceTab = "basic" | "variants" | "measures";
@@ -59,6 +60,7 @@ type RetailProductCreateWorkspaceProps = {
   productId?: string | null;
   initialTab?: RetailProductCreateWorkspaceTab;
   initialBarcode?: string;
+  purchaseLine?: { name: string; cost: number };
 };
 
 type BarcodeScannerTarget =
@@ -291,15 +293,16 @@ async function resizeProductImage(file: File) {
 function getDefaultValues(
   product?: Product | null,
   initialBarcode = "",
+  purchaseLine?: RetailProductCreateWorkspaceProps["purchaseLine"],
 ): RetailProductCreateValues {
   if (!product) {
     return {
       barcode: normalizeBarcode(initialBarcode),
-      name: "",
+      name: purchaseLine?.name ?? "",
       stock: 0,
       minStock: 5,
       price: 0,
-      cost: 0,
+      cost: purchaseLine?.cost ?? 0,
       unit: "UNIT",
       inventoryBehavior: "PURCHASED",
       categoryId: "",
@@ -727,6 +730,7 @@ export function RetailProductCreateWorkspace({
   productId,
   initialTab = "basic",
   initialBarcode = "",
+  purchaseLine,
 }: RetailProductCreateWorkspaceProps) {
   const { languageCode } = useAppTranslation();
   const copy = getInventoryCopy(languageCode);
@@ -801,7 +805,7 @@ export function RetailProductCreateWorkspace({
     formState: { errors, isSubmitting },
   } = useForm<RetailProductCreateValues>({
     resolver: zodResolver(retailProductCreateSchema),
-    defaultValues: getDefaultValues(null, initialBarcode),
+    defaultValues: getDefaultValues(null, initialBarcode, purchaseLine),
     mode: "onChange",
   });
   const {
@@ -849,7 +853,7 @@ export function RetailProductCreateWorkspace({
   }, [categoryProductSearchTerm, products]);
 
   useEffect(() => {
-    const nextValues = getDefaultValues(currentProduct, initialBarcode);
+    const nextValues = getDefaultValues(currentProduct, initialBarcode, purchaseLine);
     reset(nextValues);
     setProductImages(currentProduct?.imageUrls ?? []);
     setProductImageError(null);
@@ -857,7 +861,7 @@ export function RetailProductCreateWorkspace({
     setPreviewImageIndex(null);
     setPurchaseUnit(currentProduct?.unit ?? "UNIT");
     setSaleUnit(currentProduct?.unit ?? "UNIT");
-  }, [currentProduct, initialBarcode, reset]);
+  }, [currentProduct, initialBarcode, purchaseLine, reset]);
 
   function handleBarcodeDetected(barcode: string) {
     if (barcodeScannerTarget?.type === "variant") {
@@ -1280,6 +1284,20 @@ export function RetailProductCreateWorkspace({
       return;
     }
 
+    if (purchaseLine && products.some(product =>
+      product.isActive &&
+      product.inventoryBehavior === "PURCHASED" &&
+      product.productType !== "VARIANT_PARENT" &&
+      isSameInvoiceProductName(values.name, product.name),
+    )) {
+      setError("root", {
+        message: languageCode === "en"
+          ? "An active product has this name. Go back to the invoice to link it."
+          : "Ya hay un producto activo con ese nombre. Vuelve a la factura para relacionarlo.",
+      });
+      return;
+    }
+
     const normalizedVariants = (values.variants ?? []).map((variant) => ({
       name: variant.name.trim(),
       sku: normalizeOptionalText(variant.sku),
@@ -1308,7 +1326,7 @@ export function RetailProductCreateWorkspace({
       barcode: values.barcode ? normalizeBarcode(values.barcode) : undefined,
       name: values.name.trim(),
       stock:
-        values.inventoryBehavior === "MADE_TO_ORDER"
+        purchaseLine || values.inventoryBehavior === "MADE_TO_ORDER"
           ? 0
           : activeTab === "variants"
           ? normalizedVariants.reduce(
@@ -1324,7 +1342,7 @@ export function RetailProductCreateWorkspace({
         activeTab === "variants" ? (firstVariant?.price ?? 0) : values.price,
       cost: activeTab === "variants" ? (firstVariant?.cost ?? 0) : values.cost,
       unit: saleUnit,
-      inventoryBehavior: values.inventoryBehavior,
+      inventoryBehavior: purchaseLine ? "PURCHASED" : values.inventoryBehavior,
       categoryId: normalizeOptionalRelationId(values.categoryId),
       description: normalizeOptionalText(values.description),
       taxLabel:
@@ -1399,7 +1417,7 @@ export function RetailProductCreateWorkspace({
       ? copy.measuresTitle
       : activeTab === "variants"
         ? copy.variantsTitle
-        : copy.createProductTitle;
+        : purchaseLine ? copy.createProduct : copy.createProductTitle;
 
   return (
     <>
@@ -1408,9 +1426,13 @@ export function RetailProductCreateWorkspace({
         <header className={styles.pageHeader}>
           <button
             aria-label={
-              languageCode === "en" ? "Back to inventory" : "Volver al inventario"
+              purchaseLine
+                ? languageCode === "en" ? "Back to the invoice" : "Volver a la factura"
+                : languageCode === "en" ? "Back to inventory" : "Volver al inventario"
             }
+            autoFocus={Boolean(purchaseLine)}
             className={styles.backButton}
+            disabled={Boolean(purchaseLine) && (isSubmitting || uploadProductImagesMutation.isPending)}
             type="button"
             onClick={onBack}
           >
@@ -1419,29 +1441,37 @@ export function RetailProductCreateWorkspace({
           <h1 className={styles.pageTitle}>{currentTitle}</h1>
         </header>
 
-        <div className={styles.tabs}>
-          <button
-            className={activeTab === "basic" ? styles.tabActive : styles.tab}
-            type="button"
-            onClick={() => handleRequestTabChange("basic")}
-          >
-            {copy.createProductTitle}
-          </button>
-          <button
-            className={activeTab === "variants" ? styles.tabActive : styles.tab}
-            type="button"
-            onClick={() => handleRequestTabChange("variants")}
-          >
-            {copy.variantsTitle}
-          </button>
-          <button
-            className={activeTab === "measures" ? styles.tabActive : styles.tab}
-            type="button"
-            onClick={() => handleRequestTabChange("measures")}
-          >
-            {copy.measuresTitle}
-          </button>
-        </div>
+        {purchaseLine ? (
+          <p className={styles.purchaseContext}>
+            {languageCode === "en"
+              ? "The product will be linked to the invoice when saved. Stock is added when you register the purchase."
+              : "Al guardar, el producto quedará relacionado con la factura. Las existencias se sumarán al registrar la compra."}
+          </p>
+        ) : (
+          <div className={styles.tabs}>
+            <button
+              className={activeTab === "basic" ? styles.tabActive : styles.tab}
+              type="button"
+              onClick={() => handleRequestTabChange("basic")}
+            >
+              {copy.createProductTitle}
+            </button>
+            <button
+              className={activeTab === "variants" ? styles.tabActive : styles.tab}
+              type="button"
+              onClick={() => handleRequestTabChange("variants")}
+            >
+              {copy.variantsTitle}
+            </button>
+            <button
+              className={activeTab === "measures" ? styles.tabActive : styles.tab}
+              type="button"
+              onClick={() => handleRequestTabChange("measures")}
+            >
+              {copy.measuresTitle}
+            </button>
+          </div>
+        )}
 
         <form
           className={styles.form}
@@ -1528,27 +1558,29 @@ export function RetailProductCreateWorkspace({
                   {errors.barcode ? <p className={styles.error}>{errors.barcode.message}</p> : null}
                 </label>
 
-                <label className={styles.field}>
-                  <span className={styles.label}>
-                    ¿Cómo manejas este producto?
-                    <span className={styles.required}>*</span>
-                  </span>
-                  <SearchableSelect
-                    className={styles.select}
-                    {...register("inventoryBehavior")}
-                  >
-                    <option value="PURCHASED">Lo compro y lo revendo</option>
-                    <option value="PRODUCED">Lo producimos por cantidades</option>
-                    <option value="MADE_TO_ORDER">Lo preparamos cuando lo piden</option>
-                  </SearchableSelect>
-                  <small className={styles.barcodeHelp}>
-                    {inventoryBehavior === "PURCHASED"
-                      ? "Las compras aumentan sus existencias y cada venta las descuenta."
-                      : inventoryBehavior === "PRODUCED"
-                        ? "La producción aumenta sus existencias y cada venta las descuenta."
-                        : "Cuenta en las ventas, pero no exige ni descuenta existencias."}
-                  </small>
-                </label>
+                {!purchaseLine && (
+                  <label className={styles.field}>
+                    <span className={styles.label}>
+                      ¿Cómo manejas este producto?
+                      <span className={styles.required}>*</span>
+                    </span>
+                    <SearchableSelect
+                      className={styles.select}
+                      {...register("inventoryBehavior")}
+                    >
+                      <option value="PURCHASED">Lo compro y lo revendo</option>
+                      <option value="PRODUCED">Lo producimos por cantidades</option>
+                      <option value="MADE_TO_ORDER">Lo preparamos cuando lo piden</option>
+                    </SearchableSelect>
+                    <small className={styles.barcodeHelp}>
+                      {inventoryBehavior === "PURCHASED"
+                        ? "Las compras aumentan sus existencias y cada venta las descuenta."
+                        : inventoryBehavior === "PRODUCED"
+                          ? "La producción aumenta sus existencias y cada venta las descuenta."
+                          : "Cuenta en las ventas, pero no exige ni descuenta existencias."}
+                    </small>
+                  </label>
+                )}
 
                 {activeTab === "measures" ? (
                   <>
@@ -1649,6 +1681,7 @@ export function RetailProductCreateWorkspace({
                           inputMode="numeric"
                           min="0"
                           type="number"
+                          readOnly={Boolean(purchaseLine)}
                           {...register("stock")}
                         />
                         {errors.stock ? (

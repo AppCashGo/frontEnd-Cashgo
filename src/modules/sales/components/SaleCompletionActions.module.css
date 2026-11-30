@@ -103,3 +103,25 @@
     min-height: 44px;
   }
 }
+
+.invoiceStatus {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  padding: 0.7rem 0.85rem;
+  border: 1px solid var(--ui-border);
+  border-radius: var(--ui-radius-md);
+  background: var(--ui-primary-soft);
+  color: var(--ui-text);
+}
+
+.invoiceStatus svg {
+  flex: none;
+  color: var(--ui-primary);
+}
+
+.invoiceStatus a {
+  color: var(--ui-text);
+  font-weight: 700;
+}

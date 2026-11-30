@@ -147,6 +147,8 @@ export type BillingDocumentsFilters = {
   search?: string;
   customerId?: string;
   status?: BillingDocumentStatusFilter;
+  invoiceStatus?: BillingInvoiceStatus;
+  type?: BillingInvoiceType;
   from?: string;
   to?: string;
 };

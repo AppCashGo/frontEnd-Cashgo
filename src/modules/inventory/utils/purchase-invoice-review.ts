@@ -10,7 +10,7 @@ export type InvoiceRow = {
   baseCost: string
   taxRate: string
   productId: string
-  suggested: boolean
+  candidateIds: string[]
 }
 
 export function roundMonetaryAmount(value: number) {
@@ -40,6 +40,24 @@ function normalizeCode(value: string | null | undefined) {
   return (value ?? '').trim().toLowerCase()
 }
 
+function invoiceNameTokens(value: string) {
+  return normalize(value)
+    .replace(/\b(?:hys|head (?:and )?shoulders|h s)\b/g, 'head shoulders')
+    .replace(/(\p{L})(\d)/gu, '$1 $2')
+    .replace(/(\d)(\p{L})/gu, '$1 $2')
+    .replace(/\b(?:mililitros?|mls)\b/g, 'ml')
+    .replace(/\b(?:gramos?|grs?)\b/g, 'g')
+    .replace(/\b(?:de|del|la|el|y|and|x)\b/g, ' ')
+    .trim().split(/\s+/).filter(Boolean)
+}
+
+export function isSameInvoiceProductName(left: string, right: string) {
+  const name = invoiceNameTokens(left).join(' ')
+  return Boolean(name && name === invoiceNameTokens(right).join(' '))
+}
+
+const genericTokens = new Set(['ml', 'g', 'l', 'kg', 'pack', 'caja', 'unidad', 'unidades', 'promo', 'promocion'])
+
 export function matchInvoiceProduct(line: InvoiceProduct, products: Product[]) {
   const barcode = normalizeCode(line.barcode)
   const sku = normalizeCode(line.sku)
@@ -47,12 +65,45 @@ export function matchInvoiceProduct(line: InvoiceProduct, products: Product[]) {
     (barcode && barcode === normalizeCode(product.barcode)) ||
     (sku && sku === normalizeCode(product.sku)),
   )
-  const name = normalize(line.description)
-  const matches = codeMatches.length || !name
-    ? codeMatches
-    : products.filter(product => normalize(product.name) === name)
+  const match = (matches: Product[]) => ({
+    id: matches.length === 1 ? matches[0].id : '',
+    candidateIds: matches.map(product => product.id),
+  })
+  if (codeMatches.length) return match(codeMatches)
 
-  return { id: matches.length === 1 ? matches[0].id : '', suggested: matches.length > 0 }
+  const tokens = invoiceNameTokens(line.description)
+  const searchNames = [tokens, invoiceNameTokens(line.catalogSearchName ?? '')].map(parts =>
+    [...new Set(parts.filter(token => /\p{L}/u.test(token) && !genericTokens.has(token)))],
+  ).filter(parts => parts.length)
+  if (!searchNames.length) return match([])
+
+  const invoiceKey = tokens.join(' ')
+  const entries = products.map(product => ({ product, tokens: invoiceNameTokens(product.name) }))
+  const exact = entries.filter(entry => entry.tokens.join(' ') === invoiceKey)
+  if (exact.length) return match(exact.map(entry => entry.product))
+
+  // Similar names can denote different flavors, sizes or packs. Offer them in the picker for confirmation.
+  const numbers = tokens.filter(token => /^\d+$/.test(token))
+  const candidates = entries.flatMap(({ product, tokens: candidate }) => {
+    const candidateNumbers = candidate.filter(token => /^\d+$/.test(token))
+    if (numbers.length && candidateNumbers.length && numbers.some(number => !candidateNumbers.includes(number))) return []
+    const score = Math.max(...searchNames.map(names => {
+      const overlap = names.filter(name => candidate.some(token =>
+        name === token || (name.length >= 4 && token.startsWith(name)),
+      )).length
+      return overlap && overlap / names.length >= 0.5 ? overlap / names.length + overlap / candidate.length : 0
+    }))
+    return score ? [{ id: product.id, score }] : []
+  }).sort((left, right) => right.score - left.score)
+  return { id: '', candidateIds: candidates.slice(0, 6).map(candidate => candidate.id) }
+}
+
+export function matchesInvoiceProductSearch(product: Product, query: string) {
+  const terms = invoiceNameTokens(query)
+  const text = invoiceNameTokens([product.name, product.sku, product.barcode, product.description].filter(Boolean).join(' '))
+  const code = normalizeCode(query)
+  return Boolean(code && [product.sku, product.barcode].some(value => normalizeCode(value).includes(code))) ||
+    terms.every(term => text.some(token => token.includes(term)))
 }
 
 export function matchInvoiceSupplier(invoice: PurchaseInvoiceReview, suppliers: SupplierSummary[]) {
@@ -73,12 +124,12 @@ export function parseInvoiceRow(row: InvoiceRow) {
   const baseCost = parseEditableDecimal(row.baseCost)
   const taxRate = row.taxRate.trim() ? parseEditableDecimal(row.taxRate) : 0
   const unitCost = roundMonetaryAmount(baseCost * (1 + taxRate / 100))
-  const valid =
-    Number.isSafeInteger(quantity) && quantity > 0 && quantity <= 2_147_483_647 &&
+  const quantityValid = Number.isSafeInteger(quantity) && quantity > 0 && quantity <= 2_147_483_647
+  const valid = quantityValid &&
     Number.isFinite(unitCost) && unitCost >= 0 && unitCost <= 99_999_999.99 &&
     taxRate >= 0 && taxRate <= 100
 
-  return { valid, quantity, unitCost }
+  return { valid, quantityValid, quantity, unitCost }
 }
 
 export function getReviewedPurchase(rows: InvoiceRow[]) {

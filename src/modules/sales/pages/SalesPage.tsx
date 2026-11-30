@@ -16,6 +16,8 @@ import { OfflineSalesQueuePanel } from '@/modules/sales/components/OfflineSalesQ
 import { SalesHistoryDrawer } from '@/modules/sales/components/SalesHistoryDrawer'
 import { RetailSalesWorkspace } from '@/modules/sales/components/RetailSalesWorkspace'
 import { RestaurantTablesWorkspace } from '@/modules/sales/components/RestaurantTablesWorkspace'
+import { CheckoutInvoiceOption } from '@/modules/sales/components/CheckoutInvoiceOption'
+import { getCheckoutInvoiceIssue, isInvoiceCashPaymentSupported, useCheckoutInvoice } from '@/modules/sales/hooks/use-checkout-invoice'
 import { SaleCartPanel } from '@/modules/sales/components/SaleCartPanel'
 import { SaleProductBrowser } from '@/modules/sales/components/SaleProductBrowser'
 import {
@@ -109,6 +111,7 @@ function StandardSalesPage() {
   const [searchValue, setSearchValue] = useState('')
   const [inventoryFilter, setInventoryFilter] = useState<InventoryFilter>('ALL')
   const [selectedCustomerId, setSelectedCustomerId] = useState('')
+  const checkoutInvoice = useCheckoutInvoice(user?.businessId ?? '', selectedCustomerId)
   const [paymentMode, setPaymentMode] = useState<PaymentMode>('FULL')
   const [paymentMethod, setPaymentMethod] = useState<SalePaymentMethod>('CASH')
   const [paidAmountInput, setPaidAmountInput] = useState('')
@@ -166,6 +169,18 @@ function StandardSalesPage() {
   const pendingBalance = Math.max(totalAmount - paidAmount, 0)
   const currentCashRegisterSession = currentCashRegisterQuery.data ?? null
 
+  const checkoutInvoiceIssue = getCheckoutInvoiceIssue(
+    checkoutInvoice.availability.data?.issuanceEnabled === true,
+    isOnline,
+    customersQuery.data?.find((customer) => customer.id === selectedCustomerId),
+  ) ?? (discountTotal > 0
+    ? 'La factura electrónica aún no admite ventas con descuento.'
+    : pendingBalance > 0 && (!dueDate || dueDate < getTodayDateInput())
+      ? 'Indica una fecha de vencimiento vigente para la venta a crédito.'
+      : pendingBalance === 0 && !isInvoiceCashPaymentSupported(paymentMethod)
+        ? 'Elige un medio de pago admitido para facturar esta venta.'
+        : null)
+
   function handleSearchChange(value: string) {
     startTransition(() => {
       setSearchValue(value)
@@ -173,6 +188,7 @@ function StandardSalesPage() {
   }
 
   function resetCheckoutControls() {
+    checkoutInvoice.select(false)
     setSelectedCustomerId('')
     setPaymentMode('FULL')
     setPaymentMethod('CASH')
@@ -192,6 +208,11 @@ function StandardSalesPage() {
 
     clearCheckoutFeedback()
     setOfflineConfirmation(null)
+
+    if (checkoutInvoice.selected && checkoutInvoiceIssue) {
+      markCheckoutError(checkoutInvoiceIssue)
+      return
+    }
 
     const stockMismatchItem = cartItems.find(
       (item) => !canSellProductQuantity(item.product, item.quantity, false),
@@ -273,7 +294,8 @@ function StandardSalesPage() {
       clearCart()
       resetCheckoutControls()
       setOfflineConfirmation(
-        `La venta por ${formatCurrency(totalAmount)} quedó pendiente y se sincronizará automáticamente al recuperar internet.`,
+        `La venta por ${formatCurrency(totalAmount)} quedó pendiente y se sincronizará automáticamente al recuperar internet.` +
+          (checkoutInvoice.selected ? ' Solicita la factura desde Facturación después de sincronizar.' : ''),
       )
     }
 
@@ -291,6 +313,7 @@ function StandardSalesPage() {
     try {
       const sale = await createSaleMutation.mutateAsync(saleInput)
 
+      if (checkoutInvoice.selected) checkoutInvoice.issue(sale.id)
       completeSale(sale)
       resetCheckoutControls()
     } catch (error) {
@@ -426,6 +449,15 @@ function StandardSalesPage() {
         <SaleCartPanel
           cartItems={cartItems}
           completedSale={completedSale}
+          checkoutInvoiceOption={
+            <CheckoutInvoiceOption
+              checked={checkoutInvoice.selected}
+              isSubmitting={createSaleMutation.isPending}
+              reason={checkoutInvoiceIssue}
+              onChange={checkoutInvoice.select}
+            />
+          }
+          invoiceProgress={checkoutInvoice.result && checkoutInvoice.result.saleId === completedSale?.id ? checkoutInvoice.result.progress : undefined}
           offlineConfirmation={offlineConfirmation}
           currentCashRegisterSession={currentCashRegisterSession}
           customers={customersQuery.data ?? []}
@@ -448,7 +480,10 @@ function StandardSalesPage() {
           totalAmount={totalAmount}
           totalItems={totalItems}
           onClearCart={clearCart}
-          onCustomerChange={setSelectedCustomerId}
+          onCustomerChange={(id) => {
+            checkoutInvoice.select(false)
+            setSelectedCustomerId(id)
+          }}
           onDecreaseQuantity={decreaseProductQuantity}
           onDiscountInputChange={setDiscountInput}
           onDueDateChange={setDueDate}

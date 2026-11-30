@@ -99,7 +99,12 @@ const initialMessages: AssistantMessage[] = [
   },
 ]
 
-const quickQuestions = ['¿Qué productos están agotados?', '¿Cuáles tienen stock bajo?', '¿Cuánta comida para perro hay?']
+const quickQuestions = [
+  '¿Cuánto vendí y cobré hoy?',
+  '¿Qué productos están agotados?',
+  '¿Cuáles tienen stock bajo?',
+  'Stock de comida para perro',
+]
 
 function readImagePreview(file: File) {
   return new Promise<string>((resolve, reject) => {
@@ -121,6 +126,7 @@ export function ExperienceCenter({ assistantEnabled = true }: { assistantEnabled
   const [isAnalyzingInvoice, setAnalyzingInvoice] = useState(false)
   const [isAnalyzingProduct, setAnalyzingProduct] = useState(false)
   const [isCameraMenuOpen, setCameraMenuOpen] = useState(false)
+  const assistantRequestInFlight = useRef(false)
   const invoiceInputRef = useRef<HTMLInputElement>(null)
   const productPhotoInputRef = useRef<HTMLInputElement>(null)
   const conversationEndRef = useRef<HTMLDivElement>(null)
@@ -217,13 +223,14 @@ export function ExperienceCenter({ assistantEnabled = true }: { assistantEnabled
 
   async function askAssistant(rawQuestion: string) {
     const trimmedQuestion = rawQuestion.trim()
-    if (!trimmedQuestion || isAssistantThinking) return
+    if (!trimmedQuestion || isAssistantThinking || assistantRequestInFlight.current) return
+    assistantRequestInFlight.current = true
 
     const timestamp = Date.now()
     const history = messages
       .filter((message) => message.id !== 'welcome')
-      .slice(-10)
-      .map((message) => ({ role: message.role, content: message.text }))
+      .slice(-6)
+      .map((message) => ({ role: message.role, content: message.text.slice(0, 1500) }))
 
     setMessages((currentMessages) => [...currentMessages, { id: `user-${timestamp}`, role: 'user', text: trimmedQuestion }])
     setQuestion('')
@@ -254,6 +261,7 @@ export function ExperienceCenter({ assistantEnabled = true }: { assistantEnabled
         },
       ])
     } finally {
+      assistantRequestInFlight.current = false
       setAssistantThinking(false)
     }
   }

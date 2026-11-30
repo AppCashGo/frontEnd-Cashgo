@@ -5,6 +5,9 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { createCustomerCollectionActivity } from '@/modules/customers/services/customers-api'
 import { useAuthSessionStore } from '@/modules/auth/hooks/use-auth-session-store'
+import { getActiveBusinessCategory, getActiveBusinessRole } from '@/modules/auth/utils/get-active-business'
+import { getModuleNavigationRoutes } from '@/routes/module-navigation-routes'
+import type { CheckoutInvoiceProgress } from '@/modules/sales/hooks/use-checkout-invoice'
 import { useSaleReceiptPreferences } from '@/modules/sales/hooks/use-sale-receipt-preferences'
 import { downloadSaleReceipt, getPrintableSaleTicket } from '@/modules/sales/services/sales-api'
 import { printSaleTicket } from '@/modules/sales/utils/print-sale-ticket'
@@ -23,23 +26,37 @@ import styles from './SaleCompletionActions.module.css'
 
 export function SaleCompletionActions({
   sale,
+  invoiceProgress,
   onRegisterAnother,
   onCorrectSale,
   summary,
 }: {
   sale: SaleReceipt
+  invoiceProgress?: CheckoutInvoiceProgress
   onRegisterAnother: () => void
   onCorrectSale?: () => void
   summary?: ReactNode
 }) {
-  const businessName = useAuthSessionStore((state) => state.user?.businessName ?? 'CashGo')
-  const businessId = useAuthSessionStore((state) => state.user?.businessId ?? '')
-  const role = useAuthSessionStore((state) => state.user?.role)
+  const user = useAuthSessionStore((state) => state.user)
+  const businessName = user?.businessName ?? 'CashGo'
+  const businessId = user?.businessId ?? ''
+  const role = getActiveBusinessRole(user)
   const canManageAlegra = role === 'OWNER' || role === 'ADMIN'
+  const canViewBilling = getModuleNavigationRoutes('es', getActiveBusinessCategory(user), role)
+    .some((route) => route.path === routePaths.billing && route.isVisible)
+  const invoiceMessage = invoiceProgress?.state === 'requesting'
+    ? 'Solicitando factura electrónica…'
+    : invoiceProgress?.state === 'problem'
+      ? invoiceProgress.message
+      : invoiceProgress?.status === 'APPROVED'
+        ? 'Factura electrónica aprobada por la DIAN.'
+        : invoiceProgress?.status === 'REJECTED'
+          ? 'La DIAN rechazó la factura. Revisa el detalle en Facturación.'
+          : 'Factura electrónica pendiente. Consulta el estado en Facturación.'
   const alegraConfiguration = useQuery({
     queryKey: ['billing', 'alegra', businessId],
     queryFn: () => getAlegraConnectionConfiguration(businessId),
-    enabled: Boolean(businessId && canManageAlegra),
+    enabled: Boolean(businessId && canManageAlegra && !invoiceProgress),
     staleTime: 60_000,
     retry: false,
   })
@@ -114,13 +131,25 @@ export function SaleCompletionActions({
     <div className={styles.wrapper} data-modal={Boolean(summary) || undefined}>
       <div className={styles.body}>
         {summary}
+        {invoiceProgress && (
+          <div className={styles.invoiceStatus} role="status">
+            <ReceiptText aria-hidden="true" size={18} />
+            <span>{invoiceMessage}</span>
+            {canViewBilling && invoiceProgress.state === 'received' && (
+              <Link to={`${routePaths.billing}?invoice=${invoiceProgress.invoiceId}`}>Ver factura</Link>
+            )}
+            {canViewBilling && invoiceProgress.state === 'problem' && (
+              <Link to={routePaths.billing}>Ir a Facturación</Link>
+            )}
+          </div>
+        )}
         <div className={styles.secondary}>
         <AppButton disabled={activeAction !== null && activeAction !== 'print'} isLoading={activeAction === 'print'} loadingLabel="Preparando…" startIcon={<Printer aria-hidden="true" />} variant="secondary" onClick={() => void run('print')}>Imprimir</AppButton>
         <AppButton disabled={activeAction !== null && activeAction !== 'download'} isLoading={activeAction === 'download'} loadingLabel="Descargando…" startIcon={<Download aria-hidden="true" />} variant="secondary" onClick={() => void run('download')}>Descargar</AppButton>
         {sale.customer ? <AppButton disabled={activeAction !== null && activeAction !== 'share'} isLoading={activeAction === 'share'} loadingLabel="Compartiendo…" startIcon={<MessageCircle aria-hidden="true" />} variant="secondary" onClick={() => void run('share')}>Compartir</AppButton> : null}
-        {canManageAlegra && alegraConfiguration.data?.issuanceEnabled && (
+        {!invoiceProgress && !sale.invoice && canManageAlegra && alegraConfiguration.data?.issuanceEnabled && (
           <Link to={`${routePaths.billing}?sale=${encodeURIComponent(sale.saleNumber)}`}>
-            <ReceiptText aria-hidden="true" size={16} /> Facturar con Alegra
+            <ReceiptText aria-hidden="true" size={16} /> Facturar electrónicamente
           </Link>
         )}
         {onCorrectSale ? <AppButton startIcon={<Undo2 aria-hidden="true" />} variant="warning" onClick={onCorrectSale}>Corregir o devolver</AppButton> : null}

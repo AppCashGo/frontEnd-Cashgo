@@ -1293,3 +1293,13 @@
     width: 100%;
   }
 }
+
+.purchaseContext {
+  margin: 0;
+  padding: 0.75rem 1rem;
+  border: 1px solid #cfe0f8;
+  border-radius: 0.75rem;
+  background: #edf5ff;
+  color: #204c82;
+  font-size: 0.9rem;
+}

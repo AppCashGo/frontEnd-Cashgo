@@ -1533,3 +1533,8 @@
     scroll-margin-top: 0.5rem;
   }
 }
+
+.fiscalHint {
+  color: var(--ui-text-secondary);
+  line-height: 1.4;
+}

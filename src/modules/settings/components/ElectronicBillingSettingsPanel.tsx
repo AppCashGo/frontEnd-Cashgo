@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from "react";
-import { ChevronDown, FileCog, FlaskConical, Hash, Printer, ReceiptText, Save } from "lucide-react";
+import { ChevronDown, FileCog, FlaskConical, Printer, ReceiptText, Save } from "lucide-react";
 import { BillingConfigurationDrawer } from "@/modules/billing/components/BillingConfigurationDrawer";
 import {
   useBillingConfigurationQuery,
@@ -15,8 +15,6 @@ import { AlegraConnectionPanel } from "./AlegraConnectionPanel";
 import { DianHabilitationPanel } from "./DianHabilitationPanel";
 import styles from "./ElectronicBillingSettingsPanel.module.css";
 
-const integerFormatter = new Intl.NumberFormat("es-CO");
-
 export function ElectronicBillingSettingsPanel({ businessId }: { businessId: string }) {
   const configurationQuery = useBillingConfigurationQuery(businessId);
   const setupQuery = useElectronicBillingSetupQuery(businessId);
@@ -31,9 +29,6 @@ export function ElectronicBillingSettingsPanel({ businessId }: { businessId: str
   const setup = setupQuery.data;
   const testSetId = testSetDraft ?? setup?.testSetId ?? "";
   const autoPrintSaleTicket = printDraft ?? setup?.autoPrintSaleTicket ?? false;
-  const remaining = resolution
-    ? Math.max(0, resolution.endNumber - resolution.currentNumber + 1)
-    : null;
   const loadError = setupQuery.error ?? configurationQuery.error;
 
   async function save(section: "dian" | "sales", input: ElectronicBillingSetupInput, event: FormEvent<HTMLFormElement>) {
@@ -69,9 +64,6 @@ export function ElectronicBillingSettingsPanel({ businessId }: { businessId: str
           <h2>Facturación electrónica</h2>
           <p>Configura la emisión electrónica para las ventas de CashGo.</p>
         </div>
-        <span className={styles.status}>
-          {setupQuery.isLoading ? "Consultando estado…" : setup?.connectionStatus === "NOT_CONNECTED" ? "Emisión pendiente" : "Estado sin consultar"}
-        </span>
       </div>
 
       {loadError && (
@@ -87,8 +79,8 @@ export function ElectronicBillingSettingsPanel({ businessId }: { businessId: str
       <section className={styles.card}>
         <div className={styles.cardHeader}>
           <div>
-            <h3><FileCog aria-hidden="true" /> Numeración de facturas</h3>
-            <p>Administra la resolución y los consecutivos registrados para este negocio.</p>
+            <h3><FileCog aria-hidden="true" /> Resolución de la DIAN</h3>
+            <p>Registra la resolución y el rango autorizado para este negocio.</p>
           </div>
           <AppButton
             disabled={!configuration}
@@ -102,18 +94,9 @@ export function ElectronicBillingSettingsPanel({ businessId }: { businessId: str
         <dl className={styles.resolutionGrid}>
           <div><dt>Número de resolución</dt><dd>{resolution?.resolution || "Sin configurar"}</dd></div>
           <div><dt>Prefijo</dt><dd>{resolution?.prefix || "—"}</dd></div>
-          <div><dt>Próximo número de factura</dt><dd>{resolution && remaining ? integerFormatter.format(resolution.currentNumber) : "—"}</dd></div>
+          <div><dt>Rango autorizado</dt><dd>{resolution ? `${resolution.startNumber}–${resolution.endNumber}` : "—"}</dd></div>
         </dl>
 
-        {resolution && remaining !== null && (
-          <div className={styles.range}>
-            <Hash aria-hidden="true" />
-            <div>
-              <strong>{integerFormatter.format(remaining)} {remaining === 1 ? "consecutivo restante" : "consecutivos restantes"}</strong>
-              <span>Rango registrado en CashGo {integerFormatter.format(resolution.startNumber)}–{integerFormatter.format(resolution.endNumber)}</span>
-            </div>
-          </div>
-        )}
       </section>
 
       <AlegraConnectionPanel key={businessId} businessId={businessId} />
@@ -121,7 +104,7 @@ export function ElectronicBillingSettingsPanel({ businessId }: { businessId: str
       <details className={`${styles.card} ${styles.habilitationDetails}`}>
         <summary>
           <FlaskConical aria-hidden="true" />
-          <span>Habilitación de software propio</span>
+          <span>Habilitación de software propio en la DIAN</span>
           <ChevronDown aria-hidden="true" />
         </summary>
         <div className={styles.habilitationContent}>
@@ -165,13 +148,7 @@ export function ElectronicBillingSettingsPanel({ businessId }: { businessId: str
         void save("sales", { autoPrintSaleTicket }, event);
       }}>
         <h3><ReceiptText aria-hidden="true" /> Configuración de ventas</h3>
-        <label className={styles.toggleRow}>
-          <span>
-            <strong>Generar factura electrónica para todas mis ventas</strong>
-            <small>Disponible cuando CashGo esté habilitado para emitir.</small>
-          </span>
-          <input aria-label="Generar factura electrónica para todas mis ventas" checked={false} disabled role="switch" type="checkbox" />
-        </label>
+        <p className={styles.notice}>Elige «Facturar electrónicamente» al cobrar las ventas que requieran factura.</p>
         <label className={styles.toggleRow}>
           <span>
             <strong><Printer aria-hidden="true" /> Imprimir ticket al registrar una venta</strong>

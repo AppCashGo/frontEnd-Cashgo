@@ -655,6 +655,19 @@
   white-space: normal;
 }
 
+.customersTable th {
+  overflow-wrap: normal;
+}
+
+.customersTable th:nth-last-child(-n+3) {
+  width: 1%;
+  white-space: nowrap;
+}
+
+.customersTable th:last-child {
+  text-align: center;
+}
+
 .customersTable td:nth-child(4),
 .customersTable td:nth-child(6) {
   font-variant-numeric: tabular-nums;
@@ -686,10 +699,16 @@
 .statusOk {
   display: inline-flex;
   align-items: center;
+  width: max-content;
+  justify-self: start;
+  min-height: 1.55rem;
   border-radius: 999px;
-  padding: 0.28rem 0.65rem;
+  padding: 0.25rem 0.65rem;
   font-size: 0.78rem;
   font-weight: 900;
+  line-height: 1.2;
+  overflow-wrap: normal;
+  white-space: nowrap;
 }
 
 .statusOverdue {
@@ -720,123 +739,87 @@
 .rowActions {
   display: flex;
   align-items: center;
-  flex-wrap: wrap;
+  justify-content: center;
   gap: 0.35rem;
 }
 
 .customerRowAction {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.3rem;
-  min-height: 2.15rem;
-  padding: 0.35rem 0.5rem;
+  display: inline-grid;
+  flex: 0 0 auto;
+  width: 2.25rem;
+  height: 2.25rem;
+  place-items: center;
+  padding: 0;
   border: 1px solid #d5e1ed;
   border-radius: 0.55rem;
   background: #f3f7fc;
   color: #255181;
-  font: inherit;
-  font-size: 0.78rem;
-  font-weight: 750;
   cursor: pointer;
 }
 
 .customerRowAction svg {
-  flex: 0 0 auto;
-  width: 0.95rem;
-  height: 0.95rem;
+  width: 1.05rem;
+  height: 1.05rem;
 }
 
 .customerRowAction:hover {
   background: #e6f0fb;
 }
 
-.deleteAction {
-  position: relative;
-  display: inline-flex;
+.customerRowAction:focus-visible {
+  outline: 2px solid #255181;
+  outline-offset: 2px;
 }
 
-.deleteButton {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 2.2rem;
-  height: 2.2rem;
-  border: 1px solid #fecaca;
-  border-radius: 0.65rem;
+.customerRowAction[data-tone='payment'] {
+  border-color: #b5dec9;
+  background: #eaf7f0;
+  color: #12623c;
+}
+
+.customerRowAction[data-tone='payment']:hover {
+  background: #d8f3e4;
+}
+
+.customerRowAction[data-tone='danger'] {
+  border-color: #fecaca;
   background: #fff7f7;
   color: #c9372c;
-  cursor: pointer;
-  transition:
-    background-color 0.2s ease,
-    border-color 0.2s ease,
-    color 0.2s ease;
 }
 
-.deleteButton svg {
-  width: 1rem;
-  height: 1rem;
-}
-
-.deleteButton:hover:not(:disabled):not([aria-disabled='true']),
-.deleteButton:focus-visible:not([aria-disabled='true']) {
+.customerRowAction[data-tone='danger']:hover:not(:disabled):not([aria-disabled='true']),
+.customerRowAction[data-tone='danger']:focus-visible:not([aria-disabled='true']) {
   border-color: #ef4444;
   background: #fee2e2;
   color: #a9231b;
 }
 
-.deleteButton[aria-disabled='true'] {
+.customerRowAction[aria-disabled='true'] {
   border-color: #e2e8f0;
   background: #f8fafc;
-  color: #94a3b8;
+  color: #64748b;
   cursor: not-allowed;
 }
 
-.deleteButton:disabled {
+.customerRowAction:disabled {
   cursor: wait;
   opacity: 0.55;
 }
 
-.deleteTooltip {
-  position: absolute;
-  top: calc(100% + 0.55rem);
-  right: 0;
-  z-index: 30;
-  width: min(17rem, 70vw);
-  border-radius: 0.65rem;
+.customerActionTooltip {
+  position: fixed;
+  z-index: 60;
+  max-width: min(16rem, calc(100vw - 1rem));
+  padding: 0.42rem 0.62rem;
+  border-radius: 0.55rem;
   background: #172033;
   color: #ffffff;
-  padding: 0.65rem 0.75rem;
-  box-shadow: 0 10px 24px rgba(15, 23, 42, 0.22);
-  font-size: 0.76rem;
-  font-weight: 700;
-  line-height: 1.45;
-  opacity: 0;
+  box-shadow: 0 4px 14px rgba(15, 23, 42, 0.22);
+  font-size: 0.78rem;
+  font-weight: 650;
+  line-height: 1.4;
+  overflow-wrap: break-word;
   pointer-events: none;
-  transform: translateY(-0.2rem);
-  visibility: hidden;
-  transition:
-    opacity 0.16s ease,
-    transform 0.16s ease,
-    visibility 0.16s ease;
-}
-
-.deleteTooltip::before {
-  position: absolute;
-  right: 0.7rem;
-  bottom: 100%;
-  width: 0;
-  height: 0;
-  border-right: 0.35rem solid transparent;
-  border-bottom: 0.4rem solid #172033;
-  border-left: 0.35rem solid transparent;
-  content: '';
-}
-
-.deleteAction:hover .deleteTooltip,
-.deleteAction:focus-within .deleteTooltip {
-  opacity: 1;
-  transform: translateY(0);
-  visibility: visible;
 }
 
 .premiumBackdrop {
@@ -1117,8 +1100,14 @@
   }
 
   .customersTable .rowActions {
+    justify-content: flex-end;
     padding-top: 0.45rem;
     border-top: 1px solid #e7edf6;
+  }
+
+  .customersTable .customerRowAction {
+    width: 2.75rem;
+    height: 2.75rem;
   }
 }
 
@@ -1173,16 +1162,6 @@
   color: var(--ui-text-secondary);
 }
 
-.customerRowAction.quickPaymentAction {
-  border-color: #b5dec9;
-  background: #eaf7f0;
-  color: #12623c;
-}
-
-.customerRowAction.quickPaymentAction:hover {
-  background: #d8f3e4;
-}
-
 .quickPaymentFeedback {
   display: flex;
   align-items: center;
@@ -1193,8 +1172,4 @@
   background: #eaf7f0;
   color: #12623c;
   font-weight: 700;
-}
-
-@container customer-workspace (max-width: 37rem) {
-  .customerRowAction.quickPaymentAction { min-height: 2.75rem; }
 }

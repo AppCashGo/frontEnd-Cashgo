@@ -28,6 +28,14 @@ function toSearchParams(filters: BillingDocumentsFilters) {
     searchParams.set("customerId", filters.customerId);
   }
 
+  if (filters.type) {
+    searchParams.set("type", filters.type);
+  }
+
+  if (filters.invoiceStatus) {
+    searchParams.set("invoiceStatus", filters.invoiceStatus);
+  }
+
   if (filters.status && filters.status !== "ALL") {
     searchParams.set("status", filters.status);
   }

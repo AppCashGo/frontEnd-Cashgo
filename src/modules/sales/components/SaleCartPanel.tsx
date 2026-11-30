@@ -1,3 +1,5 @@
+import type { ReactNode } from 'react'
+import type { CheckoutInvoiceProgress } from '@/modules/sales/hooks/use-checkout-invoice'
 import { SearchableSelect } from "@/shared/components/ui/SearchableSelect";
 import { Minus, Plus, ShoppingCart, Trash2 } from 'lucide-react'
 import type { CashRegisterSession } from '@/modules/cash-register/types/cash-register'
@@ -31,6 +33,8 @@ type SaleCartPanelProps = {
   isSubmitting: boolean
   errorMessage: string | null
   completedSale: SaleReceipt | null
+  checkoutInvoiceOption: ReactNode
+  invoiceProgress?: CheckoutInvoiceProgress
   offlineConfirmation?: string | null
   currentCashRegisterSession: CashRegisterSession | null
   customers: CustomerSummary[]
@@ -82,6 +86,8 @@ export function SaleCartPanel({
   isSubmitting,
   errorMessage,
   completedSale,
+  checkoutInvoiceOption,
+  invoiceProgress,
   offlineConfirmation,
   currentCashRegisterSession,
   customers,
@@ -163,6 +169,7 @@ export function SaleCartPanel({
             {formatCurrency(completedSale.total)}.
           </p>
           <SaleCompletionActions
+            invoiceProgress={invoiceProgress}
             sale={completedSale}
             onRegisterAnother={onClearCart}
           />
@@ -488,6 +495,8 @@ export function SaleCartPanel({
                 </strong>
               </div>
             </div>
+
+            {checkoutInvoiceOption}
 
             <AppButton
               disabled={

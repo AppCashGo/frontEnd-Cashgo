@@ -1226,7 +1226,7 @@ export const appDictionary = {
         title: "Administra tu negocio desde un solo lugar.",
         description:
           "Ventas, inventario, clientes, proveedores y caja conectados en una experiencia preparada para el día a día.",
-        existingLabel: "Si ya usas Cashgo:",
+        existingLabel: "¿Ya tienes cuenta?",
         firstTimeLabel: "Si es tu primera vez usando Cashgo:",
         signInCta: "Inicia sesión",
         registerCta: "Crea una cuenta",
@@ -1504,7 +1504,7 @@ export const appDictionary = {
         title: "Run your business from one place.",
         description:
           "Sales, inventory, customers, suppliers and cash flow connected in a workspace built for daily operations.",
-        existingLabel: "If you already use Cashgo:",
+        existingLabel: "Already have an account?",
         firstTimeLabel: "If this is your first time using Cashgo:",
         signInCta: "Sign in",
         registerCta: "Create an account",

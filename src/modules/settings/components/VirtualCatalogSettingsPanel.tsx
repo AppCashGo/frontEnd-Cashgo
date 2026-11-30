@@ -1,18 +1,25 @@
 import {
+  CalendarDays,
   CarFront,
+  Check,
   ChevronDown,
   ChevronUp,
   Clock3,
   CreditCard,
   Link2,
+  Pencil,
+  Save,
   QrCode,
   ShoppingCart,
   Store,
+  Sunrise,
+  Sunset,
   Tag,
   Truck,
 } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useId, useMemo, useState } from "react";
 import { TimePicker12Hour } from "@/shared/components/ui";
+import { formatTime12Hour } from "@/shared/utils/time";
 import { getErrorMessage } from "@/shared/utils/get-error-message";
 import { resolveApiAssetUrl } from "@/shared/services/api-client";
 import type {
@@ -44,6 +51,7 @@ type VirtualCatalogSettingsPanelProps = {
 type SectionKey = "shopping" | "hours" | "stock" | "delivery" | "payment" | "url";
 
 type FeedbackMessage = {
+  section?: SectionKey;
   tone: "success" | "error";
   text: string;
 };
@@ -124,6 +132,9 @@ export function VirtualCatalogSettingsPanel({
     payment: false,
     url: false,
   });
+  const hoursId = useId();
+  const [editingDay, setEditingDay] = useState<CatalogWeekdayId | null>(null);
+  const [hoursSaveMode, setHoursSaveMode] = useState<"general" | "daily">("general");
   const [businessHours, setBusinessHours] = useState<CatalogBusinessHour[]>(
     buildDefaultHours,
   );
@@ -146,6 +157,10 @@ export function VirtualCatalogSettingsPanel({
     useState<FeedbackMessage | null>(null);
 
   const isDisabled = isLoading || isSubmitting || !businessSettings;
+  const hoursDisabled = isDisabled || savingSection === "hours";
+  const openDays = businessHours.filter((hour) => hour.enabled).length;
+  const publishedOpenDays = businessSettings?.catalogBusinessHours?.filter((hour) => hour.enabled).length ?? 0;
+  const hoursFeedback = feedbackMessage?.section === "hours" ? feedbackMessage : null;
 
   useEffect(() => {
     const nextBusinessHours = mergeBusinessHours(
@@ -246,12 +261,14 @@ export function VirtualCatalogSettingsPanel({
     try {
       await onSubmit(input);
       setFeedbackMessage({
+        section: sectionKey,
         tone: "success",
         text: successMessage,
       });
       return true;
     } catch (error) {
       setFeedbackMessage({
+        section: sectionKey,
         tone: "error",
         text: getErrorMessage(error, "No fue posible guardar los cambios."),
       });
@@ -261,7 +278,8 @@ export function VirtualCatalogSettingsPanel({
     }
   }
 
-  async function handleSaveHours(hours = businessHours) {
+  async function handleSaveHours(mode: "general" | "daily", hours = businessHours) {
+    setHoursSaveMode(mode);
     await saveSettings(
       "hours",
       { catalogBusinessHours: hours },
@@ -281,7 +299,7 @@ export function VirtualCatalogSettingsPanel({
     );
 
     setBusinessHours(nextBusinessHours);
-    await handleSaveHours(nextBusinessHours);
+    await handleSaveHours("general", nextBusinessHours);
   }
 
   async function handleStockBehaviorChange(
@@ -411,6 +429,15 @@ export function VirtualCatalogSettingsPanel({
     }
   }
 
+  const hoursFeedbackBanner = hoursFeedback && (
+    <p
+      className={hoursFeedback.tone === "success" ? styles.feedbackSuccess : styles.feedbackError}
+      role={hoursFeedback.tone === "success" ? "status" : "alert"}
+    >
+      {hoursFeedback.text}
+    </p>
+  );
+
   return (
     <section className={styles.accordion}>
       <button
@@ -477,250 +504,197 @@ export function VirtualCatalogSettingsPanel({
 
           <div className={styles.innerAccordion}>
             <button
+              aria-controls={openSections.hours ? hoursId : undefined}
               aria-expanded={openSections.hours}
-              className={styles.innerSummary}
+              className={`${styles.innerSummary} ${styles.hoursSummary}`}
               type="button"
               onClick={() => toggleSection("hours")}
             >
               <span className={styles.summaryContent}>
-                <Clock3 />
+                <Clock3 aria-hidden="true" />
                 <span>Horarios de atención</span>
               </span>
-              {openSections.hours ? <ChevronUp /> : <ChevronDown />}
+              <span className={styles.hoursSummaryMeta}>
+                <span className={styles.openDaysCount}>
+                  {publishedOpenDays} {publishedOpenDays === 1 ? "día abierto" : "días abiertos"}
+                </span>
+                {openSections.hours ? <ChevronUp aria-hidden="true" /> : <ChevronDown aria-hidden="true" />}
+              </span>
             </button>
 
-            {openSections.hours ? (
-              <div className={styles.innerBody}>
+            {openSections.hours && (
+              <div className={styles.hoursBody} id={hoursId}>
                 <section className={styles.quickScheduleCard}>
-                  <div className={styles.quickScheduleHeading}>
+                  <div className={styles.quickHeading}>
+                    <span className={styles.calendarIcon}><CalendarDays aria-hidden="true" /></span>
                     <div>
-                      <strong>Configuración rápida</strong>
-                      <p>
-                        Elige los días que atiendes y guarda un mismo horario
-                        para todos.
-                      </p>
+                      <h3>Horario general</h3>
+                      <p>Aplica la misma hora de apertura y cierre a los días seleccionados.</p>
                     </div>
-                    <span className={styles.openDaysCount}>
-                      {businessHours.filter((businessHour) => businessHour.enabled)
-                        .length}{" "}
-                      días abiertos
-                    </span>
                   </div>
 
-                  <div
-                    aria-label="Selección rápida de días"
-                    className={styles.dayPresets}
-                    role="group"
-                  >
-                    <button
-                      disabled={isDisabled || savingSection === "hours"}
-                      type="button"
-                      onClick={() =>
-                        setEnabledDays([
-                          "monday",
-                          "tuesday",
-                          "wednesday",
-                          "thursday",
-                          "friday",
-                        ])
-                      }
-                    >
-                      Lunes a viernes
-                    </button>
-                    <button
-                      disabled={isDisabled || savingSection === "hours"}
-                      type="button"
-                      onClick={() =>
-                        setEnabledDays(weekdays.map((weekday) => weekday.id))
-                      }
-                    >
-                      Todos los días
-                    </button>
-                    <button
-                      disabled={isDisabled || savingSection === "hours"}
-                      type="button"
-                      onClick={() => setEnabledDays([])}
-                    >
-                      Cerrar todos
-                    </button>
-                  </div>
-
-                  <div className={styles.quickDayPicker}>
-                    {weekdays.map((weekday) => {
-                      const isEnabled = businessHours.some(
-                        (businessHour) =>
-                          businessHour.day === weekday.id &&
-                          businessHour.enabled,
-                      );
-
-                      return (
-                        <label
-                          className={
-                            isEnabled
-                              ? `${styles.quickDay} ${styles.quickDaySelected}`
-                              : styles.quickDay
-                          }
-                          key={weekday.id}
+                  <div className={styles.daySelection}>
+                    <div className={styles.daySelectionHeading}>
+                      <span>Días de atención</span>
+                      <div aria-label="Atajos de selección" className={styles.dayPresets} role="group">
+                        <button
+                          disabled={hoursDisabled}
+                          type="button"
+                          onClick={() => setEnabledDays(weekdays.slice(0, 5).map(({ id }) => id))}
                         >
+                          Lunes a viernes
+                        </button>
+                        <button
+                          disabled={hoursDisabled}
+                          type="button"
+                          onClick={() => setEnabledDays(weekdays.map(({ id }) => id))}
+                        >
+                          Todos los días
+                        </button>
+                        <button disabled={hoursDisabled} type="button" onClick={() => setEnabledDays([])}>
+                          Cerrar todos
+                        </button>
+                      </div>
+                    </div>
+                    <div aria-label="Días de atención" className={styles.quickDayPicker} role="group">
+                      {weekdays.map((weekday, index) => (
+                        <label className={styles.quickDay} key={weekday.id}>
                           <input
-                            checked={isEnabled}
-                            disabled={isDisabled || savingSection === "hours"}
+                            aria-label={weekday.label}
+                            checked={businessHours[index].enabled}
+                            disabled={hoursDisabled}
                             type="checkbox"
-                            onChange={(event) =>
-                              toggleBusinessDay(
-                                weekday.id,
-                                event.target.checked,
-                              )
-                            }
+                            onChange={(event) => toggleBusinessDay(weekday.id, event.target.checked)}
                           />
                           <span>{weekday.label.slice(0, 3)}</span>
+                          <Check aria-hidden="true" />
                         </label>
-                      );
-                    })}
+                      ))}
+                    </div>
                   </div>
 
-                  <div className={styles.quickScheduleFields}>
+                  <div className={styles.scheduleTimes}>
                     <div className={styles.timeField}>
-                      <span>Hora de apertura</span>
+                      <span><Sunrise aria-hidden="true" /> Apertura</span>
                       <TimePicker12Hour
                         ariaLabel="Hora de apertura para los días seleccionados"
-                        disabled={isDisabled || savingSection === "hours"}
+                        disabled={hoursDisabled || openDays === 0}
                         value={quickSchedule.opensAt}
-                        onChange={(opensAt) =>
-                          setQuickSchedule((currentSchedule) => ({
-                            ...currentSchedule,
-                            opensAt,
-                          }))
-                        }
+                        onChange={(opensAt) => setQuickSchedule((current) => ({ ...current, opensAt }))}
                       />
                     </div>
-                    <span aria-hidden="true" className={styles.timeSeparator}>
-                      hasta
-                    </span>
                     <div className={styles.timeField}>
-                      <span>Hora de cierre</span>
+                      <span><Sunset aria-hidden="true" /> Cierre</span>
                       <TimePicker12Hour
                         ariaLabel="Hora de cierre para los días seleccionados"
-                        disabled={isDisabled || savingSection === "hours"}
+                        disabled={hoursDisabled || openDays === 0}
                         value={quickSchedule.closesAt}
-                        onChange={(closesAt) =>
-                          setQuickSchedule((currentSchedule) => ({
-                            ...currentSchedule,
-                            closesAt,
-                          }))
-                        }
+                        onChange={(closesAt) => setQuickSchedule((current) => ({ ...current, closesAt }))}
                       />
                     </div>
+                  </div>
+
+                  <div className={styles.scheduleActions}>
+                    <span>{openDays} {openDays === 1 ? "día seleccionado" : "días seleccionados"}</span>
                     <button
-                      className={styles.applyScheduleButton}
-                      disabled={
-                        isDisabled ||
-                        savingSection === "hours"
-                      }
+                      className={styles.scheduleSave}
+                      disabled={hoursDisabled}
                       type="button"
-                      onClick={() => {
-                        void handleApplyQuickSchedule();
-                      }}
+                      onClick={() => { void handleApplyQuickSchedule(); }}
                     >
-                      {savingSection === "hours"
-                        ? "Guardando..."
-                        : "Aplicar y guardar"}
+                      <Check aria-hidden="true" />
+                      {savingSection === "hours" ? "Guardando…" : openDays === 0 ? "Guardar días cerrados" : "Guardar horario general"}
                     </button>
                   </div>
+                  {hoursSaveMode === "general" && hoursFeedbackBanner}
                 </section>
 
-                <div className={styles.scheduleDetailHeading}>
-                  <strong>Ajustes por día</strong>
-                  <span>
-                    Modifica aquí únicamente los días con un horario diferente.
-                  </span>
-                </div>
+                <section className={styles.weekSchedule}>
+                  <div className={styles.weekHeading}>
+                    <h3>Horario por día</h3>
+                    <p>Edita los días que tienen un horario diferente.</p>
+                  </div>
+                  <ul className={styles.weekList}>
+                    {weekdays.map((weekday, index) => {
+                      const businessHour = businessHours[index];
+                      const isEditing = editingDay === weekday.id;
+                      const editorId = `${hoursId}-${weekday.id}`;
 
-                <div className={styles.hoursGrid}>
-                  {weekdays.map((weekday) => {
-                    const businessHour =
-                      businessHours.find((entry) => entry.day === weekday.id) ??
-                      buildDefaultHours().find(
-                        (entry) => entry.day === weekday.id,
-                      )!;
-
-                    const isHourDisabled =
-                      isDisabled || savingSection === "hours";
-
-                    return (
-                      <div
-                        className={
-                          businessHour.enabled
-                            ? `${styles.dayCard} ${styles.dayCardEnabled}`
-                            : styles.dayCard
-                        }
-                        key={weekday.id}
-                      >
-                        <label className={styles.dayToggle}>
-                          <input
-                            checked={businessHour.enabled}
-                            disabled={isHourDisabled}
-                            type="checkbox"
-                            onChange={(event) =>
-                              toggleBusinessDay(
-                                weekday.id,
-                                event.target.checked,
-                              )
-                            }
-                          />
-                          <span className={styles.dayName}>{weekday.label}</span>
-                          <span className={styles.dayStatus}>
-                            {businessHour.enabled ? "Abierto" : "Cerrado"}
-                          </span>
-                        </label>
-
-                        <div className={styles.timeFields}>
-                          <div className={styles.timeField}>
-                            <span>Abre</span>
-                            <TimePicker12Hour
-                              ariaLabel={`Hora de apertura ${weekday.label}`}
-                              disabled={isHourDisabled || !businessHour.enabled}
-                              value={businessHour.opensAt}
-                              onChange={(opensAt) =>
-                                updateHour(weekday.id, {
-                                  opensAt,
-                                })
-                              }
-                            />
+                      return (
+                        <li className={styles.weekDay} key={weekday.id}>
+                          <div className={styles.weekDayRow}>
+                            <strong>{weekday.label}</strong>
+                            {businessHour.enabled ? (
+                              <span className={styles.dayRange}>
+                                {formatTime12Hour(businessHour.opensAt)} – {formatTime12Hour(businessHour.closesAt)}
+                              </span>
+                            ) : <span className={styles.dayClosed}>Cerrado</span>}
+                            <button
+                              aria-controls={isEditing ? editorId : undefined}
+                              aria-expanded={isEditing}
+                              aria-label={`${isEditing ? "Cerrar edición de" : "Editar horario de"} ${weekday.label}`}
+                              className={styles.editDay}
+                              type="button"
+                              onClick={() => setEditingDay(isEditing ? null : weekday.id)}
+                            >
+                              {isEditing ? <ChevronUp aria-hidden="true" /> : <Pencil aria-hidden="true" />}
+                              <span>{isEditing ? "Cerrar" : "Editar"}</span>
+                            </button>
                           </div>
-                          <div className={styles.timeField}>
-                            <span>Cierra</span>
-                            <TimePicker12Hour
-                              ariaLabel={`Hora de cierre ${weekday.label}`}
-                              disabled={isHourDisabled || !businessHour.enabled}
-                              value={businessHour.closesAt}
-                              onChange={(closesAt) =>
-                                updateHour(weekday.id, {
-                                  closesAt,
-                                })
-                              }
-                            />
-                          </div>
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
-
-                <button
-                  className={styles.primaryButton}
-                  disabled={isDisabled || savingSection === "hours"}
-                  type="button"
-                  onClick={() => {
-                    void handleSaveHours();
-                  }}
-                >
-                  {savingSection === "hours"
-                    ? "Guardando..."
-                    : "Guardar cambios"}
-                </button>
+                          {isEditing && (
+                            <div className={styles.dayEditor} id={editorId}>
+                              <label className={styles.dayToggle}>
+                                <input
+                                  checked={businessHour.enabled}
+                                  disabled={hoursDisabled}
+                                  type="checkbox"
+                                  onChange={(event) => toggleBusinessDay(weekday.id, event.target.checked)}
+                                />
+                                Atender el {weekday.label.toLowerCase()}
+                              </label>
+                              {businessHour.enabled && (
+                                <div className={styles.scheduleTimes}>
+                                  <div className={styles.timeField}>
+                                    <span><Sunrise aria-hidden="true" /> Apertura</span>
+                                    <TimePicker12Hour
+                                      ariaLabel={`Hora de apertura ${weekday.label}`}
+                                      disabled={hoursDisabled}
+                                      value={businessHour.opensAt}
+                                      onChange={(opensAt) => updateHour(weekday.id, { opensAt })}
+                                    />
+                                  </div>
+                                  <div className={styles.timeField}>
+                                    <span><Sunset aria-hidden="true" /> Cierre</span>
+                                    <TimePicker12Hour
+                                      ariaLabel={`Hora de cierre ${weekday.label}`}
+                                      disabled={hoursDisabled}
+                                      value={businessHour.closesAt}
+                                      onChange={(closesAt) => updateHour(weekday.id, { closesAt })}
+                                    />
+                                  </div>
+                                </div>
+                              )}
+                            </div>
+                          )}
+                        </li>
+                      );
+                    })}
+                  </ul>
+                  <div className={styles.weekActions}>
+                    <button
+                      className={`${styles.scheduleSave} ${styles.saveDayChanges}`}
+                      disabled={hoursDisabled}
+                      type="button"
+                      onClick={() => { void handleSaveHours("daily"); }}
+                    >
+                      <Save aria-hidden="true" />
+                      {savingSection === "hours" ? "Guardando…" : "Guardar ajustes por día"}
+                    </button>
+                  </div>
+                  {hoursSaveMode === "daily" && hoursFeedbackBanner}
+                </section>
               </div>
-            ) : null}
+            )}
           </div>
 
           <div className={styles.innerAccordion}>
@@ -1011,7 +985,7 @@ export function VirtualCatalogSettingsPanel({
             ) : null}
           </div>
 
-          {feedbackMessage ? (
+          {feedbackMessage && feedbackMessage.section !== "hours" ? (
             <p
               className={
                 feedbackMessage.tone === "success"

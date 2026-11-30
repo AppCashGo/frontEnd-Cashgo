@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { ArrowRight, Volume2, VolumeX } from "lucide-react";
+import { ArrowRight, ChevronDown, CircleHelp, Volume2, VolumeX } from "lucide-react";
 import { useSearchParams } from "react-router-dom";
 import { LoginForm } from "@/modules/auth/components/LoginForm";
 import { RegistrationWizard } from "@/modules/auth/components/RegistrationWizard";
@@ -57,19 +57,23 @@ export function AuthPage() {
   const authCopy =
     isSpanish
       ? {
-          brandTagline: "POS + ERP para vender, cobrar y crecer",
-          landingTitle: "Sincronizado en todos tus dispositivos",
-          landingDescription: "Usa Cashgo en tu celular o en tu PC",
+          brandTagline: "Punto de venta y gestión del negocio",
+          landingTitle: "Tu negocio, estés donde estés",
+          landingDescription: "Consulta tus ventas, inventario y caja desde el celular o el computador.",
           registerBenefitsTitle: "Al registrarte en Cashgo podrás:",
-          helpCta: "¿Tienes problemas al ingresar a Cashgo?",
+          helpTitle: "Ayuda para iniciar sesión",
+          helpCode: "Si el código no llega, revisa la carpeta de spam y vuelve a solicitarlo con tu correo registrado.",
+          helpAccess: "Si es tu primer acceso, abre la invitación de tu negocio o pide a tu administrador que confirme tus datos.",
           interfaceSound: "Sonido de la interfaz",
         }
       : {
-          brandTagline: "POS + ERP to sell, collect and grow",
-          landingTitle: "Synced across all your devices",
-          landingDescription: "Use Cashgo on your phone or on your computer",
+          brandTagline: "Point of sale and business management",
+          landingTitle: "Your business, wherever you are",
+          landingDescription: "Check sales, inventory and cash activity from your phone or computer.",
           registerBenefitsTitle: "When you sign up in Cashgo you can:",
-          helpCta: "Do you need help getting into Cashgo?",
+          helpTitle: "Sign-in help",
+          helpCode: "If your code doesn’t arrive, check your spam folder and request it again using your registered email.",
+          helpAccess: "If it’s your first time signing in, open your business invitation or ask your administrator to confirm your details.",
           interfaceSound: "Interface sound",
         };
 
@@ -93,6 +97,20 @@ export function AuthPage() {
         />
       ) : null}
     </div>
+  );
+
+  const accessHelp = (
+    <details className={styles.accessHelp}>
+      <summary>
+        <CircleHelp aria-hidden="true" />
+        {authCopy.helpTitle}
+        <ChevronDown aria-hidden="true" className={styles.helpChevron} />
+      </summary>
+      <ul>
+        <li>{authCopy.helpCode}</li>
+        <li>{authCopy.helpAccess}</li>
+      </ul>
+    </details>
   );
 
   return (
@@ -141,9 +159,11 @@ export function AuthPage() {
               />
 
               <div className={styles.ctaBlock}>
-                <p className={styles.ctaLabel}>
-                  {dictionary.auth.landing.existingLabel}
-                </p>
+                {registrationEnabled ? (
+                  <p className={styles.ctaLabel}>
+                    {dictionary.auth.landing.existingLabel}
+                  </p>
+                ) : null}
                 <button
                   className={styles.primaryButton}
                   type="button"
@@ -168,6 +188,7 @@ export function AuthPage() {
                   </button>
                 </div>
               ) : null}
+              {accessHelp}
             </div>
           </section>
         </div>
@@ -181,11 +202,14 @@ export function AuthPage() {
               <source media="(min-width: 901px) and (prefers-reduced-motion: no-preference)" srcSet={posMotion} />
               <img alt="" decoding="async" loading="lazy" src={posStill} />
             </picture>
-            <LoginForm
-              initialMethod={initialMethod}
-              onBack={() => setMode("landing")}
-              onGoToRegister={registrationEnabled ? () => setMode("register") : undefined}
-            />
+            <div className={styles.loginFormColumn}>
+              <LoginForm
+                initialMethod={initialMethod}
+                onBack={() => setMode("landing")}
+                onGoToRegister={registrationEnabled ? () => setMode("register") : undefined}
+              />
+              {accessHelp}
+            </div>
           </div>
         </div>
       ) : null}
@@ -281,11 +305,6 @@ export function AuthPage() {
           </section>
         </div>
       ) : null}
-
-      <button className={styles.helpButton} type="button">
-        <span className={styles.helpIcon}>◔</span>
-        <span>{authCopy.helpCta}</span>
-      </button>
     </main>
   );
 }

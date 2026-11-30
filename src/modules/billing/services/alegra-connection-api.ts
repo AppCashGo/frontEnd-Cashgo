@@ -1,4 +1,4 @@
-import type { BillingDocumentDetail } from "../types/billing";
+import type { BillingDocumentDetail, BillingInvoiceStatus } from "../types/billing";
 import { getJson, postJson } from "@/shared/services/api-client";
 
 const path = "/billing/alegra";
@@ -8,7 +8,7 @@ export function getAlegraConnectionConfiguration(businessId: string) {
 }
 
 export function verifyAlegraConnection(businessId: string) {
-  return postJson<{ prefix: string | null; resolutionNumber: string }, undefined>(
+  return postJson<{ prefix: string | null; resolutionNumber: string; nextInvoiceNumber: number; remaining: number }, undefined>(
     `${path}/verify`,
     undefined,
     { businessId, suppressWriteErrorNotification: true },
@@ -37,6 +37,18 @@ export function refreshAlegraInvoice(businessId: string, documentId: string, inp
 export function sendAlegraInvoiceEmail(businessId: string, documentId: string) {
   return postJson<{ sent: boolean }, undefined>(
     `${path}/invoices/${encodeURIComponent(documentId)}/email`,
+    undefined,
+    { businessId, suppressWriteErrorNotification: true },
+  );
+}
+
+export function getCheckoutInvoiceAvailability(businessId: string) {
+  return getJson<{ issuanceEnabled: boolean }>(`${path}/checkout`, { businessId });
+}
+
+export function requestCheckoutInvoice(businessId: string, saleId: string) {
+  return postJson<{ id: number; status: BillingInvoiceStatus }, undefined>(
+    `${path}/checkout/sales/${encodeURIComponent(saleId)}`,
     undefined,
     { businessId, suppressWriteErrorNotification: true },
   );

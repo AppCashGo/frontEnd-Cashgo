@@ -34,6 +34,12 @@
   width: 100%;
 }
 
+.loginFormColumn {
+  display: grid;
+  gap: 0.85rem;
+  width: min(100%, 32rem);
+}
+
 .loginArtwork {
   display: none;
 }
@@ -258,38 +264,65 @@
   to { opacity: 1; transform: translateY(0); }
 }
 
-.helpButton {
-  position: fixed;
-  right: 1rem;
-  bottom: 1rem;
-  z-index: 25;
-  display: inline-flex;
-  align-items: center;
-  gap: 0.55rem;
-  min-height: 2.7rem;
-  padding: 0.7rem 1rem;
-  border: 0;
-  border-radius: 0.7rem;
-  background: #1ea758;
-  color: #fff;
-  font: inherit;
-  font-weight: 700;
-  width: auto;
-  max-width: 22rem;
-  text-align: left;
-  box-shadow: 0 16px 28px rgba(30, 167, 88, 0.2);
+.accessHelp {
+  justify-self: start;
+  max-width: 100%;
+  border: 1px solid var(--ui-border);
+  border-radius: 0.75rem;
+  background: var(--ui-surface);
+  color: var(--ui-text);
 }
 
-.helpIcon {
-  display: inline-flex;
+.accessHelp summary {
+  display: flex;
   align-items: center;
-  justify-content: center;
-  width: 1.25rem;
-  height: 1.25rem;
-  border-radius: 999px;
-  border: 1.6px solid currentColor;
-  font-size: 0.65rem;
-  line-height: 1;
+  gap: 0.5rem;
+  min-height: 2.75rem;
+  padding: 0.55rem 0.8rem;
+  border-radius: inherit;
+  color: var(--ui-primary-strong);
+  font-size: 0.9rem;
+  font-weight: 700;
+  list-style: none;
+  cursor: pointer;
+}
+
+.accessHelp summary::-webkit-details-marker {
+  display: none;
+}
+
+.accessHelp summary:hover {
+  background: var(--ui-primary-soft);
+}
+
+.accessHelp summary:focus-visible {
+  outline: 2px solid var(--ui-primary);
+  outline-offset: 2px;
+}
+
+.accessHelp summary svg {
+  width: 1.1rem;
+  height: 1.1rem;
+  flex: 0 0 auto;
+}
+
+.helpChevron {
+  margin-inline-start: auto;
+}
+
+.accessHelp[open] .helpChevron {
+  transform: rotate(180deg);
+}
+
+.accessHelp ul {
+  display: grid;
+  gap: 0.45rem;
+  max-width: 48ch;
+  margin: 0;
+  padding: 0.2rem 1rem 0.85rem 1.85rem;
+  color: var(--ui-text-secondary);
+  font-size: 0.88rem;
+  line-height: 1.5;
 }
 
 .registerRailInner {
@@ -467,9 +500,7 @@
     padding: 1.5rem;
   }
 
-  .landingContent,
-  .registerContent,
-  .loginLayout {
+  .registerContent {
     padding-bottom: 7.25rem;
   }
 
@@ -493,9 +524,5 @@
     width: 100%;
     max-width: 100%;
     margin-bottom: 1rem;
-  }
-
-  .helpButton {
-    display: none;
   }
 }

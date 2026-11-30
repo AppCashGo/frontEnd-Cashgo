@@ -5,6 +5,11 @@
 }
 
 .intro,
+.status[data-enabled] {
+  background: #e6f7ed;
+  color: #1f6847;
+}
+
 .card {
   min-width: 0;
   padding: clamp(0.9rem, 2.5vw, 1.3rem);
@@ -365,7 +370,7 @@
 }
 
 .alegraResolutionGrid {
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr));
 }
 
 .alegraResolutionGrid > div:first-child {

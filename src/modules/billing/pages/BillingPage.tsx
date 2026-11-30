@@ -14,6 +14,7 @@ import {
   getBillingCopy,
   getBillingInvoiceStatusLabel,
   getBillingInvoiceTypeLabel,
+  getBillingPaymentMethodLabel,
   getBillingStatusLabel,
 } from "@/modules/billing/i18n/billing-copy";
 import {
@@ -31,6 +32,8 @@ import type {
   BillingConfigurationInput,
   BillingDocumentStatus,
   BillingDocumentStatusFilter,
+  BillingInvoiceStatus,
+  BillingInvoiceType,
   CreateBillingInvoiceInput,
 } from "@/modules/billing/types/billing";
 import {
@@ -98,16 +101,22 @@ function getInvoiceStatusClassName(
 export function BillingPage() {
   const { languageCode } = useAppTranslation();
   const copy = getBillingCopy(languageCode);
+  const isEnglish = languageCode === "en";
+  const paymentMethodLabel = isEnglish ? "Payment method" : "Medio de pago";
   const [searchValue, setSearchValue] = useState("");
   const [selectedCustomerId, setSelectedCustomerId] = useState("");
   const [selectedStatus, setSelectedStatus] =
     useState<BillingDocumentStatusFilter>("ALL");
+  const [documentType, setDocumentType] = useState<BillingInvoiceType | "">("");
+  const [fiscalStatus, setFiscalStatus] = useState<BillingInvoiceStatus | "">("");
   const [fromDate, setFromDate] = useState("");
   const [toDate, setToDate] = useState("");
-  const [selectedDocumentId, setSelectedDocumentId] = useState<string | null>(null);
+  const [activeDocumentId, setSelectedDocumentId] = useState<string | null>(null);
   const [isConfigurationOpen, setIsConfigurationOpen] = useState(false);
   const [isCreateInvoiceOpen, setIsCreateInvoiceOpen] = useState(false);
   const [params, setParams] = useSearchParams();
+  const linkedInvoiceId = params.get("invoice");
+  const selectedDocumentId = activeDocumentId ?? (linkedInvoiceId && /^[1-9]\d{0,9}$/.test(linkedInvoiceId) ? linkedInvoiceId : null);
   const saleForInvoice = params.get("sale")?.trim().slice(0, 40) || "";
   const deferredSearchValue = useDeferredValue(searchValue.trim());
   const filters = useMemo(
@@ -115,10 +124,12 @@ export function BillingPage() {
       search: deferredSearchValue || undefined,
       customerId: selectedCustomerId || undefined,
       status: selectedStatus,
+      invoiceStatus: fiscalStatus || undefined,
+      type: documentType || undefined,
       from: fromDate || undefined,
       to: toDate || undefined,
     }),
-    [deferredSearchValue, selectedCustomerId, selectedStatus, fromDate, toDate],
+    [deferredSearchValue, selectedCustomerId, selectedStatus, fiscalStatus, documentType, fromDate, toDate],
   );
   const billingQuery = useBillingDocumentsQuery(filters);
   const billingConfigurationQuery = useBillingConfigurationQuery();
@@ -254,7 +265,7 @@ export function BillingPage() {
     <div className={styles.page}>
       <section className={`${styles.hero} ${workspaceVisual.hero}`}>
         <div className={styles.heroCopy}>
-          <h1 className={styles.title}><WorkspaceBusinessTitle>{copy.pageTitle}</WorkspaceBusinessTitle></h1>
+          <h1 className={styles.title}><WorkspaceBusinessTitle>{documentType === "ELECTRONIC_INVOICE" ? (isEnglish ? "Electronic invoicing" : "Facturación electrónica") : copy.pageTitle}</WorkspaceBusinessTitle></h1>
           <p className={styles.description}>{copy.pageDescription}</p>
         </div>
 
@@ -392,6 +403,34 @@ export function BillingPage() {
           </SearchableSelect>
         </label>
 
+        <label className={`${retailStyles.selectField} ${styles.selectField}`}>
+          <SearchableSelect
+            aria-label={isEnglish ? "Document type" : "Tipo de documento"}
+            className={retailStyles.select}
+            value={documentType}
+            onChange={(event) => setDocumentType(event.target.value as BillingInvoiceType | "")}
+          >
+            <option value="">{isEnglish ? "All document types" : "Todos los documentos"}</option>
+            {(["ELECTRONIC_INVOICE", "POS_DOCUMENT", "SIMPLE_RECEIPT"] as const).map((type) => (
+              <option key={type} value={type}>{getBillingInvoiceTypeLabel(type, languageCode)}</option>
+            ))}
+          </SearchableSelect>
+        </label>
+
+        <label className={`${retailStyles.selectField} ${styles.selectField}`}>
+          <SearchableSelect
+            aria-label={isEnglish ? "Fiscal status" : "Estado fiscal"}
+            className={retailStyles.select}
+            value={fiscalStatus}
+            onChange={(event) => setFiscalStatus(event.target.value as BillingInvoiceStatus | "")}
+          >
+            <option value="">{isEnglish ? "All fiscal statuses" : "Todos los estados fiscales"}</option>
+            {(["DRAFT", "PENDING", "SENT", "APPROVED", "REJECTED", "CANCELLED"] as const).map((status) => (
+              <option key={status} value={status}>{getBillingInvoiceStatusLabel(status, languageCode)}</option>
+            ))}
+          </SearchableSelect>
+        </label>
+
         <label className={`${retailStyles.dateField} ${styles.dateField}`}>
           <input
             className={retailStyles.input}
@@ -424,25 +463,26 @@ export function BillingPage() {
           </div>
 
           <div className={retailStyles.tableScroller}>
-            <table className={retailStyles.table}>
+            <table className={`${retailStyles.table} ${styles.documentsTable}`}>
               <thead>
                 <tr>
-                  <th>{copy.columns.document}</th>
-                  <th>{copy.columns.invoiceType}</th>
-                  <th>{copy.columns.invoiceStatus}</th>
-                  <th>{copy.columns.customer}</th>
-                  <th>{copy.columns.total}</th>
-                  <th>{copy.columns.balance}</th>
-                  <th>{copy.columns.status}</th>
-                  <th>{copy.columns.createdAt}</th>
-                  <th>{copy.columns.actions}</th>
+                  <th scope="col">{copy.columns.document}</th>
+                  <th scope="col">{copy.columns.invoiceType}</th>
+                  <th scope="col">{copy.columns.invoiceStatus}</th>
+                  <th scope="col">{copy.columns.customer}</th>
+                  <th scope="col">{paymentMethodLabel}</th>
+                  <th scope="col">{copy.columns.total}</th>
+                  <th scope="col">{copy.columns.balance}</th>
+                  <th scope="col">{copy.columns.status}</th>
+                  <th scope="col">{copy.columns.createdAt}</th>
+                  <th scope="col">{copy.columns.actions}</th>
                 </tr>
               </thead>
               <tbody>
                 {documents.length > 0 ? (
                   documents.map((document) => (
                     <tr key={document.id}>
-                      <td>
+                      <td data-label={copy.columns.document}>
                         <div className={styles.documentCell}>
                           <span className={styles.documentNumber}>
                             {document.documentNumber}
@@ -452,10 +492,10 @@ export function BillingPage() {
                           </span>
                         </div>
                       </td>
-                      <td>
+                      <td data-label={copy.columns.invoiceType}>
                         {getBillingInvoiceTypeLabel(document.type, languageCode)}
                       </td>
-                      <td>
+                      <td data-label={copy.columns.invoiceStatus}>
                         <span
                           className={`${styles.statusPill} ${getInvoiceStatusClassName(
                             document.invoiceStatus,
@@ -466,8 +506,11 @@ export function BillingPage() {
                             : getBillingInvoiceStatusLabel(document.invoiceStatus, languageCode)}
                         </span>
                       </td>
-                      <td>{document.customer?.name ?? copy.noCustomer}</td>
-                      <td>
+                      <td data-label={copy.columns.customer}>{document.customer?.name ?? copy.noCustomer}</td>
+                      <td data-label={paymentMethodLabel}>
+                        {document.paymentMethods.map((method) => getBillingPaymentMethodLabel(method, languageCode)).join(", ") || "—"}
+                      </td>
+                      <td data-label={copy.columns.total}>
                         <div className={styles.amountCell}>
                           <strong>
                             {formatBillingCurrency(document.netTotal, languageCode)}
@@ -483,10 +526,10 @@ export function BillingPage() {
                           ) : null}
                         </div>
                       </td>
-                      <td>
+                      <td data-label={copy.columns.balance}>
                         {formatBillingCurrency(document.balance, languageCode)}
                       </td>
-                      <td>
+                      <td data-label={copy.columns.status}>
                         <span
                           className={`${styles.statusPill} ${getPaymentStatusClassName(
                             document.paymentStatus,
@@ -498,13 +541,13 @@ export function BillingPage() {
                           )}
                         </span>
                       </td>
-                      <td>
+                      <td data-label={copy.columns.createdAt}>
                         {formatBillingDateTime(
                           document.issuedAt ?? document.createdAt,
                           languageCode,
                         )}
                       </td>
-                      <td>
+                      <td data-label={copy.columns.actions}>
                         <button
                           className={styles.actionButton}
                           type="button"
@@ -517,7 +560,7 @@ export function BillingPage() {
                   ))
                 ) : (
                   <tr>
-                    <td colSpan={9}>
+                    <td colSpan={10}>
                       <RetailEmptyState
                         icon={<ReceiptText aria-hidden="true" />}
                         description={copy.emptyDescription}
@@ -561,7 +604,16 @@ export function BillingPage() {
         isOpen={selectedDocumentId !== null}
         isSubmitting={collectMutation.isPending || receiptMutation.isPending}
         languageCode={languageCode}
-        onClose={() => setSelectedDocumentId(null)}
+        onClose={() => {
+          setSelectedDocumentId(null);
+          if (linkedInvoiceId) {
+            setParams((current) => {
+              const next = new URLSearchParams(current);
+              next.delete("invoice");
+              return next;
+            }, { replace: true });
+          }
+        }}
         onCollectPayment={handleCollectPayment}
         onDownloadReceipt={() =>
           selectedDocumentId

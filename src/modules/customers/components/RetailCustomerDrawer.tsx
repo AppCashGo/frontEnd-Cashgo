@@ -1,3 +1,4 @@
+import { getInvoiceCustomerIssue } from '@/modules/customers/utils/invoice-customer-details'
 import { RecordActions } from '@/shared/components/ui/RecordActions'
 import { ConfirmationArtwork } from '@/shared/components/ui/ConfirmationArtwork'
 import { CustomerPurchaseProduct } from '@/modules/customers/components/CustomerPurchaseProduct'
@@ -1396,6 +1397,12 @@ export function RetailCustomerDrawer({
               />
             </label>
           </div>
+
+          <small className={styles.fiscalHint} role="status">
+            {form.documentNumber
+              ? getInvoiceCustomerIssue(form) ?? 'Documento y correo listos para solicitar factura.'
+              : 'Para solicitar factura electrónica, registra el documento y el correo del cliente.'}
+          </small>
 
           <label className={styles.field}>
             <span>Dirección</span>

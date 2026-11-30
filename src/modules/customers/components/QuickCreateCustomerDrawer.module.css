@@ -89,3 +89,8 @@
     grid-template-columns: 1fr;
   }
 }
+
+.fiscalHint {
+  color: var(--ui-text-secondary);
+  line-height: 1.4;
+}
