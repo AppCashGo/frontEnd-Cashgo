@@ -1,0 +1,31 @@
+import type { ExpensePaymentMethod } from '@/modules/expenses/types/expense'
+import { postFormData } from '@/shared/services/api-client'
+
+export type InvoiceProduct = {
+  description: string
+  sku: string | null
+  barcode: string | null
+  quantity: number | null
+  unitCost: number | null
+  taxRate: number | null
+  lineTotal: number | null
+}
+
+export type PurchaseInvoiceReview = {
+  supplierName: string | null
+  supplierDocument: string | null
+  reference: string | null
+  purchaseDate: string | null
+  dueDate: string | null
+  paymentStatus: 'PAID' | 'PENDING' | 'UNKNOWN'
+  paymentMethod: ExpensePaymentMethod | 'UNKNOWN'
+  invoiceTotal: number | null
+  warnings: string[]
+  items: InvoiceProduct[]
+}
+
+export function reviewPurchaseInvoice(file: File) {
+  const body = new FormData()
+  body.append('file', file)
+  return postFormData<PurchaseInvoiceReview>('/assistant/purchase-invoices/review', body)
+}

@@ -13,6 +13,8 @@ type QuickCreateSupplierDrawerProps = {
   suppliers: SupplierSummary[]
   isOpen: boolean
   description?: string
+  initialName?: string
+  initialDocumentNumber?: string
   onClose: () => void
   onCreated: (supplier: SupplierSummary) => void
 }
@@ -52,6 +54,8 @@ export function QuickCreateSupplierDrawer({
   suppliers,
   isOpen,
   description = 'Regístralo sin salir del movimiento y quedará seleccionado automáticamente.',
+  initialName = '',
+  initialDocumentNumber = '',
   onClose,
   onCreated,
 }: QuickCreateSupplierDrawerProps) {
@@ -62,10 +66,10 @@ export function QuickCreateSupplierDrawer({
 
   useEffect(() => {
     if (!isOpen) return
-    setForm(initialForm)
+    setForm({ ...initialForm, name: initialName, documentNumber: initialDocumentNumber })
     setValidationError(null)
     resetMutation()
-  }, [isOpen, resetMutation])
+  }, [initialDocumentNumber, initialName, isOpen, resetMutation])
 
   const duplicateError = useMemo(() => {
     const name = normalizeText(form.name)

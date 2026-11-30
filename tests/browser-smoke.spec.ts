@@ -1535,41 +1535,41 @@ test("registers and cancels a multi-product purchase safely", async ({
     ).toBeVisible();
 
     await page.getByRole("button", { name: "Registrar compra" }).click();
+    await page.getByRole("button", { name: "Registrar manualmente" }).click();
 
     const purchaseDrawer = page.getByRole("dialog", {
       name: "Registrar compra",
     });
     await expect(purchaseDrawer).toBeVisible();
 
-    await purchaseDrawer.getByLabel("Proveedor").selectOption({
-      label: supplier.name,
-    });
-    await purchaseDrawer.getByLabel("Producto").first().selectOption({
-      label: product.name,
-    });
-    await purchaseDrawer
-      .getByLabel("Cantidad")
-      .first()
-      .fill(String(purchaseQuantity));
-    await purchaseDrawer
-      .getByLabel("Costo unitario")
-      .first()
-      .fill(String(purchaseUnitCost));
+    await purchaseDrawer.locator("#purchase-supplier").click();
+    await page.getByRole("option", { name: supplier.name, exact: true }).click();
 
     await purchaseDrawer
-      .getByRole("button", { name: "Agregar producto" })
+      .getByRole("button", { name: "Agregar productos" })
       .click();
-    await purchaseDrawer.getByLabel("Producto").nth(1).selectOption({
-      label: secondProduct.name,
-    });
+    const productSearch = purchaseDrawer.getByRole("searchbox");
+    for (const item of [product, secondProduct]) {
+      await productSearch.fill(item.name);
+      await purchaseDrawer
+        .getByRole("checkbox", { name: item.name })
+        .check();
+    }
     await purchaseDrawer
-      .getByLabel("Cantidad")
-      .nth(1)
-      .fill(String(secondPurchaseQuantity));
-    await purchaseDrawer
-      .getByLabel("Costo unitario")
-      .nth(1)
-      .fill(String(secondPurchaseUnitCost));
+      .getByRole("button", { name: /Agregar seleccionados/ })
+      .click();
+
+    for (const [item, quantity, unitCost] of [
+      [product, purchaseQuantity, purchaseUnitCost],
+      [secondProduct, secondPurchaseQuantity, secondPurchaseUnitCost],
+    ] as const) {
+      await purchaseDrawer
+        .getByLabel(`Cantidad: ${item.name}`, { exact: true })
+        .fill(String(quantity));
+      await purchaseDrawer
+        .getByLabel(`Costo unitario: ${item.name}`, { exact: true })
+        .fill(String(unitCost));
+    }
     await purchaseDrawer
       .getByLabel("Factura o referencia")
       .fill(`SMOKE-${runId}`);

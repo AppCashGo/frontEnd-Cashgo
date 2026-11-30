@@ -1,0 +1,391 @@
+.panel.panel {
+  width: min(100%, 36rem);
+}
+
+.reviewPanel.reviewPanel {
+  width: min(100%, 76rem);
+  max-height: calc(100dvh - 2rem);
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  overflow: hidden;
+}
+
+.titleIcon {
+  display: grid;
+  width: 2.8rem;
+  height: 2.8rem;
+  place-items: center;
+  border-radius: 0.85rem;
+  background: #e9f1ff;
+  color: #1d57ad;
+}
+
+.titleIcon svg {
+  width: 1.3rem;
+  height: 1.3rem;
+}
+
+.source,
+.picker,
+.reviewBody {
+  display: grid;
+  min-width: 0;
+  gap: 0.75rem;
+}
+
+.reviewBody {
+  align-content: start;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.dropzone {
+  display: grid;
+  min-height: 11rem;
+  place-content: center;
+  justify-items: center;
+  gap: 0.55rem;
+  padding: 1rem;
+  border: 1px dashed #7495d3;
+  border-radius: 1rem;
+  background: #edf4ff;
+  color: #184a8e;
+  text-align: center;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+
+.dropzone:hover:not(:disabled),
+.dropzone[data-dragging] {
+  background: #e1edff;
+  border-color: #2764bc;
+}
+
+.dropzone:disabled {
+  cursor: wait;
+}
+
+.dropzone svg {
+  width: 1.6rem;
+  height: 1.6rem;
+}
+
+.dropzone small,
+.source p,
+.picker p,
+.picker small,
+.instructions,
+.reviewNotes p {
+  margin: 0;
+  color: var(--ui-text-secondary);
+  font-size: 0.85rem;
+}
+
+.source > button:not(.dropzone) {
+  justify-content: center;
+}
+
+.stage {
+  padding-bottom: 0.6rem;
+  border-bottom: 3px solid #2870d5;
+  color: #194982;
+  font-weight: 800;
+}
+
+.indicators {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0.55rem;
+}
+
+.indicators > span {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.66rem 0.7rem;
+  border: 1px solid #dbe6f5;
+  border-radius: 0.72rem;
+  background: #f6f9ff;
+  color: #344b69;
+  font-size: 0.82rem;
+}
+
+.indicators svg {
+  width: 1.05rem;
+  height: 1.05rem;
+  color: #2563af;
+}
+
+.warnings {
+  padding: 0.58rem 0.7rem;
+  border-radius: 0.65rem;
+  background: #fff4dd;
+  color: #854917;
+  font-size: 0.85rem;
+}
+
+.warnings summary {
+  font-weight: 750;
+  cursor: pointer;
+}
+
+.warnings ul {
+  margin: 0.5rem 0 0;
+  padding-inline-start: 1.25rem;
+}
+
+.table {
+  display: grid;
+  border: 1px solid #dbe5f2;
+  border-radius: 0.75rem;
+}
+
+.tableHead,
+.invoiceRow {
+  display: grid;
+  grid-template-columns: minmax(0, 1.05fr) minmax(6rem, 0.53fr) minmax(3.75rem, 0.33fr) minmax(4.5rem, 0.37fr) minmax(0, 1.25fr) auto;
+  align-items: center;
+  gap: 0.6rem;
+  padding: 0.58rem 0.72rem;
+}
+
+.tableHead {
+  border-radius: 0.75rem 0.75rem 0 0;
+  background: #eff4fa;
+  color: #49607c;
+  font-size: 0.8rem;
+  font-weight: 750;
+}
+
+.invoiceRow {
+  border-top: 1px solid #e6edf6;
+}
+
+.lineName,
+.linkCell,
+.invoiceRow label,
+.picker label,
+.createForm {
+  display: grid;
+  min-width: 0;
+  gap: 0.2rem;
+}
+
+.lineName strong,
+.linkCell strong {
+  overflow-wrap: anywhere;
+  color: #1c2e46;
+  font-size: 0.86rem;
+}
+
+.lineName small {
+  color: var(--ui-text-secondary);
+}
+
+.invoiceRow label > span {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  clip-path: inset(50%);
+  overflow: hidden;
+}
+
+.invoiceRow input {
+  min-width: 0;
+  min-height: 2.4rem;
+  font-size: 0.86rem;
+}
+
+.linkCell > div,
+.reviewNotes,
+.pickerActions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.45rem;
+}
+
+.linkCell .linkedProduct {
+  flex-wrap: nowrap;
+}
+
+.linkedProduct > span {
+  flex-shrink: 0;
+}
+
+.linkCell button {
+  min-height: 2.3rem;
+  padding: 0.25rem 0.45rem;
+  border: 0;
+  border-radius: 0.45rem;
+  background: #e9f1ff;
+  color: #194d92;
+  font-size: 0.78rem;
+  font-weight: 750;
+  cursor: pointer;
+}
+
+.status {
+  width: max-content;
+  max-width: 100%;
+  padding: 0.19rem 0.48rem;
+  border-radius: 999px;
+  background: #fff0ce;
+  color: #814c10;
+  font-size: 0.72rem;
+  font-weight: 800;
+}
+
+.status[data-status='linked'] {
+  background: #dcf8ec;
+  color: #116747;
+}
+
+.status[data-status='new'] {
+  background: #e9efff;
+  color: #274d9c;
+}
+
+.remove {
+  display: grid;
+  width: 2.75rem;
+  height: 2.75rem;
+  place-items: center;
+  border: 0;
+  border-radius: 0.55rem;
+  background: #fff2f1;
+  color: #b32e24;
+  cursor: pointer;
+}
+
+.remove svg {
+  width: 1rem;
+  height: 1rem;
+}
+
+.reviewNotes p {
+  width: 100%;
+}
+
+.footer {
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.7rem;
+}
+
+.totals {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.65rem 1.3rem;
+  margin: 0;
+}
+
+.totals dt {
+  color: var(--ui-text-secondary);
+  font-size: 0.73rem;
+}
+
+.totals dd {
+  margin: 0;
+  color: #182c48;
+  font-weight: 850;
+}
+
+.results {
+  display: grid;
+  max-height: 15rem;
+  overflow: auto;
+  gap: 0.32rem;
+}
+
+.results button {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.55rem;
+  padding: 0.38rem 0.65rem;
+  border: 1px solid #e0e9f6;
+  border-radius: 0.65rem;
+  background: #f8faff;
+  color: #1c2e46;
+  text-align: start;
+  cursor: pointer;
+}
+
+.results button small {
+  display: block;
+}
+
+.results button > svg {
+  width: 1.1rem;
+}
+
+.createForm {
+  gap: 0.7rem;
+}
+
+.error {
+  margin: 0.6rem 0 0;
+  color: #a22f25;
+  font-size: 0.88rem;
+  font-weight: 700;
+}
+
+@media (max-width: 760px) {
+  .reviewPanel.reviewPanel {
+    padding: 0.85rem;
+    gap: 0.7rem;
+  }
+
+  .indicators {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .table {
+    gap: 0.55rem;
+    border: 0;
+  }
+
+  .tableHead {
+    display: none;
+  }
+
+  .invoiceRow {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 0.45rem;
+    padding: 0.65rem;
+    border: 1px solid #dbe5f2;
+    border-radius: 0.7rem;
+  }
+
+  .lineName {
+    grid-column: 1 / -1;
+  }
+
+  .invoiceRow label > span {
+    position: static;
+    width: auto;
+    height: auto;
+    clip-path: none;
+    color: var(--ui-text-secondary);
+    font-size: 0.72rem;
+  }
+
+  .linkCell {
+    grid-column: span 2;
+  }
+
+  .remove {
+    justify-self: end;
+  }
+
+  .footer {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .footer > button {
+    width: 100%;
+  }
+}

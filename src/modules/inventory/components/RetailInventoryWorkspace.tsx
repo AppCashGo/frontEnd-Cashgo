@@ -109,6 +109,8 @@ import { getErrorMessage } from '@/shared/utils/get-error-message'
 import { BarcodeScannerModal } from '@/shared/barcode/BarcodeScannerModal'
 import { normalizeBarcode } from '@/shared/barcode/normalize-barcode'
 import { useHardwareBarcodeScanner } from '@/shared/barcode/use-hardware-barcode-scanner'
+import { invoiceDate, matchInvoiceSupplier, parseEditableDecimal, roundMonetaryAmount } from '@/modules/inventory/utils/purchase-invoice-review'
+import { PurchaseInvoiceWizard, type InvoicePurchaseDraft } from './PurchaseInvoiceWizard'
 import styles from './RetailInventoryWorkspace.module.css'
 
 type InventoryFilter = 'ALL' | 'LOW'
@@ -268,31 +270,12 @@ function parseNonNegativeNumber(value: string) {
   return Number.isFinite(parsedValue) && parsedValue >= 0 ? parsedValue : -1
 }
 
-function roundMonetaryAmount(value: number) {
-  return Math.round((value + Number.EPSILON) * 100) / 100
-}
-
 function formatEditableNumber(value: number) {
   const roundedValue = Math.round((value + Number.EPSILON) * 100) / 100
 
   return Number.isInteger(roundedValue)
     ? roundedValue.toString()
     : roundedValue.toFixed(2).replace(/0+$/, '').replace(/\.$/, '')
-}
-
-function parseEditableDecimal(value: string) {
-  const cleanedValue = value.replace(/\s/g, '').replace(/^\$/, '')
-  let normalizedValue = cleanedValue.replace(',', '.')
-
-  if (/^[1-9]\d{0,2}(?:\.\d{3})+(?:,\d+)?$/.test(cleanedValue)) {
-    normalizedValue = cleanedValue.replace(/\./g, '').replace(',', '.')
-  } else if (/^[1-9]\d{0,2}(?:,\d{3})+(?:\.\d+)?$/.test(cleanedValue)) {
-    normalizedValue = cleanedValue.replace(/,/g, '')
-  }
-
-  if (!/^(?:\d+(?:\.\d*)?|\.\d+)$/.test(normalizedValue)) return Number.NaN
-
-  return Number(normalizedValue)
 }
 
 function getPurchaseUnitCost(item: PurchaseLineState) {
@@ -574,6 +557,7 @@ export function RetailInventoryWorkspace() {
   const [isCreateMenuOpen, setCreateMenuOpen] = useState(false)
   const createMenuRef = useRef<HTMLDivElement>(null)
   const purchaseInvoiceInputRef = useRef<HTMLInputElement>(null)
+  const purchaseSubmissionRef = useRef(false)
   const tableSectionRef = useRef<HTMLElement>(null)
   const [isCategoriesDrawerOpen, setCategoriesDrawerOpen] = useState(false)
   const [isCategoryEditorOpen, setCategoryEditorOpen] = useState(false)
@@ -582,6 +566,9 @@ export function RetailInventoryWorkspace() {
   const [isTaxPickerOpen, setTaxPickerOpen] = useState(false)
   const [isTaxOptionsOpen, setTaxOptionsOpen] = useState(false)
   const [isPurchaseDrawerOpen, setPurchaseDrawerOpen] = useState(false)
+  const [isPurchaseSourceOpen, setPurchaseSourceOpen] = useState(false)
+  const [invoicePurchaseData, setInvoicePurchaseData] = useState<InvoicePurchaseDraft['invoice'] | null>(null)
+  const isInvoicePurchase = invoicePurchaseData !== null
   const [isQuickSupplierOpen, setQuickSupplierOpen] = useState(false)
   const [isAdjustmentDrawerOpen, setAdjustmentDrawerOpen] = useState(false)
   const [isInventoryCountOpen, setInventoryCountOpen] = useState(false)
@@ -714,7 +701,8 @@ export function RetailInventoryWorkspace() {
       !isProductWorkspaceOpen &&
       !isBarcodeScannerOpen &&
       !isAdjustmentDrawerOpen &&
-      !isInventoryCountOpen,
+      !isInventoryCountOpen &&
+      !isPurchaseSourceOpen,
     onScan: isPurchaseDrawerOpen
       ? handlePurchaseBarcodeScan
       : handleInventoryBarcodeScan,
@@ -731,6 +719,25 @@ export function RetailInventoryWorkspace() {
       return total + parsePositiveNumber(item.quantity) * (Number.isFinite(unitCost) ? unitCost : 0)
     }, 0),
   )
+  const purchaseLineMargins = purchaseFormState.items.map((item) => {
+    const product = purchasableById.get(item.productId)
+    const quantity = parsePositiveNumber(item.quantity)
+    const unitCost = getPurchaseUnitCost(item)
+    const projectedCost = product && Number.isSafeInteger(quantity) && quantity > 0 &&
+      Number.isFinite(unitCost) && (item.isGift || unitCost > 0)
+      ? getProjectedPurchaseCost(product, quantity, unitCost, businessSettings?.useWeightedAverageCost ?? true)
+      : null
+    const currentMargin = product ? getPurchaseMargin(product.price, product.cost) : null
+    const unchangedPriceMargin = product && projectedCost !== null
+      ? getPurchaseMargin(product.price, projectedCost)
+      : null
+    const marginDrops = currentMargin !== null && unchangedPriceMargin !== null &&
+      unchangedPriceMargin < currentMargin &&
+      marginFormatter.format(unchangedPriceMargin) !== marginFormatter.format(currentMargin)
+    return { currentMargin, unchangedPriceMargin, projectedCost, marginDrops }
+  })
+  const hasPurchaseMarginDrops = purchaseLineMargins.some((line) => line.marginDrops)
+
   const purchaseProductIds = purchaseFormState.items
     .map((item) => item.productId)
     .filter(Boolean)
@@ -822,7 +829,7 @@ export function RetailInventoryWorkspace() {
       return
     }
 
-    setPurchaseDrawerOpen(true)
+    if (canManageInventory) setPurchaseSourceOpen(true)
     setSearchParams(
       (currentParams) => {
         const nextParams = new URLSearchParams(currentParams)
@@ -831,7 +838,7 @@ export function RetailInventoryWorkspace() {
       },
       { replace: true },
     )
-  }, [searchParams, setSearchParams])
+  }, [canManageInventory, searchParams, setSearchParams])
 
   useEffect(() => {
     setShareCatalogPhone(businessSettings?.phone ?? '')
@@ -1044,12 +1051,51 @@ export function RetailInventoryWorkspace() {
     setPurchasePickerOpen(false)
     setQuickSupplierOpen(false)
     setPurchaseDrawerOpen(false)
+    setPurchaseSourceOpen(false)
+    setInvoicePurchaseData(null)
     setPurchaseFormError(null)
     setPurchaseInvoiceFile(null)
     if (purchaseInvoiceInputRef.current) {
       purchaseInvoiceInputRef.current.value = ''
     }
     setPurchaseFormState(createDefaultPurchaseFormState())
+  }
+
+  function openManualPurchase(photo: File | null) {
+    setPurchaseSourceOpen(false)
+    setPurchaseInvoiceFile(photo)
+    setPurchaseDrawerOpen(true)
+  }
+
+  function applyInvoicePurchase({ invoice, items, attachment }: InvoicePurchaseDraft) {
+    setPurchaseFormState((current) => {
+      const paymentMethod = invoice.paymentMethod === 'UNKNOWN' ? 'CREDIT' : invoice.paymentMethod
+      const status = invoice.paymentStatus === 'PAID' && paymentMethod !== 'CREDIT' ? 'PAID' : 'PENDING'
+      const purchaseDate = invoiceDate(invoice.purchaseDate) || current.purchaseDate
+      const dueDate = invoiceDate(invoice.dueDate)
+      return {
+        ...current,
+        ...(!isInvoicePurchase && {
+          supplierId: matchInvoiceSupplier(invoice, suppliers),
+          reference: invoice.reference?.trim().slice(0, 120) ?? '',
+          paymentMethod,
+          status,
+          purchaseDate,
+          dueDate: status !== 'PAID' && dueDate >= purchaseDate ? dueDate : '',
+        }),
+        items: items.map(({ productId, quantity, unitCost }) => ({
+          id: ++purchaseLineSequence,
+          productId,
+          quantity: String(quantity),
+          unitCost: String(unitCost),
+          isGift: unitCost === 0,
+        })),
+      }
+    })
+    setPurchaseInvoiceFile(attachment)
+    setInvoicePurchaseData(invoice)
+    setPurchaseSourceOpen(false)
+    setPurchaseDrawerOpen(true)
   }
 
   function handlePurchaseInvoiceSelection(file: File | undefined) {
@@ -1403,6 +1449,7 @@ export function RetailInventoryWorkspace() {
   }
 
   async function handleRegisterPurchase() {
+    if (purchaseSubmissionRef.current) return
     resetFeedback()
 
     const purchaseItems = purchaseFormState.items.map((item) => {
@@ -1454,7 +1501,10 @@ export function RetailInventoryWorkspace() {
                 : 'purchase-validation-alert'
 
       window.requestAnimationFrame(() => {
-        document.getElementById(targetId)?.scrollIntoView({
+        const target = document.getElementById(targetId)
+        const products = target?.closest('details')
+        if (products) products.open = true
+        target?.scrollIntoView({
           behavior: 'smooth',
           block: 'center',
         })
@@ -1472,6 +1522,7 @@ export function RetailInventoryWorkspace() {
     }
 
     setPurchaseFormError(null)
+    purchaseSubmissionRef.current = true
 
     try {
       const purchase = await registerPurchaseMutation.mutateAsync({
@@ -1503,9 +1554,7 @@ export function RetailInventoryWorkspace() {
               ? 'The server rejected the image.'
               : 'El servidor rechazó la imagen.',
           )
-          setPurchaseDrawerOpen(false)
-          setPurchaseFormState(createDefaultPurchaseFormState())
-          setPurchaseInvoiceFile(null)
+          handleClosePurchaseDrawer()
           setFeedbackMessage({
             tone: 'error',
             text:
@@ -1517,10 +1566,7 @@ export function RetailInventoryWorkspace() {
         }
       }
 
-      setPurchaseDrawerOpen(false)
-      setPurchaseFormError(null)
-      setPurchaseInvoiceFile(null)
-      setPurchaseFormState(createDefaultPurchaseFormState())
+      handleClosePurchaseDrawer()
       setFeedbackMessage({
         tone: 'success',
         text: copy.purchaseSuccess(purchaseItems.length),
@@ -1535,6 +1581,8 @@ export function RetailInventoryWorkspace() {
       setPurchaseFormError(
         getErrorMessage(error, 'No fue posible registrar la compra.'),
       )
+    } finally {
+      purchaseSubmissionRef.current = false
     }
   }
 
@@ -2037,7 +2085,7 @@ export function RetailInventoryWorkspace() {
               {canManageInventory ? <InventoryAction
                 label={copy.registerPurchase}
                 primary
-                onClick={() => setPurchaseDrawerOpen(true)}
+                onClick={() => setPurchaseSourceOpen(true)}
               >
                 <BoxIcon />
               </InventoryAction> : null}
@@ -2865,6 +2913,17 @@ export function RetailInventoryWorkspace() {
         </DrawerShell>
       ) : null}
 
+      {(isPurchaseSourceOpen || isInvoicePurchase) && (
+        <PurchaseInvoiceWizard
+          isOpen={isPurchaseSourceOpen}
+          isEnglish={languageCode === 'en'}
+          products={purchasableProducts}
+          onManual={openManualPurchase}
+          onReady={applyInvoicePurchase}
+          onClose={handleClosePurchaseDrawer}
+        />
+      )}
+
       {isPurchaseDrawerOpen ? createPortal(
         <DrawerShell
           panelClassName={`${styles.drawer} ${styles.purchaseDrawer}`}
@@ -2930,6 +2989,29 @@ export function RetailInventoryWorkspace() {
           onClose={handleClosePurchaseDrawer}
         >
           <div className={styles.drawerStack}>
+            {isInvoicePurchase && (
+              <div className={styles.invoicePurchaseStep}>
+                <div>
+                  <strong>{languageCode === 'en' ? 'Step 2 of 2 · Supplier and payment' : 'Paso 2 de 2 · Proveedor y pago'}</strong>
+                  <p>{languageCode === 'en' ? 'Verify the supplier, date and payment before adding stock.' : 'Verifica proveedor, fecha y pago antes de ingresar existencias.'}</p>
+                  {invoicePurchaseData.supplierName && (
+                    <p>{languageCode === 'en' ? 'Supplier on invoice' : 'Proveedor en la factura'} · {invoicePurchaseData.supplierName}</p>
+                  )}
+                </div>
+                <button
+                  className={styles.inlineFieldAction}
+                  disabled={registerPurchaseMutation.isPending || uploadPurchaseInvoiceMutation.isPending}
+                  type="button"
+                  onClick={() => {
+                    setPurchasePickerOpen(false)
+                    setPurchaseDrawerOpen(false)
+                    setPurchaseSourceOpen(true)
+                  }}
+                >
+                  {languageCode === 'en' ? 'Back to products' : 'Volver a productos'}
+                </button>
+              </div>
+            )}
             <label className={styles.fieldGroup}>
               <span className={styles.fieldLabel}>
                 {copy.purchaseSupplier} *
@@ -3006,6 +3088,15 @@ export function RetailInventoryWorkspace() {
               />
             ) : null}
 
+            <details className={isInvoicePurchase ? styles.invoiceProducts : undefined} open={isInvoicePurchase ? undefined : true}>
+              <summary hidden={!isInvoicePurchase}>
+                {languageCode === 'en' ? 'Review purchase lines' : 'Ver productos de la compra'} · {purchaseFormState.items.length}
+                {hasPurchaseMarginDrops && (
+                  <span className={styles.invoiceMarginNotice}>
+                    {languageCode === 'en' ? 'Margin drops on some products' : 'Hay productos con menor margen'}
+                  </span>
+                )}
+              </summary>
             <section
               className={styles.purchaseItemsSection}
               aria-label={copy.purchaseProducts}
@@ -3065,17 +3156,7 @@ export function RetailInventoryWorkspace() {
                 const isEditingPrice = item.salePrice !== undefined
                 const adjustedPrice = parsePurchaseSalePrice(item.salePrice)
                 const isInvalidPrice = Number.isNaN(adjustedPrice)
-                const projectedCost = product && Number.isSafeInteger(quantity) && quantity > 0 &&
-                  Number.isFinite(unitCost) && (item.isGift || unitCost > 0)
-                  ? getProjectedPurchaseCost(product, quantity, unitCost, businessSettings?.useWeightedAverageCost ?? true)
-                  : null
-                const currentMargin = product ? getPurchaseMargin(product.price, product.cost) : null
-                const unchangedPriceMargin = product && projectedCost !== null
-                  ? getPurchaseMargin(product.price, projectedCost)
-                  : null
-                const marginDrops = currentMargin !== null && unchangedPriceMargin !== null &&
-                  unchangedPriceMargin < currentMargin &&
-                  marginFormatter.format(unchangedPriceMargin) !== marginFormatter.format(currentMargin)
+                const { currentMargin, unchangedPriceMargin, projectedCost, marginDrops } = purchaseLineMargins[index]
                 const adjustedMargin = product && projectedCost !== null && !isInvalidPrice
                   ? getPurchaseMargin(adjustedPrice ?? product.price, projectedCost)
                   : null
@@ -3216,6 +3297,7 @@ export function RetailInventoryWorkspace() {
                 )
               })}
             </section>
+            </details>
 
             <div className={styles.purchaseFieldsRow}>
               <label className={styles.fieldGroup}>
@@ -3503,6 +3585,8 @@ export function RetailInventoryWorkspace() {
       ) : null}
 
       {createPortal(<QuickCreateSupplierDrawer
+        initialName={invoicePurchaseData?.supplierName?.slice(0, 120)}
+        initialDocumentNumber={invoicePurchaseData?.supplierDocument?.slice(0, 80)}
         description={
           languageCode === 'en'
             ? 'Create it without leaving the purchase and it will be selected automatically.'
