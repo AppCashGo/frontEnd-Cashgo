@@ -95,6 +95,7 @@ type SmokeSupplierPurchaseRecord = {
   supplierId: number | string;
   status: string;
   total: number | string;
+  inventoryReturnTotal?: number | string;
   paidAmount: number | string;
   balance: number | string;
   items: Array<{
@@ -1681,6 +1682,95 @@ test("registers and cancels a multi-product purchase safely", async ({
   } finally {
     await safeApiDelete(request, session, `/products/${product.id}`);
     await safeApiDelete(request, session, `/products/${secondProduct.id}`);
+  }
+});
+
+test("applies inventory returns to a purchase and restores stock on cancellation", async ({
+  page,
+  request,
+}) => {
+  const session = await loginWithDevelopmentAccount(page, request);
+  const register = await ensureOpenCashRegister(request, session);
+  const cashBeforePurchase = toNumber(register.cashExpectedTotal);
+  const currentCash = async () => toNumber(
+    (await apiGet<SmokeCashRegisterSession>(request, session, "/cash-register/current")).cashExpectedTotal,
+  );
+  const runId = Date.now().toString(36);
+  const replenished = await createSmokeProduct(request, session, `${runId}-in`);
+  const returned = await createSmokeProduct(request, session, `${runId}-return`);
+  const [supplier] = await apiGet<SmokeSupplierRecord[]>(request, session, "/suppliers");
+  expect(supplier).toBeDefined();
+  const purchasePath = `/suppliers/${supplier.id}/purchases`;
+  let purchaseId: string | undefined;
+
+  try {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto("/inventory");
+    await page.getByRole("button", { name: "Registrar compra" }).click();
+    await page.getByRole("button", { name: "Registrar manualmente" }).click();
+    const drawer = page.getByRole("dialog", { name: "Registrar compra" });
+    await drawer.locator("#purchase-supplier").click();
+    await page.getByRole("option", { name: supplier.name, exact: true }).click();
+
+    await drawer.getByRole("button", { name: "Agregar productos", exact: true }).click();
+    await drawer.getByRole("searchbox").fill(replenished.name);
+    await drawer.getByRole("checkbox", { name: new RegExp(replenished.name) }).check();
+    await drawer.getByRole("button", { name: /Agregar seleccionados/ }).click();
+    await drawer.getByLabel(`Cantidad: ${replenished.name}`, { exact: true }).fill("2");
+    await drawer.getByLabel(`Costo unitario: ${replenished.name}`, { exact: true }).fill("60000");
+
+    await drawer.getByRole("button", { name: "Aplicar devolución" }).click();
+    const picker = drawer.getByRole("region", { name: "Seleccionar productos para devolver" });
+    for (const product of [replenished, returned]) {
+      await picker.getByRole("searchbox").fill(product.name);
+      await picker.getByRole("checkbox", { name: new RegExp(product.name) }).check();
+    }
+    await picker.getByRole("button", { name: /Agregar seleccionados/ }).click();
+    const quantityToReturn = drawer.getByLabel(`Cantidad a devolver: ${returned.name}`, { exact: true });
+    await quantityToReturn.fill("4");
+    await expect(drawer.getByText("Revisa las cantidades y existencias de los productos devueltos.")).toBeVisible();
+    await quantityToReturn.fill("1");
+    await expect(drawer.getByText("Devolución aplicada", { exact: true })).toBeVisible();
+    await expect(drawer.getByText("Total a pagar", { exact: true })).toBeVisible();
+    await expect(drawer.getByText(/119[.,]200/)).toBeVisible();
+
+    const responsePromise = page.waitForResponse((response) =>
+      response.request().method() === "POST" &&
+      new URL(response.url()).pathname.endsWith("/api/inventory/purchase"),
+    );
+    await drawer.getByRole("button", { name: "Registrar compra", exact: true }).click();
+    const response = await responsePromise;
+    expect(response.ok()).toBe(true);
+    const purchase = await response.json() as SmokeSupplierPurchaseRecord;
+    purchaseId = String(purchase.id);
+    expect(toNumber(purchase.inventoryReturnTotal)).toBe(800);
+    expect(toNumber(purchase.total)).toBe(119200);
+    expect(toNumber(purchase.paidAmount)).toBe(119200);
+    expect(toNumber(purchase.balance)).toBe(0);
+    expect(await currentCash()).toBe(cashBeforePurchase - 119200);
+
+    const stock = async (id: string | number) =>
+      toNumber((await apiGet<SmokeProductRecord>(request, session, `/products/${id}`)).stock);
+    expect(await stock(replenished.id)).toBe(toNumber(replenished.stock) + 1);
+    expect(await stock(returned.id)).toBe(toNumber(returned.stock) - 1);
+
+    const cancellation = await request.patch(apiUrl(`${purchasePath}/${purchaseId}/cancel`), {
+      headers: authHeaders(session),
+      data: { reason: "Reversión de compra de prueba" },
+    });
+    expect(cancellation.ok()).toBe(true);
+    purchaseId = undefined;
+    expect(await stock(replenished.id)).toBe(toNumber(replenished.stock));
+    expect(await stock(returned.id)).toBe(toNumber(returned.stock));
+    expect(await currentCash()).toBe(cashBeforePurchase);
+  } finally {
+    if (purchaseId) {
+      await safeApiPatch(request, session, `${purchasePath}/${purchaseId}/cancel`, {
+        reason: "Limpieza de compra de prueba",
+      });
+    }
+    await safeApiDelete(request, session, `/products/${replenished.id}`);
+    await safeApiDelete(request, session, `/products/${returned.id}`);
   }
 });
 

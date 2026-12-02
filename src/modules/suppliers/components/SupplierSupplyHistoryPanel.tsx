@@ -480,7 +480,7 @@ export function SupplierSupplyHistoryPanel({
                 run: () => onDownloadReceipt(purchase.purchaseId),
               })
             }
-            if (purchase.status !== 'CANCELLED' && purchase.returns.length === 0 && onUpdatePurchase) {
+            if (purchase.status !== 'CANCELLED' && purchase.returns.length === 0 && purchase.inventoryReturnTotal === 0 && onUpdatePurchase) {
               purchaseActions.push({
                 label: isEnglish ? 'Edit purchase' : 'Editar compra',
                 icon: Pencil,
@@ -543,14 +543,20 @@ export function SupplierSupplyHistoryPanel({
 
                   <strong className={styles.purchaseTotal}>
                     {formatCurrency(purchase.netTotal)}
-                    {purchase.returnedAmount > 0 ? (
+                    {purchase.returnedAmount > 0 || purchase.inventoryReturnTotal > 0 ? (
                       <small>
                         {isEnglish ? 'Original' : 'Original'}:{' '}
-                        {formatCurrency(purchase.total)}
+                        {formatCurrency(purchase.total + purchase.inventoryReturnTotal)}
                       </small>
                     ) : null}
                   </strong>
                 </div>
+                {purchase.inventoryReturnTotal > 0 ? (
+                  <p className={styles.purchaseDate}>
+                    {isEnglish ? 'Inventory return applied' : 'Devolución de inventario aplicada'}
+                    {' · −'}{formatCurrency(purchase.inventoryReturnTotal)}
+                  </p>
+                ) : null}
 
                 <div className={styles.balanceGrid}>
                   <div>

@@ -29,6 +29,7 @@ export type SupplierSupplyHistoryItem = {
   cancellationReason: string | null
   invoiceImageUrl: string | null
   returnedAmount: number
+  inventoryReturnTotal: number
   netTotal: number
   notes: string | null
   items: Array<{

@@ -1805,7 +1805,28 @@
   font-weight: 800;
 }
 
+.purchaseReturnLine {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(5rem, 7rem) auto auto;
+  align-items: center;
+  gap: 0.75rem;
+  border-top: 1px solid #e1e8f1;
+  padding: 0.65rem 0;
+}
+
+.purchaseReturnLine small {
+  display: block;
+}
+
 @media (max-width: 580px) {
+  .purchaseReturnLine {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
+  }
+
+  .purchaseReturnLine > div {
+    grid-column: 1 / -1;
+  }
+
   .purchaseLine {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }

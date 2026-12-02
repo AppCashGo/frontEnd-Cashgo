@@ -24,13 +24,14 @@ type SupplierSummaryApiRecord = Omit<SupplierSummary, 'id' | 'outstandingBalance
 
 type SupplierSupplyHistoryItemApiRecord = Omit<
   SupplierSupplyHistoryItem,
-  'purchaseId' | 'total' | 'paidAmount' | 'balance' | 'returnedAmount' | 'netTotal' | 'items' | 'payments' | 'returns'
+  'purchaseId' | 'total' | 'paidAmount' | 'balance' | 'returnedAmount' | 'inventoryReturnTotal' | 'netTotal' | 'items' | 'payments' | 'returns'
 > & {
   purchaseId: number | string
   total: number | string
   paidAmount: number | string
   balance: number | string
   returnedAmount: number | string
+  inventoryReturnTotal?: number | string
   netTotal: number | string
   items: Array<
     Omit<SupplierSupplyHistoryItem['items'][number], 'id' | 'productId' | 'unitCost' | 'subtotal'> & {
@@ -91,6 +92,7 @@ function normalizeSupplierDetailRecord(
       paidAmount: normalizeNumber(purchase.paidAmount),
       balance: normalizeNumber(purchase.balance),
       returnedAmount: normalizeNumber(purchase.returnedAmount ?? 0),
+      inventoryReturnTotal: normalizeNumber(purchase.inventoryReturnTotal ?? 0),
       netTotal: normalizeNumber(
         purchase.netTotal ??
           normalizeNumber(purchase.total) - normalizeNumber(purchase.returnedAmount ?? 0),

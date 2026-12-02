@@ -21,6 +21,7 @@ import {
   Layers3,
   Pencil,
   Plus,
+  RotateCcw,
   ScanBarcode,
   SlidersHorizontal,
   Store,
@@ -148,6 +149,7 @@ type CategoryEditorState = {
 type PurchaseFormState = {
   supplierId: string
   items: PurchaseLineState[]
+  returnItems: Array<{ productId: string; quantity: string }>
   reference: string
   paymentMethod: ExpensePaymentMethod
   fundSource: PaymentFundSource
@@ -223,6 +225,7 @@ function createDefaultPurchaseFormState(): PurchaseFormState {
   return {
     supplierId: '',
     items: [],
+    returnItems: [],
     reference: '',
     paymentMethod: 'CASH',
     fundSource: 'REGISTER',
@@ -536,6 +539,7 @@ export function RetailInventoryWorkspace() {
   const [feedbackMessage, setFeedbackMessage] =
     useState<FeedbackMessage | null>(null)
   const [isPurchasePickerOpen, setPurchasePickerOpen] = useState(false)
+  const [isPurchaseReturnPickerOpen, setPurchaseReturnPickerOpen] = useState(false)
   const [purchaseFormError, setPurchaseFormError] = useState<string | null>(
     null,
   )
@@ -713,19 +717,43 @@ export function RetailInventoryWorkspace() {
   const selectedAdjustmentProduct = products.find(
     (product) => product.id === adjustmentFormState.productId,
   )
-  const estimatedPurchaseTotal = roundMonetaryAmount(
+  const grossPurchaseTotal = roundMonetaryAmount(
     purchaseFormState.items.reduce((total, item) => {
       const unitCost = getPurchaseUnitCost(item)
       return total + parsePositiveNumber(item.quantity) * (Number.isFinite(unitCost) ? unitCost : 0)
     }, 0),
   )
+  const returnItems = purchaseFormState.returnItems.map((item) => {
+    const product = purchasableById.get(item.productId)
+    return { ...item, product, units: parsePositiveNumber(item.quantity) }
+  })
+  const invalidReturn = returnItems.some(({ product, units }) =>
+    !product?.isActive || !Number.isSafeInteger(units) ||
+    units < 1 || units > product.stock || product.cost <= 0,
+  )
+  const returnTotal = roundMonetaryAmount(
+    returnItems.reduce((total, { product, units }) =>
+      total + (product && Number.isSafeInteger(units) ? units * product.cost : 0), 0),
+  )
+  const returnValidationError = invalidReturn
+    ? languageCode === 'en' ? 'Review the quantities and stock of the returned products.' : 'Revisa las cantidades y existencias de los productos devueltos.'
+    : returnTotal > grossPurchaseTotal
+      ? languageCode === 'en' ? 'The return cannot exceed the purchase total.' : 'La devolución no puede superar el total de la compra.'
+      : null
+  const estimatedPurchaseTotal = Math.max(roundMonetaryAmount(grossPurchaseTotal - returnTotal), 0)
+  const returnUnitsByProduct = new Map(returnItems.map(({ productId, units }) => [productId, units]))
   const purchaseLineMargins = purchaseFormState.items.map((item) => {
     const product = purchasableById.get(item.productId)
     const quantity = parsePositiveNumber(item.quantity)
     const unitCost = getPurchaseUnitCost(item)
     const projectedCost = product && Number.isSafeInteger(quantity) && quantity > 0 &&
       Number.isFinite(unitCost) && (item.isGift || unitCost > 0)
-      ? getProjectedPurchaseCost(product, quantity, unitCost, businessSettings?.useWeightedAverageCost ?? true)
+      ? getProjectedPurchaseCost(
+        { ...product, stock: Math.max(0, product.stock - (returnUnitsByProduct.get(product.id) ?? 0)) },
+        quantity,
+        unitCost,
+        businessSettings?.useWeightedAverageCost ?? true,
+      )
       : null
     const currentMargin = product ? getPurchaseMargin(product.price, product.cost) : null
     const unchangedPriceMargin = product && projectedCost !== null
@@ -1048,6 +1076,7 @@ export function RetailInventoryWorkspace() {
   }
 
   function handleClosePurchaseDrawer() {
+    setPurchaseReturnPickerOpen(false)
     setPurchasePickerOpen(false)
     setQuickSupplierOpen(false)
     setPurchaseDrawerOpen(false)
@@ -1476,11 +1505,17 @@ export function RetailInventoryWorkspace() {
 
     if (
       purchaseValidationError ||
+      returnValidationError ||
+      returnItems.length > 100 ||
       invalidPurchasePriceIndex >= 0 ||
       amountPaid > estimatedPurchaseTotal
     ) {
       setPurchaseFormError(
         purchaseValidationError ??
+          returnValidationError ??
+          (returnItems.length > 100
+            ? (languageCode === 'en' ? 'Select up to 100 products to return.' : 'Selecciona hasta 100 productos para devolver.')
+            : null) ??
           (invalidPurchasePriceIndex >= 0 ? copy.purchaseInvalidPrice : languageCode === 'en'
             ? 'Review the products, quantities, costs, and amount paid.'
             : 'Revisa los productos, las cantidades, los costos y el valor pagado.'),
@@ -1528,6 +1563,13 @@ export function RetailInventoryWorkspace() {
       const purchase = await registerPurchaseMutation.mutateAsync({
         supplierId: purchaseFormState.supplierId,
         items: purchaseItems,
+        ...(returnItems.length ? {
+          returnItems: returnItems.map(({ productId, units, product }) => ({
+            productId,
+            quantity: units,
+            unitCost: product?.cost ?? 0,
+          })),
+        } : {}),
         reference: normalizeOptionalText(purchaseFormState.reference),
         paymentMethod: purchaseFormState.paymentMethod,
         fundSource: purchaseFormState.fundSource,
@@ -1577,6 +1619,9 @@ export function RetailInventoryWorkspace() {
         setPurchaseFormError(copy.purchaseProductChanged)
         await Promise.all([productsQuery.refetch(), businessSettingsQuery.refetch()])
         return
+      }
+      if (error instanceof ApiError && error.code === 'PURCHASE_RETURN_COST_CHANGED') {
+        await productsQuery.refetch()
       }
       setPurchaseFormError(
         getErrorMessage(error, 'No fue posible registrar la compra.'),
@@ -2938,8 +2983,20 @@ export function RetailInventoryWorkspace() {
               <dl className={styles.purchaseFooterSummary}>
                 <div>
                   <dt>{copy.estimatedTotal}</dt>
-                  <dd>{formatCurrency(estimatedPurchaseTotal)}</dd>
+                  <dd>{formatCurrency(grossPurchaseTotal)}</dd>
                 </div>
+                {returnItems.length > 0 ? (
+                  <>
+                    <div>
+                      <dt>{languageCode === 'en' ? 'Return applied' : 'Devolución aplicada'}</dt>
+                      <dd>−{formatCurrency(returnTotal)}</dd>
+                    </div>
+                    <div>
+                      <dt>{languageCode === 'en' ? 'Total to pay' : 'Total a pagar'}</dt>
+                      <dd>{formatCurrency(estimatedPurchaseTotal)}</dd>
+                    </div>
+                  </>
+                ) : null}
                 <div>
                   <dt>{copy.purchaseBalance}</dt>
                   <dd>{formatCurrency(Math.max(estimatedPurchaseTotal - purchasePaymentAmount, 0))}</dd>
@@ -3299,6 +3356,99 @@ export function RetailInventoryWorkspace() {
               })}
             </section>
             </details>
+
+            <section className={styles.purchaseItemsSection} aria-labelledby="purchase-returns-title">
+              <div className={styles.purchaseItemsHeader}>
+                <h3 className={styles.fieldLabel} id="purchase-returns-title">
+                  {languageCode === 'en' ? 'Supplier return' : 'Devolución al proveedor'}
+                </h3>
+                {!isPurchaseReturnPickerOpen ? (
+                  <button
+                    className={styles.addPurchaseItemButton}
+                    disabled={!purchaseFormState.supplierId}
+                    type="button"
+                    onClick={() => setPurchaseReturnPickerOpen(true)}
+                  >
+                    <RotateCcw aria-hidden="true" />
+                    {languageCode === 'en' ? 'Apply return' : 'Aplicar devolución'}
+                  </button>
+                ) : null}
+              </div>
+              {isPurchaseReturnPickerOpen || returnItems.length > 0 ? (
+                <p className={styles.fieldHint}>
+                  {languageCode === 'en'
+                    ? 'The return uses the current inventory cost and reduces the amount payable to this supplier.'
+                    : 'La devolución se calcula al costo actual del inventario y reduce lo que le pagas a este proveedor.'}
+                </p>
+              ) : null}
+              {isPurchaseReturnPickerOpen ? (
+                <PurchaseProductPicker
+                  label={languageCode === 'en' ? 'Select products to return' : 'Seleccionar productos para devolver'}
+                  products={purchasableProducts.filter((product) => product.isActive && product.stock > 0 && product.cost > 0)}
+                  includedIds={new Set(returnItems.map(({ productId }) => productId))}
+                  isEnglish={languageCode === 'en'}
+                  onAdd={(selected) => {
+                    setPurchaseFormState((state) => ({
+                      ...state,
+                      returnItems: [
+                        ...state.returnItems,
+                        ...selected.map(({ id }) => ({ productId: id, quantity: '1' })),
+                      ],
+                    }))
+                    setPurchaseReturnPickerOpen(false)
+                  }}
+                  onCancel={() => setPurchaseReturnPickerOpen(false)}
+                />
+              ) : null}
+              {returnItems.map(({ productId, product, quantity, units }) => (
+                <div className={styles.purchaseReturnLine} key={productId}>
+                  <div>
+                    <strong>{product?.name ?? productId}</strong>
+                    <small className={styles.fieldHint}>
+                      {languageCode === 'en' ? 'Available' : 'Disponible'} {product?.stock ?? 0}
+                      {' · '}{formatCurrency(product?.cost ?? 0)}
+                    </small>
+                  </div>
+                  <label className={styles.fieldGroup}>
+                    <span className={styles.fieldLabel}>{languageCode === 'en' ? 'Quantity' : 'Cantidad'}</span>
+                    <input
+                      aria-label={languageCode === 'en'
+                        ? `Return quantity: ${product?.name ?? productId}`
+                        : `Cantidad a devolver: ${product?.name ?? productId}`}
+                      className={styles.textInput}
+                      inputMode="numeric"
+                      min={1}
+                      max={product?.stock}
+                      step={1}
+                      type="number"
+                      value={quantity}
+                      onChange={(event) => {
+                        const value = event.target.value
+                        setPurchaseFormState((state) => ({
+                          ...state,
+                          returnItems: state.returnItems.map((item) =>
+                            item.productId === productId ? { ...item, quantity: value } : item,
+                          ),
+                        }))
+                      }}
+                    />
+                  </label>
+                  <strong>{formatCurrency(units * (product?.cost ?? 0))}</strong>
+                  <button
+                    aria-label={languageCode === 'en' ? 'Remove returned product' : 'Quitar producto de la devolución'}
+                    className={styles.purchasePriceAction}
+                    type="button"
+                    onClick={() => setPurchaseFormState((state) => ({
+                      ...state,
+                      returnItems: state.returnItems.filter((item) => item.productId !== productId),
+                    }))}
+                  >
+                    <Trash2 aria-hidden="true" size={16} />
+                  </button>
+                </div>
+              ))}
+              {returnValidationError ? <p className={styles.purchaseItemError}>{returnValidationError}</p> : null}
+            </section>
 
             <div className={styles.purchaseFieldsRow}>
               <label className={styles.fieldGroup}>
