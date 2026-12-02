@@ -5,12 +5,10 @@ export const inventoryAdjustmentSchema = z
   .object({
     productId: z.string().trim().min(1, "Select a product to adjust."),
     type: z.enum(manualInventoryAdjustmentTypes, {
-      errorMap: () => ({
-        message: "Choose how this inventory movement should affect stock.",
-      }),
+      error: "Choose how this inventory movement should affect stock.",
     }),
     quantity: z.coerce
-      .number()
+      .number<number>()
       .int("Quantity must be a whole number.")
       .min(0, "Quantity cannot be negative."),
     reason: z

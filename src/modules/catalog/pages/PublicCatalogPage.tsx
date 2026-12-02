@@ -687,7 +687,11 @@ export function PublicCatalogPage() {
                   const wasFavorite = favoriteIds.has(productId);
                   setFavoriteIds((current) => {
                     const next = new Set(current);
-                    wasFavorite ? next.delete(productId) : next.add(productId);
+                    if (wasFavorite) {
+                      next.delete(productId);
+                    } else {
+                      next.add(productId);
+                    }
                     return next;
                   });
                   void (
@@ -698,9 +702,11 @@ export function PublicCatalogPage() {
                     () => {
                       setFavoriteIds((current) => {
                         const next = new Set(current);
-                        wasFavorite
-                          ? next.add(productId)
-                          : next.delete(productId);
+                        if (wasFavorite) {
+                          next.add(productId);
+                        } else {
+                          next.delete(productId);
+                        }
                         return next;
                       });
                     },

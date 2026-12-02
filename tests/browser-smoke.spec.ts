@@ -1830,11 +1830,13 @@ test("loads the retail settings flow and opens product tax selection", async ({
     page.getByRole("heading", { name: /configuraciones/i }),
   ).toBeVisible();
 
-  await expect(page.getByRole("button", { name: /^general$/i })).toBeVisible();
-  await expect(page.getByRole("button", { name: /tu plan/i })).toBeVisible();
-  await expect(page.getByRole("button", { name: /impresión/i })).toBeVisible();
+  await expect(page.getByRole("tab", { name: /^general$/i })).toBeVisible();
+  await expect(
+    page.getByRole("tab", { name: /facturación electrónica/i }),
+  ).toBeVisible();
+  await expect(page.getByRole("tab", { name: /impresión/i })).toBeVisible();
 
-  const settingsContent = page.locator("main").last();
+  const settingsContent = page.getByRole("tabpanel", { name: "General" });
   await expect(settingsContent.getByText("Datos del negocio")).toBeVisible();
   await expect(settingsContent.getByText("Impuestos")).toBeVisible();
   await expect(settingsContent.getByText("Catálogo virtual")).toBeVisible();
@@ -1844,7 +1846,10 @@ test("loads the retail settings flow and opens product tax selection", async ({
     settingsContent.getByText("Configuraciones adicionales"),
   ).toBeVisible();
 
-  await page
+  await settingsContent
+    .getByText("Impuestos", { exact: true })
+    .click();
+  await settingsContent
     .getByRole("button", { exact: true, name: "Seleccionar productos" })
     .click();
 
@@ -2075,9 +2080,9 @@ test("renders core retail routes across desktop, tablet and mobile widths", asyn
     for (const route of routes) {
       await page.goto(route.path);
       await expect(page).toHaveURL(new RegExp(`${route.path}$`));
-      await expect(
-        page.getByRole("heading", { name: route.heading, exact: true }),
-      ).toBeVisible();
+      const heading = page.getByRole("heading", { level: 1 });
+      await expect(heading).toBeVisible();
+      await expect(heading).toContainText(route.heading);
       await expect(page.locator("body")).not.toContainText(
         "Unexpected Application Error",
       );

@@ -13,25 +13,25 @@ export const retailProductCreateSchema = z.object({
     .min(2, 'El nombre debe tener al menos 2 caracteres.')
     .max(120, 'El nombre debe tener máximo 120 caracteres.'),
   stock: z.coerce
-    .number({
-      invalid_type_error: 'La cantidad debe ser un número válido.',
+    .number<number>({
+      error: 'La cantidad debe ser un número válido.',
     })
     .int('La cantidad debe ser un número entero.')
     .min(0, 'La cantidad debe ser mayor o igual a 0.'),
   minStock: z.coerce
-    .number({
-      invalid_type_error: 'La cantidad mínima debe ser un número válido.',
+    .number<number>({
+      error: 'La cantidad mínima debe ser un número válido.',
     })
     .int('La cantidad mínima debe ser un número entero.')
     .min(0, 'La cantidad mínima debe ser mayor o igual a 0.'),
   price: z.coerce
-    .number({
-      invalid_type_error: 'El precio debe ser un valor válido.',
+    .number<number>({
+      error: 'El precio debe ser un valor válido.',
     })
     .min(0, 'El precio debe ser mayor o igual a 0.'),
   cost: z.coerce
-    .number({
-      invalid_type_error: 'El costo debe ser un valor válido.',
+    .number<number>({
+      error: 'El costo debe ser un valor válido.',
     })
     .min(0, 'El costo debe ser mayor o igual a 0.'),
   unit: z.enum(productUnits),
@@ -59,18 +59,18 @@ export const retailProductCreateSchema = z.object({
           .max(120, 'El código debe tener máximo 120 caracteres.')
           .optional(),
         stock: z.coerce
-          .number({ invalid_type_error: 'La cantidad debe ser válida.' })
+          .number<number>({ error: 'La cantidad debe ser válida.' })
           .int('La cantidad debe ser un número entero.')
           .min(0, 'La cantidad debe ser mayor o igual a 0.'),
         minStock: z.coerce
-          .number({ invalid_type_error: 'La cantidad mínima debe ser válida.' })
+          .number<number>({ error: 'La cantidad mínima debe ser válida.' })
           .int('La cantidad mínima debe ser un número entero.')
           .min(0, 'La cantidad mínima debe ser mayor o igual a 0.'),
         price: z.coerce
-          .number({ invalid_type_error: 'El precio debe ser válido.' })
+          .number<number>({ error: 'El precio debe ser válido.' })
           .min(0, 'El precio debe ser mayor o igual a 0.'),
         cost: z.coerce
-          .number({ invalid_type_error: 'El costo debe ser válido.' })
+          .number<number>({ error: 'El costo debe ser válido.' })
           .min(0, 'El costo debe ser mayor o igual a 0.'),
       }),
     )

@@ -64,7 +64,7 @@ import { AvatarUploadField } from '@/shared/components/ui/AvatarUploadField'
 import { DrawerActionFooter } from '@/shared/components/ui/DrawerActionFooter'
 import { useImageUploadPreview } from '@/shared/hooks/use-image-upload-preview'
 import { joinClassNames } from '@/shared/utils/join-class-names'
-import { resolveApiAssetUrl } from '@/shared/services/api-client'
+import { PrivateMediaLink } from '@/shared/components/ui/PrivateMediaLink'
 import {
   downloadPdfBlob,
   openWhatsApp,
@@ -2005,13 +2005,9 @@ export function RetailCustomerDrawer({
                       <strong>{formatCurrency(report.amount)}</strong>
                       <small>{formatDateTime(report.createdAt, 'es-CO')} · Nequi / Daviplata</small>
                     </div>
-                    <a
-                      href={resolveApiAssetUrl(report.proofUrl) ?? undefined}
-                      rel="noreferrer"
-                      target="_blank"
-                    >
-                      <ReceiptText /> Ver comprobante
-                    </a>
+                    <PrivateMediaLink path={report.proofUrl}>
+                      <ReceiptText aria-hidden="true" /> Ver comprobante
+                    </PrivateMediaLink>
                     <button
                       disabled={reviewingReportId === report.id}
                       onClick={() => void handleReviewPaymentReport(report.id, false)}

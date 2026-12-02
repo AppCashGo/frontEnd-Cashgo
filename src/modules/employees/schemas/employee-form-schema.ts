@@ -22,9 +22,7 @@ export const employeeFormSchema = z.object({
     .max(30, "El celular debe tener maximo 30 caracteres.")
     .refine((value) => value.length === 0 || /^\+?[0-9 ()-]{8,29}$/.test(value), "Ingresa un celular válido."),
   role: z.enum(assignableUserRoles, {
-    errorMap: () => ({
-      message: "Selecciona un rol.",
-    }),
+    error: "Selecciona un rol.",
   }),
 });
 

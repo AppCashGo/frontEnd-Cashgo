@@ -22,7 +22,7 @@ import type {
 } from "@/modules/catalog/types/catalog-order";
 import { formatCurrency } from "@/shared/utils/format-currency";
 import { getErrorMessage } from "@/shared/utils/get-error-message";
-import { resolveApiAssetUrl } from "@/shared/services/api-client";
+import { PrivateMediaLink } from "@/shared/components/ui/PrivateMediaLink";
 import styles from "./CatalogWebOrdersPanel.module.css";
 
 const queryKey = ["catalog-orders", "business"] as const;
@@ -205,17 +205,12 @@ function WebOrderCard({
       </div>
       {order.paymentStatus === "REPORTED" && order.manualPaymentProofUrl ? (
         <section className={styles.proofReview}>
-          <a
-            href={resolveApiAssetUrl(order.manualPaymentProofUrl) ?? undefined}
-            rel="noreferrer"
-            target="_blank"
+          <PrivateMediaLink
+            path={order.manualPaymentProofUrl}
+            previewAlt={`Comprobante del pedido ${order.orderNumber}`}
           >
-            <img
-              alt={`Comprobante del pedido ${order.orderNumber}`}
-              src={resolveApiAssetUrl(order.manualPaymentProofUrl) ?? undefined}
-            />
             <span>Ver comprobante completo</span>
-          </a>
+          </PrivateMediaLink>
           <div>
             <button
               disabled={isReviewingPayment}

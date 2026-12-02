@@ -4,7 +4,10 @@ import { Save, X } from "lucide-react";
 import { useEffect } from "react";
 import { useForm } from "react-hook-form";
 import { CashRegisterRetailDrawer } from "@/modules/cash-register/components/CashRegisterRetailDrawer";
-import { getBillingConfigurationFormSchema } from "@/modules/billing/schemas/billing-configuration-form-schema";
+import {
+  getBillingConfigurationFormSchema,
+  type BillingConfigurationFormValues,
+} from "@/modules/billing/schemas/billing-configuration-form-schema";
 import type {
   BillingConfiguration,
   BillingConfigurationInput,
@@ -31,26 +34,6 @@ type BillingConfigurationDrawerProps = {
   isSubmitting: boolean;
   onClose: () => void;
   onSubmit: (input: BillingConfigurationInput) => Promise<void>;
-};
-
-type BillingConfigurationFormValues = {
-  legalName: string;
-  taxId: string;
-  city: string;
-  email: string;
-  phone: string;
-  address: string;
-  taxResponsibility: string;
-  taxRegime: string;
-  invoiceNote: string;
-  resolutionPrefix: string;
-  resolutionNumber: string;
-  resolutionStartNumber: string;
-  resolutionEndNumber: string;
-  resolutionCurrentNumber: string;
-  resolutionStartDate: string;
-  resolutionEndDate: string;
-  resolutionActive: boolean;
 };
 
 function getDefaultValues(
@@ -87,14 +70,14 @@ function getDefaultValues(
   };
 }
 
-function toNullableText(value: string) {
-  const trimmedValue = value.trim();
+function toNullableText(value?: string) {
+  const trimmedValue = value?.trim() ?? "";
 
   return trimmedValue.length > 0 ? trimmedValue : null;
 }
 
-function toNullableNumber(value: string) {
-  const trimmedValue = value.trim();
+function toNullableNumber(value?: string) {
+  const trimmedValue = value?.trim() ?? "";
 
   return trimmedValue.length > 0 ? Number(trimmedValue) : null;
 }

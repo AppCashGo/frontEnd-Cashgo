@@ -6,7 +6,7 @@ export function getBillingCollectionFormSchema(languageCode: AppLanguageCode) {
   const copy = getBillingCopy(languageCode);
 
   return z.object({
-    amount: z.coerce.number().min(0.01, copy.validationAmount),
+    amount: z.coerce.number<number>().min(0.01, copy.validationAmount),
     method: z.enum([
       "CASH",
       "CARD",

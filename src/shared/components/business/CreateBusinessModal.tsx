@@ -48,9 +48,7 @@ export function CreateBusinessModal({
           .trim()
           .min(2, dictionary.layout.sidebar.createBusiness.validation.name),
         businessCategory: z.enum(businessCategoryOptions, {
-          errorMap: () => ({
-            message: dictionary.layout.sidebar.createBusiness.validation.category,
-          }),
+          error: dictionary.layout.sidebar.createBusiness.validation.category,
         }),
         address: z.string().trim(),
         city: z.string().trim(),

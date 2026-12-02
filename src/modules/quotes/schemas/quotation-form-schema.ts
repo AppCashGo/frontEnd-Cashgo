@@ -23,10 +23,10 @@ export function getQuotationFormSchema(languageCode: AppLanguageCode) {
             productId: z.string().optional(),
             name: z.string().trim().max(191).optional(),
             description: z.string().trim().max(500).optional(),
-            quantity: z.coerce.number().int().min(1),
-            unitPrice: z.coerce.number().min(0),
-            discount: z.coerce.number().min(0),
-            taxRate: z.coerce.number().min(0).max(100),
+            quantity: z.coerce.number<number>().int().min(1),
+            unitPrice: z.coerce.number<number>().min(0),
+            discount: z.coerce.number<number>().min(0),
+            taxRate: z.coerce.number<number>().min(0).max(100),
           })
           .superRefine((item, context) => {
             if (!item.productId && !item.name?.trim()) {

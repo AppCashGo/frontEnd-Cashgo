@@ -4,8 +4,10 @@ import { productUnits } from '@/modules/products/types/product'
 const money = (label: string) =>
   z
     .number({
-      invalid_type_error: `${label} debe ser un valor válido con hasta dos decimales.`,
-      required_error: `Ingresa ${label.toLowerCase()}.`,
+      error: (issue) =>
+        issue.input === undefined
+          ? `Ingresa ${label.toLowerCase()}.`
+          : `${label} debe ser un valor válido con hasta dos decimales.`,
     })
     .min(0, `${label} debe ser mayor o igual a cero.`)
     .max(99_999_999.99, `${label} supera el monto máximo admitido.`)
@@ -13,8 +15,10 @@ const money = (label: string) =>
 const count = (label: string) =>
   z
     .number({
-      invalid_type_error: `${label} debe ser un número entero.`,
-      required_error: `Ingresa ${label.toLowerCase()}.`,
+      error: (issue) =>
+        issue.input === undefined
+          ? `Ingresa ${label.toLowerCase()}.`
+          : `${label} debe ser un número entero.`,
     })
     .int(`${label} debe ser un número entero.`)
     .min(0, `${label} debe ser mayor o igual a cero.`)
@@ -23,7 +27,10 @@ const count = (label: string) =>
 export const productImportRowSchema = z.object({
   rowNumber: z.number().int().positive(),
   name: z
-    .string({ required_error: 'Ingresa el nombre del producto.' })
+    .string({
+      error: (issue) =>
+        issue.input === undefined ? 'Ingresa el nombre del producto.' : undefined,
+    })
     .trim()
     .min(2, 'El nombre debe tener al menos 2 caracteres.')
     .max(120, 'El nombre supera los 120 caracteres.'),
@@ -44,13 +51,12 @@ export const productImportRowSchema = z.object({
   minStock: count('Stock mínimo').optional(),
   unit: z
     .enum(productUnits, {
-      errorMap: () => ({ message: 'La unidad no está admitida.' }),
+      error: 'La unidad no está admitida.',
     })
     .optional(),
   isActive: z
     .boolean({
-      invalid_type_error:
-        'Usa Sí o No para indicar si el producto está activo.',
+      error: 'Usa Sí o No para indicar si el producto está activo.',
     })
     .optional(),
 })

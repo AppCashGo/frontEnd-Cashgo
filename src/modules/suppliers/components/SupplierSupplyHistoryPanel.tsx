@@ -38,6 +38,7 @@ import { AppButton } from '@/shared/components/ui/AppButton'
 import { useAppTranslation } from '@/shared/i18n/use-app-translation'
 import { formatCurrency } from '@/shared/utils/format-currency'
 import { formatDateTime } from '@/shared/utils/format-date-time'
+import { PrivateMediaLink } from '@/shared/components/ui/PrivateMediaLink'
 import { resolveApiAssetUrl } from '@/shared/services/api-client'
 import styles from './SupplierSupplyHistoryPanel.module.css'
 
@@ -411,7 +412,6 @@ export function SupplierSupplyHistoryPanel({
             <p className={styles.paymentError} role="alert">{paymentError}</p>
           ) : null}
           {visiblePurchases.map((purchase) => {
-            const invoiceImageUrl = resolveApiAssetUrl(purchase.invoiceImageUrl)
             const isPaymentOpen =
               paymentDraft?.purchaseId === purchase.purchaseId
             const draftedPaymentAmount = isPaymentOpen
@@ -660,21 +660,17 @@ export function SupplierSupplyHistoryPanel({
                   <p className={styles.purchaseNotes}>{purchase.notes}</p>
                 ) : null}
 
-                {invoiceImageUrl ? (
-                  <a
+                {purchase.invoiceImageUrl ? (
+                  <PrivateMediaLink
                     className={styles.invoiceAttachment}
-                    href={invoiceImageUrl}
-                    target="_blank"
-                    rel="noreferrer"
+                    path={purchase.invoiceImageUrl}
+                    language={isEnglish ? 'en' : 'es'}
+                    previewAlt={
+                      isEnglish
+                        ? `Invoice for purchase ${purchase.purchaseId}`
+                        : `Factura de la compra ${purchase.purchaseId}`
+                    }
                   >
-                    <img
-                      src={invoiceImageUrl}
-                      alt={
-                        isEnglish
-                          ? `Invoice for purchase ${purchase.purchaseId}`
-                          : `Factura de la compra ${purchase.purchaseId}`
-                      }
-                    />
                     <span>
                       <strong>
                         {isEnglish ? 'Invoice attached' : 'Factura adjunta'}
@@ -685,7 +681,7 @@ export function SupplierSupplyHistoryPanel({
                           : 'Abrir la foto original'}
                       </small>
                     </span>
-                  </a>
+                  </PrivateMediaLink>
                 ) : null}
 
                 {purchase.status === 'CANCELLED' ? (

@@ -32,9 +32,7 @@ export const businessProfileFormSchema = z.object({
     .min(2, 'El nombre del negocio debe tener al menos 2 caracteres.')
     .max(120, 'El nombre del negocio debe tener máximo 120 caracteres.'),
   businessCategory: z.enum(businessCategoryOptions, {
-    errorMap: () => ({
-      message: 'Selecciona una categoría para el negocio.',
-    }),
+    error: 'Selecciona una categoría para el negocio.',
   }),
   legalName: buildOptionalTextSchema('La razón social', 2, 191),
   taxId: buildOptionalTextSchema('El NIT o ID fiscal', 5, 80),
@@ -46,14 +44,12 @@ export const businessProfileFormSchema = z.object({
 
 export const taxSettingsFormSchema = z.object({
   currency: z.enum(supportedCurrencies, {
-    errorMap: () => ({
-      message: 'Currency must be selected.',
-    }),
+    error: 'Currency must be selected.',
   }),
   taxRate: z
     .coerce
-    .number({
-      invalid_type_error: 'La tasa de impuesto debe ser un porcentaje válido.',
+    .number<number>({
+      error: 'La tasa de impuesto debe ser un porcentaje válido.',
     })
     .refine(Number.isFinite, 'La tasa de impuesto debe ser un porcentaje válido.')
     .refine(
@@ -68,8 +64,8 @@ export const operationalSettingsFormSchema = z.object({
   lowStockAlertsEnabled: z.boolean(),
   defaultLowStockThreshold: z
     .coerce
-    .number({
-      invalid_type_error: 'El umbral base debe ser un número válido.',
+    .number<number>({
+      error: 'El umbral base debe ser un número válido.',
     })
     .int('El umbral base debe ser un número entero.')
     .min(0, 'El umbral base no puede ser negativo.')

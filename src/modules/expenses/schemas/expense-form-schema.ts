@@ -8,7 +8,7 @@ export const expenseFormSchema = z.object({
     .max(191, 'El concepto no puede superar los 191 caracteres.'),
   categoryId: z.string().optional(),
   amount: z.coerce
-    .number()
+    .number<number>()
     .min(0.01, 'Ingresa un valor mayor a 0 para el gasto.'),
   paymentMethod: z.enum([
     'CASH',
