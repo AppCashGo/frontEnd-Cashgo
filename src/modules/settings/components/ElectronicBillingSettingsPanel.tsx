@@ -12,6 +12,7 @@ import { AppButton } from "@/shared/components/ui/AppButton";
 import { FormValidationAlert } from "@/shared/components/ui/FormValidationAlert";
 import { getErrorMessage } from "@/shared/utils/get-error-message";
 import { AlegraConnectionPanel } from "./AlegraConnectionPanel";
+import { AlanubeConnectionPanel } from "./AlanubeConnectionPanel";
 import { DianHabilitationPanel } from "./DianHabilitationPanel";
 import styles from "./ElectronicBillingSettingsPanel.module.css";
 
@@ -100,6 +101,7 @@ export function ElectronicBillingSettingsPanel({ businessId }: { businessId: str
       </section>
 
       <AlegraConnectionPanel key={businessId} businessId={businessId} />
+      <AlanubeConnectionPanel key={`alanube-${businessId}`} businessId={businessId} />
 
       <details className={`${styles.card} ${styles.habilitationDetails}`}>
         <summary>
