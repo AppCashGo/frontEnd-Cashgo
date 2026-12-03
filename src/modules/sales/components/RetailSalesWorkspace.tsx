@@ -1690,10 +1690,13 @@ export function RetailSalesWorkspace() {
   }, [paymentOption, selectedPaymentSplitCount, settlement, totalAmount])
 
   const checkoutInvoiceIssue = getCheckoutInvoiceIssue(
-    checkoutInvoice.availability.data?.issuanceEnabled === true,
+    checkoutInvoice.mode,
     isOnline,
     customers.find((customer) => customer.id === selectedCustomerId),
-  ) ?? (discountTotal > 0
+    settlement === 'PAID' && paymentOption === 'CASH' && !usesSplitPayments &&
+      discountTotal === 0 && cartItems.length > 0 &&
+      cartItems.every(({ product }) => !product.taxRate),
+  ) ?? (checkoutInvoice.mode === 'sandbox' ? null : discountTotal > 0
     ? 'La factura electrónica aún no admite ventas con descuento.'
     : settlement === 'CREDIT' && (!creditDueDate || creditDueDate < getTodayDateInput())
       ? 'Indica una fecha de vencimiento vigente para la venta a crédito.'
@@ -2304,7 +2307,9 @@ export function RetailSalesWorkspace() {
       setChangeModalOpen(false)
       setOfflineConfirmation(
         `La venta por ${formatCurrency(totalAmount)} quedó guardada y se sincronizará automáticamente.` +
-          (checkoutInvoice.selected ? ' Solicita la factura desde Facturación después de sincronizar.' : ''),
+          (checkoutInvoice.selected && checkoutInvoice.mode === 'electronic'
+            ? ' Solicita la factura desde Facturación después de sincronizar.'
+            : ''),
       )
     }
 
@@ -3513,6 +3518,7 @@ export function RetailSalesWorkspace() {
                   </label>
                   <CheckoutInvoiceOption
                     checked={checkoutInvoice.selected}
+                    sandbox={checkoutInvoice.mode === 'sandbox'}
                     isSubmitting={createSaleMutation.isPending}
                     reason={checkoutInvoiceIssue}
                     onChange={checkoutInvoice.select}

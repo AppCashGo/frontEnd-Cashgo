@@ -20,3 +20,18 @@ export function verifyAlanubeSandbox(businessId: string) {
     { businessId, suppressWriteErrorNotification: true },
   );
 }
+
+export type AlanubeSandboxInvoice = {
+  number: string;
+  status: 'PENDING' | 'ACCEPTED' | 'ACCEPTED_WITH_OBSERVATIONS' | 'REJECTED';
+  reference: string | null;
+  canRetry: boolean;
+};
+
+export function requestAlanubeSandboxInvoice(businessId: string, saleId: string) {
+  return postJson<AlanubeSandboxInvoice, undefined>(
+    `${path}/sandbox/checkout/sales/${encodeURIComponent(saleId)}`,
+    undefined,
+    { businessId, suppressWriteErrorNotification: true },
+  );
+}

@@ -45,8 +45,8 @@ export function SaleCompletionActions({
   const canViewBilling = getModuleNavigationRoutes('es', getActiveBusinessCategory(user), role)
     .some((route) => route.path === routePaths.billing && route.isVisible)
   const invoiceMessage = invoiceProgress?.state === 'requesting'
-    ? 'Solicitando factura electrónica…'
-    : invoiceProgress?.state === 'problem'
+    ? invoiceProgress.sandbox ? 'Enviando factura de prueba a Alanube…' : 'Solicitando factura electrónica…'
+    : invoiceProgress?.state === 'problem' || invoiceProgress?.state === 'sandbox'
       ? invoiceProgress.message
       : invoiceProgress?.status === 'APPROVED'
         ? 'Factura electrónica aprobada por la DIAN.'
@@ -135,6 +135,9 @@ export function SaleCompletionActions({
           <div className={styles.invoiceStatus} role="status">
             <ReceiptText aria-hidden="true" size={18} />
             <span>{invoiceMessage}</span>
+            {invoiceProgress.state === 'sandbox' && invoiceProgress.retry && (
+              <AppButton size="sm" variant="secondary" onClick={invoiceProgress.retry}>Comprobar factura de prueba</AppButton>
+            )}
             {canViewBilling && invoiceProgress.state === 'received' && (
               <Link to={`${routePaths.billing}?invoice=${invoiceProgress.invoiceId}`}>Ver factura</Link>
             )}

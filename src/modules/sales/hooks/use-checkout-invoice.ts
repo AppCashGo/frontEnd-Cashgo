@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { requestAlanubeSandboxInvoice, type AlanubeSandboxInvoice } from '@/modules/billing/services/alanube-connection-api'
 import { billingQueryKey } from '@/modules/billing/hooks/use-billing-query'
 import { getCheckoutInvoiceAvailability, requestCheckoutInvoice } from '@/modules/billing/services/alegra-connection-api'
 import type { BillingInvoiceStatus } from '@/modules/billing/types/billing'
@@ -9,18 +10,30 @@ import { ApiError } from '@/shared/services/api-client'
 import { getErrorMessage } from '@/shared/utils/get-error-message'
 import type { SalePaymentMethod } from '../types/sale'
 
+type CheckoutInvoiceMode = 'sandbox' | 'electronic' | null
+
 export type CheckoutInvoiceProgress =
-  | { state: 'requesting' }
+  | { state: 'requesting'; sandbox?: boolean }
+  | { state: 'sandbox'; message: string; retry?: () => void }
   | { state: 'received'; invoiceId: number; status: BillingInvoiceStatus }
   | { state: 'problem'; message: string }
 
+const sandboxStatusLabels: Record<AlanubeSandboxInvoice['status'], string> = {
+  PENDING: 'Pendiente de confirmación',
+  ACCEPTED: 'Aceptada por la DIAN',
+  ACCEPTED_WITH_OBSERVATIONS: 'Aceptada con observaciones',
+  REJECTED: 'Rechazada',
+}
+
 export function getCheckoutInvoiceIssue(
-  available: boolean,
+  mode: CheckoutInvoiceMode,
   online: boolean,
   customer: CustomerSummary | undefined,
+  sandboxSaleSupported: boolean,
 ) {
   if (!online) return 'Conéctate a internet para solicitar la factura electrónica.'
-  if (!available) return 'Emisión desactivada para este negocio.'
+  if (!mode) return 'Emisión desactivada para este negocio.'
+  if (mode === 'sandbox') return sandboxSaleSupported ? null : 'Para la prueba, usa efectivo y productos sin impuestos, descuentos ni domicilio.'
   if (!customer) return 'Selecciona un cliente con documento y correo electrónico.'
   return getInvoiceCustomerIssue(customer)
 }
@@ -38,22 +51,50 @@ export function useCheckoutInvoice(businessId: string, customerId: string) {
     staleTime: 30_000,
   })
   const queryClient = useQueryClient()
-  const [selection, setSelection] = useState<{ businessId: string; customerId: string } | null>(null)
+  const [selection, setSelection] = useState<{ businessId: string; customerId: string; mode: CheckoutInvoiceMode } | null>(null)
   const [result, setResult] = useState<{ saleId: string; businessId: string; progress: CheckoutInvoiceProgress } | null>(null)
-  const selected = selection !== null && selection.businessId === businessId && selection.customerId === customerId
+  const mode: CheckoutInvoiceMode = availability.data?.sandboxEnabled ? 'sandbox' : availability.data?.issuanceEnabled ? 'electronic' : null
+  const selected = selection !== null && selection.businessId === businessId &&
+    selection.customerId === customerId && selection.mode === mode
 
   function select(checked: boolean) {
-    setSelection(checked && customerId ? { businessId, customerId } : null)
+    setSelection(checked && mode && (customerId || mode === 'sandbox') ? { businessId, customerId, mode } : null)
   }
 
   function issue(saleId: string) {
-    setResult({ saleId, businessId, progress: { state: 'requesting' } })
+    if (!mode) return
+    setResult({ saleId, businessId, progress: { state: 'requesting', sandbox: mode === 'sandbox' } })
     function update(progress: CheckoutInvoiceProgress) {
       setResult(current => current?.saleId === saleId && current.businessId === businessId
         ? { saleId, businessId, progress }
         : current)
-      void queryClient.invalidateQueries({ queryKey: billingQueryKey })
+      if (mode === 'electronic') void queryClient.invalidateQueries({ queryKey: billingQueryKey })
     }
+    if (mode === 'sandbox') {
+      function sendSandboxInvoice() {
+        update({ state: 'requesting', sandbox: true })
+        void requestAlanubeSandboxInvoice(businessId, saleId).then(
+          invoice => update({
+            state: 'sandbox',
+            message: `Factura de prueba ${invoice.number} · ${sandboxStatusLabels[invoice.status]}`,
+            retry: invoice.canRetry ? sendSandboxInvoice : undefined,
+          }),
+          (error: unknown) => {
+            const retryable = !(error instanceof ApiError) || error.isNetworkError || error.status >= 500 || error.status === 429
+            update({
+              state: 'sandbox',
+              message: retryable
+                ? 'La venta quedó registrada. Todavía no pudimos confirmar la factura de prueba.'
+                : getErrorMessage(error, 'No pudimos solicitar la factura de prueba.'),
+              retry: retryable ? sendSandboxInvoice : undefined,
+            })
+          },
+        )
+      }
+      sendSandboxInvoice()
+      return
+    }
+
     void requestCheckoutInvoice(businessId, saleId).then(
       ({ id, status }) => update({ state: 'received', invoiceId: id, status }),
       (error: unknown) => update({
@@ -65,5 +106,5 @@ export function useCheckoutInvoice(businessId: string, customerId: string) {
     )
   }
 
-  return { availability, selected, select, issue, result: result?.businessId === businessId ? result : null }
+  return { mode, selected, select, issue, result: result?.businessId === businessId ? result : null }
 }

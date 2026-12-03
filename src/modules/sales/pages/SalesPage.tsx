@@ -170,10 +170,12 @@ function StandardSalesPage() {
   const currentCashRegisterSession = currentCashRegisterQuery.data ?? null
 
   const checkoutInvoiceIssue = getCheckoutInvoiceIssue(
-    checkoutInvoice.availability.data?.issuanceEnabled === true,
+    checkoutInvoice.mode,
     isOnline,
     customersQuery.data?.find((customer) => customer.id === selectedCustomerId),
-  ) ?? (discountTotal > 0
+    pendingBalance === 0 && paymentMethod === 'CASH' && discountTotal === 0 && taxTotal === 0 &&
+      cartItems.length > 0,
+  ) ?? (checkoutInvoice.mode === 'sandbox' ? null : discountTotal > 0
     ? 'La factura electrónica aún no admite ventas con descuento.'
     : pendingBalance > 0 && (!dueDate || dueDate < getTodayDateInput())
       ? 'Indica una fecha de vencimiento vigente para la venta a crédito.'
@@ -295,7 +297,9 @@ function StandardSalesPage() {
       resetCheckoutControls()
       setOfflineConfirmation(
         `La venta por ${formatCurrency(totalAmount)} quedó pendiente y se sincronizará automáticamente al recuperar internet.` +
-          (checkoutInvoice.selected ? ' Solicita la factura desde Facturación después de sincronizar.' : ''),
+          (checkoutInvoice.selected && checkoutInvoice.mode === 'electronic'
+            ? ' Solicita la factura desde Facturación después de sincronizar.'
+            : ''),
       )
     }
 
@@ -452,6 +456,7 @@ function StandardSalesPage() {
           checkoutInvoiceOption={
             <CheckoutInvoiceOption
               checked={checkoutInvoice.selected}
+              sandbox={checkoutInvoice.mode === 'sandbox'}
               isSubmitting={createSaleMutation.isPending}
               reason={checkoutInvoiceIssue}
               onChange={checkoutInvoice.select}

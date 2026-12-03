@@ -43,7 +43,7 @@ export function sendAlegraInvoiceEmail(businessId: string, documentId: string) {
 }
 
 export function getCheckoutInvoiceAvailability(businessId: string) {
-  return getJson<{ issuanceEnabled: boolean }>(`${path}/checkout`, { businessId });
+  return getJson<{ issuanceEnabled: boolean; sandboxEnabled?: boolean }>(`${path}/checkout`, { businessId });
 }
 
 export function requestCheckoutInvoice(businessId: string, saleId: string) {
