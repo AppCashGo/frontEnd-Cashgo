@@ -34,34 +34,32 @@ import {
   COLLECTED_PAYMENT_METHOD_OPTIONS,
   getSharedPaymentMethodLabel,
 } from '@/shared/payments/payment-methods'
+import { toDateInputValue } from '@/shared/utils/date-input'
 import { formatCurrency } from '@/shared/utils/format-currency'
 import { getErrorMessage } from '@/shared/utils/get-error-message'
 import styles from './SalesOverviewPage.module.css'
 
 type PeriodPreset = 'TODAY' | 'WEEK' | 'MONTH' | 'CUSTOM'
 
-function dateInputValue(date: Date) {
-  const year = date.getFullYear()
-  const month = `${date.getMonth() + 1}`.padStart(2, '0')
-  const day = `${date.getDate()}`.padStart(2, '0')
-  return `${year}-${month}-${day}`
+function isValidPeriodDate(value: string) {
+  return /^\d{4}-\d{2}-\d{2}$/.test(value) && toDateInputValue(value) === value
 }
 
 function periodRange(preset: Exclude<PeriodPreset, 'CUSTOM'>) {
   const today = new Date()
   if (preset === 'TODAY') {
-    const value = dateInputValue(today)
+    const value = toDateInputValue(today)
     return { from: value, to: value }
   }
   if (preset === 'WEEK') {
     const start = new Date(today)
     const weekday = today.getDay()
     start.setDate(today.getDate() - (weekday === 0 ? 6 : weekday - 1))
-    return { from: dateInputValue(start), to: dateInputValue(today) }
+    return { from: toDateInputValue(start), to: toDateInputValue(today) }
   }
   return {
-    from: dateInputValue(new Date(today.getFullYear(), today.getMonth(), 1)),
-    to: dateInputValue(today),
+    from: toDateInputValue(new Date(today.getFullYear(), today.getMonth(), 1)),
+    to: toDateInputValue(today),
   }
 }
 
@@ -102,6 +100,14 @@ export function SalesOverviewPage() {
   >(null)
   const currentCashRegisterQuery = useCurrentCashRegisterQuery()
   const deferredSearch = useDeferredValue(search.trim())
+  const invalidFrom = !isValidPeriodDate(from)
+  const invalidTo = !isValidPeriodDate(to)
+  const reversedRange = !invalidFrom && !invalidTo && from > to
+  const periodError = invalidFrom || invalidTo
+    ? 'Ingresa una fecha válida en ambos campos.'
+    : reversedRange
+      ? 'La fecha «Hasta» debe ser igual o posterior a «Desde».'
+      : null
   const historyQuery = useSalesHistoryQuery({
     from,
     to,
@@ -111,8 +117,8 @@ export function SalesOverviewPage() {
     paymentMethod,
     page,
     pageSize: 20,
-  })
-  const data = historyQuery.data
+  }, !periodError)
+  const data = periodError ? undefined : historyQuery.data
 
   useEffect(() => {
     setPage(1)
@@ -217,6 +223,9 @@ export function SalesOverviewPage() {
             <label>
               <span>Desde</span>
               <input
+                aria-describedby={invalidFrom ? 'sales-period-error' : undefined}
+                aria-invalid={invalidFrom}
+                required
                 type="date"
                 value={from}
                 onChange={(event) => setFrom(event.target.value)}
@@ -225,12 +234,20 @@ export function SalesOverviewPage() {
             <label>
               <span>Hasta</span>
               <input
+                aria-describedby={invalidTo || reversedRange ? 'sales-period-error' : undefined}
+                aria-invalid={invalidTo || reversedRange}
+                required
                 type="date"
                 value={to}
                 onChange={(event) => setTo(event.target.value)}
               />
             </label>
           </div>
+        ) : null}
+        {periodError ? (
+          <p className={styles.periodError} id="sales-period-error" role="alert">
+            {periodError}
+          </p>
         ) : null}
       </section>
 
@@ -451,9 +468,7 @@ export function SalesOverviewPage() {
                   </td>
                 </tr>
               ))}
-              {!historyQuery.isLoading &&
-              !historyQuery.isError &&
-              (data?.items.length ?? 0) === 0 ? (
+              {data?.items.length === 0 && !historyQuery.isError ? (
                 <tr>
                   <td colSpan={9}>
                     <RetailEmptyState

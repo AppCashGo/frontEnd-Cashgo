@@ -148,6 +148,17 @@
   border-radius: 0.55rem;
 }
 
+.customDates input[aria-invalid='true'] {
+  border-color: #b42318;
+}
+
+.periodError {
+  flex-basis: 100%;
+  margin: 0;
+  color: #b42318;
+  font-size: 0.82rem;
+}
+
 .metricsGrid,
 .paymentGrid,
 .filters {

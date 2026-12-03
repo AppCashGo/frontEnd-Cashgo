@@ -5,11 +5,17 @@ import type { SalesHistoryFilters } from '@/modules/sales/types/sale'
 export const salesHistoryQueryKey = (filters: SalesHistoryFilters) =>
   ['sales', 'history', filters] as const
 
-export function useSalesHistoryQuery(filters: SalesHistoryFilters) {
+export function useSalesHistoryQuery(filters: SalesHistoryFilters, enabled = true) {
   return useQuery({
     queryKey: salesHistoryQueryKey(filters),
     queryFn: () => getSalesHistory(filters),
-    placeholderData: (previousData) => previousData,
+    enabled,
+    placeholderData: (previousData, previousQuery) => {
+      const previousFilters = previousQuery?.queryKey[2]
+      return previousFilters?.from === filters.from && previousFilters?.to === filters.to
+        ? previousData
+        : undefined
+    },
   })
 }
 
