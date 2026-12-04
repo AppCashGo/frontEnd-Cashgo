@@ -412,6 +412,13 @@ export function SalesOverviewPage() {
                     {sale.invoice ? (
                       <small>{sale.invoice.documentNumber}</small>
                     ) : null}
+                    {sale.sandboxInvoiceNumber && (
+                      <small>
+                        <a href={`${routePaths.billing}?sandboxSale=${sale.id}`}>
+                          {sale.sandboxInvoiceNumber}
+                        </a>
+                      </small>
+                    )}
                   </td>
                   <td data-label="Cliente">
                     <span className={styles.customerCell}>
@@ -432,6 +439,12 @@ export function SalesOverviewPage() {
                   </td>
                   <td data-label="Total">
                     <strong>{formatCurrency(sale.total)}</strong>
+                    {Boolean(sale.adjustedAmount) && (
+                      <small>
+                        {sale.status === 'CANCELLED' ? 'Anulado' : 'Devuelto'}{' '}
+                        {formatCurrency(sale.adjustedAmount ?? 0)}
+                      </small>
+                    )}
                     {sale.balance > 0 ? (
                       <small>Saldo {formatCurrency(sale.balance)}</small>
                     ) : null}

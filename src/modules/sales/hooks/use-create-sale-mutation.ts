@@ -20,9 +20,11 @@ import type {
 
 export const salesQueryKey = ['sales'] as const
 
-function invalidateSaleFlowQueries(queryClient: ReturnType<typeof useQueryClient>) {
+export function invalidateSaleFlowQueries(queryClient: ReturnType<typeof useQueryClient>) {
   return Promise.all([
     invalidateCashRegisterQueries(queryClient),
+    queryClient.invalidateQueries({ queryKey: ['inventory'] }),
+    queryClient.invalidateQueries({ queryKey: ['reports'] }),
     queryClient.invalidateQueries({ queryKey: dashboardSummaryQueryKey }),
     queryClient.invalidateQueries({
       queryKey: productsQueryKey,

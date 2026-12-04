@@ -272,3 +272,196 @@
   min-width: 0;
   width: 100%;
 }
+
+.sandboxCreditNotes {
+  display: grid;
+  gap: 0.6rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.sandboxCreditNotes li {
+  display: grid;
+  justify-items: start;
+  gap: 0.35rem;
+  padding: 0.7rem 0.8rem;
+  border: 1px solid var(--ui-border);
+  border-radius: var(--ui-radius-md);
+}
+
+.sandboxCreditNotes span,
+.sandboxCreditLine small {
+  color: var(--ui-text-secondary);
+}
+
+.sandboxCreditActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.sandboxCreditFields {
+  display: grid;
+  gap: 0.75rem;
+  min-width: 0;
+  border: 0;
+  margin: 0;
+  padding: 0;
+}
+
+.sandboxCreditLine {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 5.5rem;
+  align-items: center;
+  gap: 0.6rem;
+}
+
+.sandboxCreditLine small {
+  display: block;
+}
+
+.sandboxCreditStack,
+.sandboxCreditPanel,
+.sandboxCreditForm {
+  display: grid;
+  gap: 0.85rem;
+}
+
+.sandboxCreditPanel,
+.sandboxProducts {
+  border: 1px solid var(--ui-border);
+  border-radius: 0.85rem;
+  background: var(--ui-surface);
+}
+
+.sandboxCreditPanel {
+  padding: 0.85rem;
+}
+
+.sandboxCreditHeading,
+.sandboxProducts summary,
+.sandboxCreditCardHeading,
+.sandboxCreditTotal {
+  display: flex;
+  gap: 0.65rem;
+  align-items: center;
+}
+
+.sandboxCreditHeading h3 {
+  margin: 0;
+  font-size: 1rem;
+}
+
+.sandboxCreditHeading > span {
+  display: grid;
+  place-items: center;
+  width: 2rem;
+  height: 2rem;
+  border-radius: 0.6rem;
+  background: var(--ui-primary-soft);
+  color: var(--ui-primary);
+}
+
+.sandboxCreditHeading svg,
+.sandboxProducts svg {
+  flex: none;
+  width: 1rem;
+  height: 1rem;
+}
+
+.sandboxProducts summary {
+  padding: 0.75rem;
+  font-size: 0.85rem;
+  font-weight: 750;
+  cursor: pointer;
+}
+
+.sandboxProducts summary svg:last-child {
+  margin-left: auto;
+}
+
+.sandboxProducts[open] summary svg:last-child {
+  transform: rotate(180deg);
+}
+
+.sandboxProducts ul {
+  margin: 0;
+  padding: 0 0.75rem;
+  list-style: none;
+}
+
+.sandboxProducts li {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.65rem;
+  padding: 0.65rem 0;
+  border-top: 1px solid var(--ui-border);
+}
+
+.sandboxProducts small,
+.sandboxCreditCardHeading small {
+  display: block;
+  color: var(--ui-text-secondary);
+}
+
+.sandboxCreditCardHeading {
+  justify-content: space-between;
+  width: 100%;
+  gap: 0.5rem;
+}
+
+.sandboxCreditNotes li {
+  background: var(--ui-surface-muted);
+}
+
+.sandboxCreditNotes .sandboxCreditStatus {
+  padding: 0.25rem 0.45rem;
+  border-radius: 0.35rem;
+  background: #e4f5ee;
+  color: #186245;
+  font-size: 0.75rem;
+  font-weight: 750;
+}
+
+.sandboxCreditStatus[data-status="ACCEPTED_WITH_OBSERVATIONS"] {
+  background: #fff0d7;
+  color: #864d00;
+}
+
+.sandboxCreditStatus[data-status="REJECTED"] {
+  background: #ffe1de;
+  color: #9f302d;
+}
+
+.sandboxCreditStatus[data-status="PENDING"] {
+  background: #e8f0fd;
+  color: #2054a0;
+}
+
+.sandboxCreditMessage {
+  margin: 0;
+  padding: 0.65rem;
+  border-radius: 0.6rem;
+  background: var(--ui-primary-soft);
+  color: var(--ui-text);
+  font-size: 0.85rem;
+}
+
+.sandboxCreditMessage p {
+  margin: 0 0 0.55rem;
+}
+
+.sandboxCreditForm {
+  padding: 0.8rem;
+  border: 1px solid var(--ui-border);
+  border-radius: 0.7rem;
+  background: var(--ui-surface-muted);
+}
+
+.sandboxCreditTotal {
+  justify-content: space-between;
+  padding: 0.65rem;
+  border-radius: 0.55rem;
+  background: var(--ui-primary-soft);
+}

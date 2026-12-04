@@ -10,10 +10,13 @@ import {
   ReceiptText,
   Undo2,
   WalletCards,
+  XCircle,
 } from 'lucide-react'
 import { useEffect, useMemo, useState, type FormEvent } from 'react'
 import { Link } from 'react-router-dom'
 import { useAuthSessionStore } from '@/modules/auth/hooks/use-auth-session-store'
+import { getActiveBusinessRole } from '@/modules/auth/utils/get-active-business'
+import { AlanubeSandboxCreditNotes } from '@/modules/billing/components/AlanubeSandboxCreditNotes'
 import { useCurrentCashRegisterQuery } from '@/modules/cash-register/hooks/use-cash-register-query'
 import {
   createCustomerCollectionActivity,
@@ -22,6 +25,7 @@ import {
 } from '@/modules/customers/services/customers-api'
 import type { CustomerPaymentMethod } from '@/modules/customers/types/customer'
 import { useSaleDetailQuery } from '@/modules/sales/hooks/use-sales-history-query'
+import { getSaleFiscalAdjustment } from '@/modules/sales/utils/get-sale-fiscal-adjustment'
 import {
   convertSaleToCredit,
   downloadSaleReceipt,
@@ -30,6 +34,7 @@ import {
 import { routePaths } from '@/routes/route-paths'
 import { AppDrawer } from '@/shared/components/ui/AppDrawer'
 import { AppButton } from '@/shared/components/ui/AppButton'
+import { useAppTranslation } from '@/shared/i18n/use-app-translation'
 import { SearchableSelect } from '@/shared/components/ui/SearchableSelect'
 import {
   COLLECTED_PAYMENT_METHOD_OPTIONS,
@@ -76,10 +81,12 @@ export function SaleDetailDrawer({
   onCashSessionRequired,
 }: SaleDetailDrawerProps) {
   const queryClient = useQueryClient()
+  const { languageCode } = useAppTranslation()
   const businessName = useAuthSessionStore(
     (state) => state.user?.businessName ?? 'CashGo',
   )
-  const userRole = useAuthSessionStore((state) => state.user?.role ?? null)
+  const userRole = useAuthSessionStore((state) => getActiveBusinessRole(state.user))
+  const businessId = useAuthSessionStore((state) => state.user?.businessId)
   const cashRegisterQuery = useCurrentCashRegisterQuery()
   const saleQuery = useSaleDetailQuery(saleId)
   const sale = saleQuery.data ?? null
@@ -92,7 +99,8 @@ export function SaleDetailDrawer({
   const [correctionPaymentKey, setCorrectionPaymentKey] = useState<string | null>(null)
   const [correctionMethod, setCorrectionMethod] = useState<CustomerPaymentMethod>('CASH')
   const [correctionReason, setCorrectionReason] = useState('')
-  const [isSaleEditorOpen, setSaleEditorOpen] = useState(false)
+  const [saleEditorMode, setSaleEditorMode] = useState<'edit' | 'return' | 'returnRemaining' | 'cancel' | null>(null)
+  const [fiscalAction, setFiscalAction] = useState<'RETURN' | 'CANCELLATION' | 'REMAINDER' | null>(null)
   const [isCreditCorrectionOpen, setCreditCorrectionOpen] = useState(false)
   const [creditCorrectionReason, setCreditCorrectionReason] = useState('')
   const [creditDueDate, setCreditDueDate] = useState('')
@@ -114,8 +122,22 @@ export function SaleDetailDrawer({
     ['OWNER', 'ADMIN', 'MANAGER', 'CASHIER', 'ACCOUNTANT'].includes(userRole)
   const canManageSale =
     userRole !== null && ['OWNER', 'ADMIN', 'MANAGER'].includes(userRole)
-  const balance = sale?.accountReceivable?.balance ?? 0
-  const collected = Math.max(0, (sale?.total ?? 0) - balance)
+  const isCancelled = sale?.status === 'CANCELLED'
+  const returnedTotal = sale?.returns.reduce((sum, item) => sum + item.amount, 0) ?? 0
+  const netTotal = isCancelled ? 0 : Math.max(0, (sale?.total ?? 0) - returnedTotal)
+  const balance = isCancelled ? 0 : (sale?.accountReceivable?.balance ?? 0)
+  const collected = Math.max(0, netTotal - balance)
+  const sandboxStatus = sale?.alanubeSandboxInvoice?.status
+  const fiscalAdjustment = getSaleFiscalAdjustment(sale)
+  const requiresSandbox = fiscalAdjustment === 'SANDBOX'
+  const canStartSandbox = sandboxStatus === 'ACCEPTED' || sandboxStatus === 'ACCEPTED_WITH_OBSERVATIONS'
+  const canAdjust = Boolean(sale && canManageSale && !isCancelled &&
+    fiscalAdjustment !== 'ELECTRONIC' && (!requiresSandbox || (canStartSandbox && businessId)))
+  const hasReturnableItems = sale?.items.some((item) => item.quantity > item.returnedQuantity)
+  const hasReturns = returnedTotal > 0
+  const adjustmentLabel = isCancelled ? 'Anulada' : hasReturns
+    ? netTotal <= 0 ? 'Devuelta' : 'Devolución parcial'
+    : null
   const canEditSale = Boolean(
     sale &&
       canManageSale &&
@@ -123,6 +145,7 @@ export function SaleDetailDrawer({
       sale.accountReceivable &&
       sale.accountReceivable.balance > 0 &&
       sale.returns.length === 0 &&
+      !fiscalAdjustment &&
       !sale.invoice,
   )
   const canConvertToCredit = Boolean(
@@ -133,14 +156,14 @@ export function SaleDetailDrawer({
       sale.payments.length > 0 &&
       !sale.accountReceivable &&
       sale.returns.length === 0 &&
+      !requiresSandbox &&
       !sale.invoice,
   )
 
   useEffect(() => {
-    if (saleId === null) {
-      setSaleEditorOpen(false)
-      setCreditCorrectionOpen(false)
-    }
+    setSaleEditorMode(null)
+    setFiscalAction(null)
+    setCreditCorrectionOpen(false)
   }, [saleId])
 
   const paymentMutation = useMutation({
@@ -372,10 +395,10 @@ export function SaleDetailDrawer({
             </div>
             <span
               className={`${styles.status} ${
-                balance > 0 ? styles.statusPending : styles.statusPaid
+                adjustmentLabel ? styles.statusAdjusted : balance > 0 ? styles.statusPending : styles.statusPaid
               }`}
             >
-              {balance > 0 ? (collected > 0 ? 'PARCIAL' : 'PENDIENTE') : 'PAGADA'}
+              {adjustmentLabel ?? (balance > 0 ? (collected > 0 ? 'Pago parcial' : 'Pendiente') : 'Pagada')}
             </span>
           </div>
 
@@ -424,7 +447,10 @@ export function SaleDetailDrawer({
                         <strong>{item.product.name}</strong>
                         {item.product.sku ? <small>SKU {item.product.sku}</small> : null}
                       </td>
-                      <td>{item.quantity}</td>
+                      <td>
+                        {item.quantity}
+                        {item.returnedQuantity > 0 && <small>{item.returnedQuantity} devuelta(s)</small>}
+                      </td>
                       <td>{formatCurrency(item.price)}</td>
                       <td>{formatCurrency(item.price * item.quantity)}</td>
                     </tr>
@@ -453,7 +479,7 @@ export function SaleDetailDrawer({
                       </span>
                       <div className={styles.paymentAmountActions}>
                         <strong>{formatCurrency(payment.amount)}</strong>
-                        {canCorrectPayments && sale.status !== 'CANCELLED' ? (
+                        {canCorrectPayments && !isCancelled && !requiresSandbox ? (
                           <AppButton
                             className={styles.correctPaymentButton}
                             size="sm"
@@ -615,8 +641,14 @@ export function SaleDetailDrawer({
               <div><span>Subtotal</span><strong>{formatCurrency(sale.subtotal)}</strong></div>
               {sale.discountTotal > 0 ? <div><span>Descuentos</span><strong>-{formatCurrency(sale.discountTotal)}</strong></div> : null}
               {sale.taxTotal > 0 ? <div><span>Impuestos</span><strong>{formatCurrency(sale.taxTotal)}</strong></div> : null}
-              <div className={styles.total}><span>Total</span><strong>{formatCurrency(sale.total)}</strong></div>
-              <div><span>Abonado</span><strong>{formatCurrency(collected)}</strong></div>
+              {adjustmentLabel && (
+                <>
+                  <div><span>Total original</span><strong>{formatCurrency(sale.total)}</strong></div>
+                  <div><span>{isCancelled ? 'Anulado' : 'Devuelto'}</span><strong>−{formatCurrency(isCancelled ? sale.total : returnedTotal)}</strong></div>
+                </>
+              )}
+              <div className={styles.total}><span>{adjustmentLabel ? 'Valor neto' : 'Total'}</span><strong>{formatCurrency(netTotal)}</strong></div>
+              <div><span>{adjustmentLabel ? 'Cobrado neto' : 'Abonado'}</span><strong>{formatCurrency(collected)}</strong></div>
               <div className={balance > 0 ? styles.balance : ''}><span>Saldo pendiente</span><strong>{formatCurrency(balance)}</strong></div>
             </section>
           </div>
@@ -652,13 +684,60 @@ export function SaleDetailDrawer({
           ) : null}
           {feedback ? <p className={styles.feedback} role="status">{feedback}</p> : null}
 
+          {canAdjust && (!hasReturns || hasReturnableItems) && (
+            <section className={styles.section}>
+              <h3 className={styles.sectionTitle}><Undo2 aria-hidden="true" /> Ajustar venta</h3>
+              <p className={styles.muted}>
+                {requiresSandbox
+                  ? 'La devolución o anulación genera una nota crédito vinculada a la factura de prueba.'
+                  : 'CashGo registra el ajuste en el historial y actualiza caja e inventario.'}
+              </p>
+              <div className={styles.adjustmentActions}>
+                {hasReturnableItems && (
+                  <AppButton startIcon={<Undo2 aria-hidden="true" />} variant="secondary"
+                    onClick={() => requiresSandbox ? setFiscalAction('RETURN') : setSaleEditorMode('return')}>
+                    Devolver productos
+                  </AppButton>
+                )}
+                <AppButton startIcon={<XCircle aria-hidden="true" />} variant="danger"
+                  onClick={() => {
+                    if (requiresSandbox) setFiscalAction(hasReturns ? 'REMAINDER' : 'CANCELLATION')
+                    else setSaleEditorMode(hasReturns ? 'returnRemaining' : 'cancel')
+                  }}>
+                  {hasReturns ? 'Devolver todo lo restante' : 'Anular venta'}
+                </AppButton>
+              </div>
+            </section>
+          )}
+          {fiscalAdjustment === 'ELECTRONIC' && !isCancelled && (
+            <section className={styles.section}>
+              <h3 className={styles.sectionTitle}><ReceiptText aria-hidden="true" /> Ajuste fiscal</h3>
+              <p className={styles.muted}>
+                Consulta el estado de la factura en Facturación. Una devolución o anulación de una factura emitida requiere una nota crédito.
+              </p>
+            </section>
+          )}
+          {fiscalAction && businessId && requiresSandbox && canStartSandbox && (
+            <>
+              <AlanubeSandboxCreditNotes
+                key={`${sale.id}:${fiscalAction}`}
+                businessId={businessId}
+                saleId={Number(sale.id)}
+                languageCode={languageCode}
+                initialAction={fiscalAction}
+              />
+              <div className={styles.actions}>
+                <AppButton variant="secondary" onClick={() => setFiscalAction(null)}>Cerrar ajuste</AppButton>
+              </div>
+            </>
+          )}
           <div className={styles.actions}>
             {canEditSale ? (
               <AppButton
                 className={styles.editSaleAction}
                 startIcon={<Pencil aria-hidden="true" />}
                 variant="outline"
-                onClick={() => setSaleEditorOpen(true)}
+                onClick={() => setSaleEditorMode('edit')}
               >
                 Editar venta
               </AppButton>
@@ -667,19 +746,22 @@ export function SaleDetailDrawer({
             <AppButton disabled={activeAction !== null} startIcon={<Download aria-hidden="true" />} variant="secondary" onClick={() => void handleDocument('download')}>Descargar</AppButton>
             {sale.customer ? <AppButton disabled={activeAction !== null} startIcon={<MessageCircle aria-hidden="true" />} variant="secondary" onClick={() => void handleDocument('share')}>Compartir</AppButton> : null}
             {balance > 0 && sale.accountReceivable ? <AppButton startIcon={<WalletCards aria-hidden="true" />} onClick={() => setPaymentOpen(true)}>Registrar abono</AppButton> : null}
-            {sale.invoice ? <Link to={routePaths.billing}><ReceiptText /> {sale.invoice.documentNumber}</Link> : null}
+            {sale.invoice ? <Link to={`${routePaths.billing}?invoice=${sale.invoice.id}`}><ReceiptText /> {sale.invoice.documentNumber}</Link> : null}
+            {sale.alanubeSandboxInvoice && (
+              <Link to={`${routePaths.billing}?sandboxSale=${sale.id}`}><ReceiptText /> Ver factura de prueba</Link>
+            )}
           </div>
         </div>
       ) : null}
       </AppDrawer>
 
       <SalesHistoryDrawer
-        initialMode="edit"
+        initialMode={saleEditorMode}
         initialSaleId={sale?.id ?? null}
-        isOpen={isSaleEditorOpen && sale !== null}
+        isOpen={saleEditorMode !== null && sale !== null}
         sales={sale ? [sale] : []}
         onCashSessionRequired={onCashSessionRequired}
-        onClose={() => setSaleEditorOpen(false)}
+        onClose={() => setSaleEditorMode(null)}
       />
     </>
   )

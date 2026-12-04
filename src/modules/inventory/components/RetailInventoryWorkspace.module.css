@@ -1525,7 +1525,6 @@
 .purchaseItemsHeader,
 .purchaseHeaderActions,
 .purchasePickerActions,
-.purchaseLineOptions,
 .purchaseFooterSummary {
   display: flex;
   align-items: center;
@@ -1638,6 +1637,7 @@
 
 .purchasePickerOption span,
 .purchaseLineIdentity,
+.purchaseLineAmount,
 .purchaseLineField {
   display: grid;
   gap: 0.2rem;
@@ -1647,6 +1647,7 @@
 
 .purchasePickerOption small,
 .purchaseLineIdentity small,
+.purchaseLineAmount span,
 .purchaseLineField span {
   color: #50617b;
   font-size: 0.75rem;
@@ -1658,20 +1659,42 @@
 
 .purchaseLine {
   display: grid;
-  grid-template-columns: minmax(0, 1.4fr) minmax(4.1rem, 0.65fr) minmax(5rem, 1fr) auto;
-  align-items: center;
-  gap: 0.55rem;
-  padding: 0.65rem;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr) auto;
+  align-items: end;
+  gap: 0.75rem;
+  padding: 0.8rem;
   border: 1px solid #d9e3f1;
   border-radius: 0.65rem;
   background: #fff;
   font-size: 0.85rem;
 }
 
+.purchaseLineHeader {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: minmax(0, 1fr) fit-content(45%) auto;
+  align-items: center;
+  gap: 0.65rem;
+  padding-bottom: 0.65rem;
+  border-bottom: 1px solid #e1e9f5;
+}
+
+.purchaseLineIdentity strong {
+  font-size: 0.95rem;
+}
+
+.purchaseLineOptions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.35rem 0.75rem;
+  min-height: 2.75rem;
+}
+
 .purchaseLineField input {
   width: 100%;
   min-width: 0;
-  min-height: 2.6rem;
+  min-height: 2.75rem;
   padding-inline: 0.55rem;
 }
 
@@ -1697,10 +1720,13 @@
 }
 
 .purchaseLineAmount {
-  width: 100%;
   color: #253854;
-  font-size: 0.82rem;
   text-align: end;
+}
+
+.purchaseLineAmount strong {
+  font-size: 0.95rem;
+  font-variant-numeric: tabular-nums;
 }
 
 .purchaseMarginWarning,
@@ -1831,14 +1857,9 @@
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
-  .purchaseLineIdentity,
   .purchaseLineOptions {
     grid-column: 1 / -1;
-  }
-
-  .purchaseLineAmount {
-    margin-inline-start: auto;
-    width: auto;
+    justify-content: space-between;
   }
 
   .purchasePriceEditor {
@@ -1850,12 +1871,11 @@
     justify-self: start;
   }
 
-  .purchasePriceAction,
-  .purchaseLineField input[type="text"] {
+  .purchasePriceAction {
     min-height: 2.75rem;
   }
 
-  .purchaseLineField input[type="text"] {
+  .purchaseLineField input {
     font-size: 1rem;
   }
 }

@@ -3234,11 +3234,31 @@ export function RetailInventoryWorkspace() {
                     id={`purchase-line-${item.id}`}
                     key={item.id}
                   >
-                    <div className={styles.purchaseLineIdentity}>
-                      <strong>{name}</strong>
-                      {product?.sku || product?.barcode ? (
-                        <small>{product.sku || product.barcode}</small>
-                      ) : null}
+                    <div className={styles.purchaseLineHeader}>
+                      <div className={styles.purchaseLineIdentity}>
+                        <strong>{name}</strong>
+                        {product?.sku || product?.barcode ? (
+                          <small>{product.sku || product.barcode}</small>
+                        ) : null}
+                      </div>
+                      <div className={styles.purchaseLineAmount}>
+                        <span>{copy.purchaseSubtotal}</span>
+                        <strong>{formatCurrency(lineTotal)}</strong>
+                      </div>
+                      <button
+                        aria-label={`${copy.remove}: ${name}`}
+                        className={styles.removePurchaseItemButton}
+                        type="button"
+                        onClick={() => {
+                          setPurchaseFormError(null)
+                          setPurchaseFormState((state) => ({
+                            ...state,
+                            items: state.items.filter((line) => line.id !== item.id),
+                          }))
+                        }}
+                      >
+                        <Trash2 aria-hidden="true" />
+                      </button>
                     </div>
                     <label className={styles.purchaseLineField}>
                       <span>{copy.purchaseQuantity}</span>
@@ -3284,23 +3304,6 @@ export function RetailInventoryWorkspace() {
                         />
                         {languageCode === 'en' ? 'Gift' : 'Obsequio'}
                       </label>
-                      <button
-                        aria-label={`${copy.remove}: ${name}`}
-                        className={styles.removePurchaseItemButton}
-                        type="button"
-                        onClick={() => {
-                          setPurchaseFormError(null)
-                          setPurchaseFormState((state) => ({
-                            ...state,
-                            items: state.items.filter((line) => line.id !== item.id),
-                          }))
-                        }}
-                      >
-                        <Trash2 aria-hidden="true" />
-                      </button>
-                      <strong className={styles.purchaseLineAmount}>
-                        {formatCurrency(lineTotal)}
-                      </strong>
                       {marginDrops ? null : adjustPriceAction}
                     </div>
                     {marginDrops && currentMargin !== null && unchangedPriceMargin !== null ? (

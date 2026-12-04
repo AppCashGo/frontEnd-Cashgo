@@ -1,3 +1,4 @@
+import { AlanubeSandboxCreditNumbering } from "./AlanubeSandboxCreditNumbering";
 import { SearchableSelect } from "@/shared/components/ui/SearchableSelect";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { Save, X } from "lucide-react";
@@ -27,28 +28,32 @@ const taxResponsibilityOptions = [
 ];
 
 type BillingConfigurationDrawerProps = {
+  businessId: string;
   languageCode: AppLanguageCode;
   configuration: BillingConfiguration | null;
   isOpen: boolean;
   isLoading: boolean;
   isSubmitting: boolean;
+  resolutionOnly?: boolean;
   onClose: () => void;
   onSubmit: (input: BillingConfigurationInput) => Promise<void>;
 };
 
 function getDefaultValues(
   configuration: BillingConfiguration | null,
+  resolutionOnly: boolean,
 ): BillingConfigurationFormValues {
+  const profile = resolutionOnly ? null : configuration;
   return {
-    legalName: configuration?.legalName ?? "",
-    taxId: configuration?.taxId ?? "",
-    city: configuration?.city ?? "",
-    email: configuration?.email ?? "",
-    phone: configuration?.phone ?? "",
-    address: configuration?.address ?? "",
-    taxResponsibility: configuration?.taxResponsibility ?? "",
-    taxRegime: configuration?.taxRegime ?? "",
-    invoiceNote: configuration?.invoiceNote ?? "",
+    legalName: profile?.legalName ?? "",
+    taxId: profile?.taxId ?? "",
+    city: profile?.city ?? "",
+    email: profile?.email ?? "",
+    phone: profile?.phone ?? "",
+    address: profile?.address ?? "",
+    taxResponsibility: profile?.taxResponsibility ?? "",
+    taxRegime: profile?.taxRegime ?? "",
+    invoiceNote: profile?.invoiceNote ?? "",
     resolutionPrefix: configuration?.resolution?.prefix ?? "",
     resolutionNumber: configuration?.resolution?.resolution ?? "",
     resolutionStartNumber: configuration?.resolution
@@ -83,11 +88,13 @@ function toNullableNumber(value?: string) {
 }
 
 export function BillingConfigurationDrawer({
+  businessId,
   languageCode,
   configuration,
   isOpen,
   isLoading,
   isSubmitting,
+  resolutionOnly = false,
   onClose,
   onSubmit,
 }: BillingConfigurationDrawerProps) {
@@ -102,7 +109,7 @@ export function BillingConfigurationDrawer({
     formState: { errors },
   } = useForm<BillingConfigurationFormValues>({
     resolver: zodResolver(getBillingConfigurationFormSchema(languageCode)),
-    defaultValues: getDefaultValues(configuration),
+    defaultValues: getDefaultValues(configuration, resolutionOnly),
   });
   const selectedTaxResponsibility = watch("taxResponsibility");
   const hasCustomTaxResponsibility = Boolean(
@@ -111,21 +118,24 @@ export function BillingConfigurationDrawer({
   );
 
   useEffect(() => {
-    reset(getDefaultValues(configuration));
-  }, [configuration, reset]);
+    reset(getDefaultValues(configuration, resolutionOnly));
+  }, [configuration, reset, resolutionOnly]);
 
   const submitConfiguration = handleSubmit(async (values) => {
     try {
       await onSubmit({
-        legalName: toNullableText(values.legalName),
-        taxId: toNullableText(values.taxId),
-        city: toNullableText(values.city),
-        email: toNullableText(values.email),
-        phone: toNullableText(values.phone),
-        address: toNullableText(values.address),
-        taxResponsibility: toNullableText(values.taxResponsibility),
-        taxRegime: toNullableText(values.taxRegime),
-        invoiceNote: toNullableText(values.invoiceNote),
+        ...(!resolutionOnly && {
+          legalName: toNullableText(values.legalName),
+          taxId: toNullableText(values.taxId),
+          city: toNullableText(values.city),
+          email: toNullableText(values.email),
+          phone: toNullableText(values.phone),
+          address: toNullableText(values.address),
+          taxResponsibility: toNullableText(values.taxResponsibility),
+          taxRegime: toNullableText(values.taxRegime),
+          invoiceNote: toNullableText(values.invoiceNote),
+          resolutionActive: values.resolutionActive,
+        }),
         resolutionPrefix: toNullableText(values.resolutionPrefix),
         resolutionNumber: toNullableText(values.resolutionNumber),
         resolutionStartNumber: toNullableNumber(values.resolutionStartNumber),
@@ -133,7 +143,6 @@ export function BillingConfigurationDrawer({
         resolutionCurrentNumber: toNullableNumber(values.resolutionCurrentNumber),
         resolutionStartDate: toNullableText(values.resolutionStartDate),
         resolutionEndDate: toNullableText(values.resolutionEndDate),
-        resolutionActive: values.resolutionActive,
       });
     } catch (error) {
       setError("root", {
@@ -146,7 +155,9 @@ export function BillingConfigurationDrawer({
   return (
     <CashRegisterRetailDrawer
       confirmClose
-      description={copy.configDescription}
+      description={resolutionOnly
+        ? "Registra el prefijo, el rango y la vigencia de la resolución para este negocio."
+        : copy.configDescription}
       footer={
         <DrawerActionFooter>
           <AppButton
@@ -171,7 +182,7 @@ export function BillingConfigurationDrawer({
         </DrawerActionFooter>
       }
       isOpen={isOpen}
-      title={copy.configTitle}
+      title={resolutionOnly ? "Resolución DIAN" : copy.configTitle}
       onClose={onClose}
     >
       <form
@@ -197,7 +208,7 @@ export function BillingConfigurationDrawer({
           </div>
         </section>
 
-        <section className={styles.section}>
+        {!resolutionOnly && <section className={styles.section}>
           <h4 className={styles.sectionTitle}>{copy.configBusinessSection}</h4>
           <div className={styles.fieldGrid}>
             <label className={styles.field}>
@@ -264,12 +275,12 @@ export function BillingConfigurationDrawer({
               />
             </label>
           </div>
-        </section>
+        </section>}
 
         <section className={styles.section}>
-          <h4 className={styles.sectionTitle}>{copy.configResolutionSection}</h4>
+          <h4 className={styles.sectionTitle}>{resolutionOnly ? "Numeración y vigencia" : copy.configResolutionSection}</h4>
 
-          <label className={styles.checkboxCard}>
+          {!resolutionOnly && <label className={styles.checkboxCard}>
             <input type="checkbox" {...register("resolutionActive")} />
             <span className={styles.checkboxCopy}>
               <span className={styles.checkboxTitle}>
@@ -281,7 +292,7 @@ export function BillingConfigurationDrawer({
                 {configuration?.resolution?.currentNumber ?? "—"}
               </span>
             </span>
-          </label>
+          </label>}
 
           <div className={styles.fieldGrid}>
             <label className={styles.field}>
@@ -338,7 +349,7 @@ export function BillingConfigurationDrawer({
 
             <label className={styles.field}>
               <span className={styles.fieldLabel}>
-                {copy.configResolutionCurrentNumber}
+                {resolutionOnly ? "Próximo consecutivo" : copy.configResolutionCurrentNumber}
               </span>
               <input
                 className={styles.input}
@@ -385,6 +396,9 @@ export function BillingConfigurationDrawer({
           </div>
         ) : null}
       </form>
+      {isOpen && !resolutionOnly && (
+        <AlanubeSandboxCreditNumbering key={businessId} businessId={businessId} languageCode={languageCode} />
+      )}
     </CashRegisterRetailDrawer>
   );
 }

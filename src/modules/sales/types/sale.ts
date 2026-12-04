@@ -122,6 +122,7 @@ export type SaleReceipt = {
     avatarUrl: string | null
   } | null
   seller: (SalePerson & { role: string }) | null
+  alanubeSandboxInvoice?: { number: number; status: string } | null
   invoice: {
     id: string
     documentNumber: string
@@ -170,6 +171,8 @@ export type SalesHistoryItem = {
   balance: number
   status: SalesHistoryStatus
   itemCount: number
+  adjustedAmount?: number
+  sandboxInvoiceNumber?: string | null
   paymentMethods: SalePaymentMethod[]
   customer: SalePerson | null
   seller: (SalePerson & { role: string }) | null

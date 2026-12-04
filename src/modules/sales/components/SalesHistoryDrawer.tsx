@@ -1,7 +1,11 @@
+import { Link } from 'react-router-dom'
+import { routePaths } from '@/routes/route-paths'
 import { SearchableSelect } from '@/shared/components/ui/SearchableSelect'
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Download, Minus, Pencil, Plus, RotateCcw, Search, XCircle } from 'lucide-react'
+import { Download, Minus, Pencil, Plus, ReceiptText, RotateCcw, Search, XCircle } from 'lucide-react'
 import { useAuthSessionStore } from '@/modules/auth/hooks/use-auth-session-store'
+import { getActiveBusinessRole } from '@/modules/auth/utils/get-active-business'
+import { getSaleFiscalAdjustment } from '@/modules/sales/utils/get-sale-fiscal-adjustment'
 import {
   useCancelSaleMutation,
   useCreateSaleReturnMutation,
@@ -25,7 +29,7 @@ import styles from './SalesHistoryDrawer.module.css'
 
 type SalesHistoryDrawerProps = {
   initialSaleId?: string | null
-  initialMode?: 'edit' | 'return' | null
+  initialMode?: 'edit' | 'return' | 'returnRemaining' | 'cancel' | null
   isOpen: boolean
   sales: SaleReceipt[]
   onClose: () => void
@@ -72,8 +76,8 @@ export function SalesHistoryDrawer({
   onClose,
   onCashSessionRequired,
 }: SalesHistoryDrawerProps) {
-  const currentUser = useAuthSessionStore((state) => state.user)
-  const canManageReturns = ['OWNER', 'ADMIN', 'MANAGER'].includes(currentUser?.role ?? '')
+  const role = useAuthSessionStore((state) => getActiveBusinessRole(state.user))
+  const canManageReturns = ['OWNER', 'ADMIN', 'MANAGER'].includes(role ?? '')
   const cancelMutation = useCancelSaleMutation()
   const returnMutation = useCreateSaleReturnMutation()
   const updateMutation = useUpdateSaleMutation()
@@ -105,6 +109,7 @@ export function SalesHistoryDrawer({
     [normalizedSearch, sales],
   )
   const selectedSale = sales.find((sale) => sale.id === selectedSaleId) ?? null
+  const fiscalAdjustment = getSaleFiscalAdjustment(selectedSale)
   const selectedLines =
     selectedSale?.items
       .map((item) => ({
@@ -171,8 +176,18 @@ export function SalesHistoryDrawer({
 
     initialModeAppliedRef.current = true
     setFeedback(null)
-    if (initialMode === 'return') {
-      setQuantities({})
+    if (fiscalAdjustment || !canManageReturns) return
+    if (initialMode === 'cancel') {
+      setReason('')
+      setDraftMode('cancel')
+      return
+    }
+    if (initialMode === 'return' || initialMode === 'returnRemaining') {
+      setQuantities(initialMode === 'returnRemaining'
+        ? Object.fromEntries(selectedSale.items.map((item) => [
+            item.id, String(Math.max(0, item.quantity - item.returnedQuantity)),
+          ]))
+        : {})
       setReason('')
       setReturnDate(todayInputValue())
       setDraftMode('return')
@@ -194,7 +209,7 @@ export function SalesHistoryDrawer({
     setEditNotes(selectedSale.notes ?? '')
     setEditReason('')
     setDraftMode('edit')
-  }, [initialMode, initialSaleId, isOpen, selectedSale])
+  }, [canManageReturns, fiscalAdjustment, initialMode, initialSaleId, isOpen, selectedSale])
 
   function resetDraft() {
     setDraftMode(null)
@@ -298,7 +313,7 @@ export function SalesHistoryDrawer({
 
     try {
       await returnMutation.mutateAsync({ saleId: selectedSale.id, input })
-      setFeedback('La devolución y la nota crédito se registraron correctamente.')
+      setFeedback('La devolución se registró correctamente.')
       setDraftMode(null)
       setQuantities({})
       setReason('')
@@ -524,7 +539,7 @@ export function SalesHistoryDrawer({
             </p>
           ) : null}
 
-          {draftMode === 'edit' ? (
+          {draftMode === 'edit' && !fiscalAdjustment ? (
             <section className={styles.actionForm}>
               <div className={styles.sectionHeader}>
                 <div>
@@ -642,7 +657,7 @@ export function SalesHistoryDrawer({
             </section>
           ) : null}
 
-          {draftMode === 'return' ? (
+          {draftMode === 'return' && !fiscalAdjustment ? (
             <section className={styles.actionForm}>
               <div className={styles.sectionHeader}>
                 <div>
@@ -798,18 +813,18 @@ export function SalesHistoryDrawer({
                   type="button"
                   onClick={() => void submitReturn()}
                 >
-                  {returnMutation.isPending ? 'Registrando…' : 'Crear nota crédito'}
+                  {returnMutation.isPending ? 'Registrando…' : 'Registrar devolución'}
                 </button>
               </div>
             </section>
           ) : null}
 
-          {draftMode === 'cancel' ? (
+          {draftMode === 'cancel' && !fiscalAdjustment ? (
             <section className={styles.actionForm}>
               <strong>Anular venta completa</strong>
               <p>
-                Esta acción restaura todo el inventario y revierte el saldo pendiente. Úsala solo si
-                la venta completa debe quedar sin efecto.
+                Esta acción revierte los pagos registrados y el saldo pendiente. Los productos
+                que manejan existencias regresan al inventario.
               </p>
               <div className={styles.reasonField}>
                 <span>Motivo de anulación</span>
@@ -850,7 +865,20 @@ export function SalesHistoryDrawer({
             </section>
           ) : null}
 
-          {canManageReturns && !draftMode && selectedSale.status !== 'CANCELLED' ? (
+          {fiscalAdjustment === 'ELECTRONIC' && selectedSale.invoice && (
+            <Link className={styles.secondaryButton} to={`${routePaths.billing}?invoice=${selectedSale.invoice.id}`}>
+              <ReceiptText aria-hidden="true" />
+              Ver factura electrónica
+            </Link>
+          )}
+          {fiscalAdjustment === 'SANDBOX' && (
+            <Link className={styles.secondaryButton} to={`${routePaths.billing}?sandboxSale=${selectedSale.id}`}>
+              <RotateCcw aria-hidden="true" />
+              <span><strong>Ver factura de prueba</strong><small>Consulta las notas crédito y gestiona devoluciones</small></span>
+            </Link>
+          )}
+
+          {canManageReturns && !draftMode && selectedSale.status !== 'CANCELLED' && !fiscalAdjustment ? (
             <div className={styles.mainActions}>
               {selectedSale.accountReceivable &&
               selectedSale.accountReceivable.balance > 0 &&

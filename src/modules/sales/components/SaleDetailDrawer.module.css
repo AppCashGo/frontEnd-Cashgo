@@ -69,6 +69,16 @@
   background: #fef3c7;
   color: #92400e;
 }
+.statusAdjusted {
+  background: #eaf1fb;
+  color: #234c80;
+}
+.adjustmentActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 12px;
+}
 .peopleGrid,
 .financialGrid {
   display: grid;

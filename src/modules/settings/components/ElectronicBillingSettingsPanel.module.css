@@ -4,7 +4,6 @@
   min-width: 0;
 }
 
-.intro,
 .status[data-enabled] {
   background: #e6f7ed;
   color: #1f6847;
@@ -22,7 +21,11 @@
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: center;
-  gap: 0.7rem;
+  gap: 0.8rem;
+  padding: clamp(1rem, 3vw, 1.55rem);
+  border: 1px solid #cbdcf1;
+  border-radius: 1.1rem;
+  background: linear-gradient(115deg, #f1f7ff, #f8fbff 62%, #edf8f5);
 }
 
 .introIcon {
@@ -31,8 +34,8 @@
   height: 2.9rem;
   place-items: center;
   border-radius: 0.75rem;
-  background: #e9f3ff;
-  color: #215c9b;
+  background: #193e69;
+  color: #fff;
 }
 
 .introIcon svg {
@@ -58,6 +61,10 @@
   color: var(--ui-text-secondary);
   font-size: 0.84rem;
   line-height: 1.45;
+}
+
+.sandboxHint {
+  grid-column: 2 / -1;
 }
 
 .status {
@@ -115,7 +122,7 @@
 
 .resolutionGrid {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 0.6rem;
   margin: 0;
 }
@@ -203,6 +210,15 @@
   border-radius: 0.72rem;
 }
 
+.toggleRow:has(input:checked) {
+  border-color: #8bc8ae;
+  background: #f2faf6;
+}
+
+.toggleRow[data-unavailable] {
+  background: #f7f9fc;
+}
+
 .toggleRow strong {
   display: flex;
   align-items: center;
@@ -270,12 +286,13 @@
     grid-template-columns: 1fr;
   }
 
-  .resolutionGrid > div:first-child {
+  .sandboxHint {
     grid-column: 1 / -1;
   }
 
-  .resolutionGrid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+  .issuerGrid > div:first-child,
+  .issuerGrid > div:last-child {
+    grid-column: 1 / -1;
   }
 }
 
@@ -359,6 +376,24 @@
 
 .habilitationDetails[open] summary svg:last-child {
   transform: rotate(180deg);
+}
+
+.card > .habilitationDetails {
+  padding: 0.85rem;
+  border: 1px solid var(--ui-border);
+  border-radius: 0.75rem;
+}
+
+.setupLabel {
+  margin-inline-start: auto;
+  color: var(--ui-text-secondary);
+  font-size: 0.75rem;
+  font-weight: 600;
+  text-align: end;
+}
+
+.habilitationDetails summary .setupLabel + svg:last-child {
+  margin-inline-start: 0;
 }
 
 .habilitationContent {

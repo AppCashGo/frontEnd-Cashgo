@@ -1,6 +1,7 @@
+import { getAlanubeSandboxInvoiceStatusLabel } from '@/modules/billing/i18n/billing-copy'
 import { useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { requestAlanubeSandboxInvoice, type AlanubeSandboxInvoice } from '@/modules/billing/services/alanube-connection-api'
+import { alanubeSandboxInvoicesKey, requestAlanubeSandboxInvoice } from '@/modules/billing/services/alanube-connection-api'
 import { billingQueryKey } from '@/modules/billing/hooks/use-billing-query'
 import { getCheckoutInvoiceAvailability, requestCheckoutInvoice } from '@/modules/billing/services/alegra-connection-api'
 import type { BillingInvoiceStatus } from '@/modules/billing/types/billing'
@@ -14,16 +15,9 @@ type CheckoutInvoiceMode = 'sandbox' | 'electronic' | null
 
 export type CheckoutInvoiceProgress =
   | { state: 'requesting'; sandbox?: boolean }
-  | { state: 'sandbox'; message: string; retry?: () => void }
+  | { state: 'sandbox'; message: string; saleId?: string; retry?: () => void }
   | { state: 'received'; invoiceId: number; status: BillingInvoiceStatus }
   | { state: 'problem'; message: string }
-
-const sandboxStatusLabels: Record<AlanubeSandboxInvoice['status'], string> = {
-  PENDING: 'Pendiente de confirmación',
-  ACCEPTED: 'Aceptada por la DIAN',
-  ACCEPTED_WITH_OBSERVATIONS: 'Aceptada con observaciones',
-  REJECTED: 'Rechazada',
-}
 
 export function getCheckoutInvoiceIssue(
   mode: CheckoutInvoiceMode,
@@ -69,14 +63,19 @@ export function useCheckoutInvoice(businessId: string, customerId: string) {
         ? { saleId, businessId, progress }
         : current)
       if (mode === 'electronic') void queryClient.invalidateQueries({ queryKey: billingQueryKey })
+      if (progress.state === 'sandbox') {
+        void queryClient.invalidateQueries({ queryKey: ['sales'] })
+        void queryClient.invalidateQueries({ queryKey: [...alanubeSandboxInvoicesKey, businessId] })
+      }
     }
     if (mode === 'sandbox') {
-      function sendSandboxInvoice() {
+      const sendSandboxInvoice = () => {
         update({ state: 'requesting', sandbox: true })
         void requestAlanubeSandboxInvoice(businessId, saleId).then(
           invoice => update({
             state: 'sandbox',
-            message: `Factura de prueba ${invoice.number} · ${sandboxStatusLabels[invoice.status]}`,
+            saleId,
+            message: `Factura de prueba ${invoice.number} · ${getAlanubeSandboxInvoiceStatusLabel(invoice.status)}`,
             retry: invoice.canRetry ? sendSandboxInvoice : undefined,
           }),
           (error: unknown) => {

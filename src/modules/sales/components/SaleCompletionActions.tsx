@@ -135,6 +135,9 @@ export function SaleCompletionActions({
           <div className={styles.invoiceStatus} role="status">
             <ReceiptText aria-hidden="true" size={18} />
             <span>{invoiceMessage}</span>
+            {canViewBilling && invoiceProgress.state === 'sandbox' && invoiceProgress.saleId && (
+              <Link to={`${routePaths.billing}?sandboxSale=${encodeURIComponent(invoiceProgress.saleId)}`}>Ver factura de prueba</Link>
+            )}
             {invoiceProgress.state === 'sandbox' && invoiceProgress.retry && (
               <AppButton size="sm" variant="secondary" onClick={invoiceProgress.retry}>Comprobar factura de prueba</AppButton>
             )}

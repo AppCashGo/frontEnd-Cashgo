@@ -7,6 +7,7 @@ import workspaceVisual from "@/shared/components/retail/WorkspaceVisual.module.c
 import { SearchableSelect } from "@/shared/components/ui/SearchableSelect";
 import { useDeferredValue, useMemo, useState } from "react";
 import { Download, FileCog, ReceiptText } from "lucide-react";
+import { AlanubeSandboxInvoiceList } from "@/modules/billing/components/AlanubeSandboxInvoiceList";
 import { BillingConfigurationDrawer } from "@/modules/billing/components/BillingConfigurationDrawer";
 import { BillingDocumentDrawer } from "@/modules/billing/components/BillingDocumentDrawer";
 import { CreateBillingInvoiceDrawer } from "@/modules/billing/components/CreateBillingInvoiceDrawer";
@@ -297,6 +298,13 @@ export function BillingPage() {
         </div>
       </section>
 
+      <AlanubeSandboxInvoiceList
+        key={businessId}
+        businessId={businessId}
+        languageCode={languageCode}
+        onConfigure={canManageAlegra ? () => setIsConfigurationOpen(true) : undefined}
+      />
+
       <section className={styles.configurationStrip}>
         <div className={styles.configurationCard}>
           <p className={styles.configurationLabel}>{copy.summaryTaxId}</p>
@@ -576,6 +584,7 @@ export function BillingPage() {
       </section>
 
       <BillingConfigurationDrawer
+        businessId={businessId}
         configuration={configuration}
         isLoading={billingConfigurationQuery.isLoading}
         isOpen={isConfigurationOpen}
