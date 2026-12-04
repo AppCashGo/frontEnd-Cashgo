@@ -4,7 +4,7 @@ import { ArrowRight, Building2, Check, Eye, EyeOff, Link2Off, LoaderCircle, Shie
 import { Link, useLocation } from "react-router-dom";
 import { useAuthSessionStore } from "@/modules/auth/hooks/use-auth-session-store";
 import { routePaths } from "@/routes/route-paths";
-import { BrandLogo } from "@/shared/components/brand/BrandLogo";
+import { PublicAccessLayout } from "@/shared/components/layout/PublicAccessLayout";
 import { AppButton } from "@/shared/components/ui/AppButton";
 import { ApiError, postJson } from "@/shared/services/api-client";
 import { getErrorMessage } from "@/shared/utils/get-error-message";
@@ -191,13 +191,10 @@ export function OwnerInvitationPage() {
   const token = useLocation().hash.slice(1);
 
   return (
-    <main className={styles.page}>
-      <div className={styles.layout}>
-        <BrandLogo brand="CashGo" size="sm" className={styles.brand} />
-        {/^[A-Za-z0-9_-]{43}$/.test(token)
-          ? <InvitationForm key={token} token={token} />
-          : <UnavailableInvitation incomplete />}
-      </div>
-    </main>
+    <PublicAccessLayout>
+      {/^[A-Za-z0-9_-]{43}$/.test(token)
+        ? <InvitationForm key={token} token={token} />
+        : <UnavailableInvitation incomplete />}
+    </PublicAccessLayout>
   );
 }

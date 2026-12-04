@@ -590,6 +590,11 @@ export function CustomersPage() {
           }
         >
           <section className={styles.retailWorkspace}>
+            <nav className={workspaceVisual.sectionLinks} aria-label="Áreas de clientes">
+              <a href="#customers-directory">Clientes registrados</a>
+              <a href="#aging-title">Cartera</a>
+              <a href="#collection-agenda-title">Agenda de cobranza</a>
+            </nav>
             <section className={styles.retailMetricsGrid} aria-label="Resumen de clientes y cartera">
               {([
                 { label: 'Total clientes', value: customers.length.toLocaleString('es-CO'), icon: Users, tone: 'contacts' },
@@ -606,7 +611,7 @@ export function CustomersPage() {
             <section className={styles.agingSection} aria-labelledby="aging-title">
               <div className={styles.agingHeading}>
                 <div>
-                  <h2 id="aging-title">Antigüedad de cartera</h2>
+                  <h2 id="aging-title" className={workspaceVisual.anchorTarget} tabIndex={-1}>Antigüedad de cartera</h2>
                   <p>Selecciona un rango para identificar los clientes que requieren gestión.</p>
                 </div>
                 <button className={styles.benefitsButton} type="button" onClick={() => setPremiumModalOpen(true)}>
@@ -642,7 +647,7 @@ export function CustomersPage() {
             <section className={styles.collectionAgenda} aria-labelledby="collection-agenda-title">
               <div className={styles.agendaHeading}>
                 <div>
-                  <h2 id="collection-agenda-title"><CalendarCheck aria-hidden="true" /> Agenda de cobranza</h2>
+                  <h2 id="collection-agenda-title" className={workspaceVisual.anchorTarget} tabIndex={-1}><CalendarCheck aria-hidden="true" /> Agenda de cobranza</h2>
                   <p>Revisa compromisos de pago y clientes que necesitan un nuevo recordatorio.</p>
                 </div>
                 <button
@@ -859,6 +864,7 @@ export function CustomersPage() {
               }
               isRefreshing={customersQuery.isFetching && !customersQuery.isLoading}
               title={`Clientes registrados · ${visibleCustomers.length.toLocaleString('es-CO')}`}
+              id="customers-directory"
               toolbar={
                 <div className={styles.retailSearchRow} ref={customerListRef} tabIndex={-1}>
                   <label className={styles.customerSearch}>

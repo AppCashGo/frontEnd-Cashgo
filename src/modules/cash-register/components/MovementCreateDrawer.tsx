@@ -17,6 +17,8 @@ import type { CustomerSummary } from '@/modules/customers/types/customer'
 import type { SupplierSummary } from '@/modules/suppliers/types/supplier'
 import { QuickCreateSupplierDrawer } from '@/modules/suppliers/components/QuickCreateSupplierDrawer'
 import { COLLECTED_PAYMENT_METHOD_OPTIONS } from '@/shared/payments/payment-methods'
+import { formatCashRegisterCurrency } from '../utils/format-cash-register'
+import { useToast } from '@/shared/hooks/use-toast'
 import { CashRegisterRetailDrawer } from './CashRegisterRetailDrawer'
 import styles from './MovementCreateDrawer.module.css'
 
@@ -39,6 +41,7 @@ export type MovementCreateInput = {
 type MovementCreateDrawerProps = {
   isOpen: boolean
   kind: MovementCreateKind
+  onKindChange?: (kind: MovementCreateKind) => void
   movementDate: string
   customers: CustomerSummary[]
   suppliers: SupplierSummary[]
@@ -114,6 +117,7 @@ function toAmount(value: string) {
 export function MovementCreateDrawer({
   isOpen,
   kind,
+  onKindChange,
   movementDate,
   customers,
   suppliers,
@@ -123,6 +127,7 @@ export function MovementCreateDrawer({
   onOpenInventoryPurchase,
   onSubmit,
 }: MovementCreateDrawerProps) {
+  const { showSuccess } = useToast()
   const [amount, setAmount] = useState('')
   const [concept, setConcept] = useState('')
   const [partyId, setPartyId] = useState('')
@@ -172,6 +177,11 @@ export function MovementCreateDrawer({
       return
     }
 
+    if (kind !== 'income' && !selectedMovementDate) {
+      setErrorMessage('Selecciona la fecha del movimiento.')
+      return
+    }
+
     if (isReceivable && !partyId) {
       setErrorMessage('Selecciona el cliente responsable de la cuenta.')
       return
@@ -187,6 +197,7 @@ export function MovementCreateDrawer({
         movementDate: selectedMovementDate,
         dueDate: dueDate || undefined,
       })
+      showSuccess('Movimiento registrado.')
       onClose()
     } catch (error) {
       setErrorMessage(
@@ -207,6 +218,15 @@ export function MovementCreateDrawer({
         onClose={onClose}
       >
         <form className={styles.form} noValidate onSubmit={handleSubmit}>
+          {onKindChange && <div className={styles.field}>
+            <span>Tipo de movimiento</span>
+            <SearchableSelect aria-label="Tipo de movimiento" value={kind} onChange={(event) => onKindChange(event.target.value as MovementCreateKind)}>
+              <option value="income">Ingreso de efectivo</option>
+              <option value="expenses">Gasto pagado</option>
+              <option value="receivables">Cuenta por cobrar</option>
+              <option value="payables">Cuenta por pagar</option>
+            </SearchableSelect>
+          </div>}
           <div
             className={`${styles.contextCard} ${styles[`contextCard_${kind}`]}`}
           >
@@ -366,7 +386,7 @@ export function MovementCreateDrawer({
             </label>
           ) : null}
 
-          <div className={styles.dateGrid}>
+          {kind === 'income' ? <p className={styles.fieldHint}>Medio de pago: efectivo. La fecha se registra con el turno actual.</p> : <div className={styles.dateGrid}>
             <label className={styles.field}>
               <span>
                 {isPayable ? 'Fecha del compromiso' : 'Fecha del movimiento'}
@@ -393,10 +413,17 @@ export function MovementCreateDrawer({
                 />
               </label>
             ) : null}
-          </div>
+          </div>}
+
+          {toAmount(amount) > 0 && (
+            <div className={styles.amountReview}>
+              <span>{isReceivable || isPayable ? 'Valor de la obligación' : 'Valor del movimiento'}</span>
+              <strong>{formatCashRegisterCurrency(toAmount(amount))}</strong>
+            </div>
+          )}
 
           {errorMessage ? (
-            <p className={styles.errorMessage}>{errorMessage}</p>
+            <p role="alert" className={styles.errorMessage}>{errorMessage}</p>
           ) : null}
 
           <button

@@ -1,8 +1,9 @@
-import { ArrowRight, X } from "lucide-react";
+import { ArrowRight, Banknote, Wallet, X } from "lucide-react";
 import { SearchableSelect } from "@/shared/components/ui/SearchableSelect";
+import { SalesPaymentIcon } from "@/modules/sales/components/SalesVisuals";
 import { AppButton } from "@/shared/components/ui/AppButton";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { useEffect } from "react";
+import { useEffect, useId } from "react";
 import { useForm } from "react-hook-form";
 import { CashRegisterRetailDrawer } from "@/modules/cash-register/components/CashRegisterRetailDrawer";
 import type { CashRegisterPaymentMethod } from "@/modules/cash-register/types/cash-register";
@@ -80,7 +81,8 @@ export function ConvertQuotationDrawer({
   onSubmit,
 }: ConvertQuotationDrawerProps) {
   const copy = getQuotesCopy(languageCode);
-  const formId = "convert-quotation-form";
+  const formId = useId();
+  const customerErrorId = `${formId}-customer-error`;
   const {
     register,
     watch,
@@ -88,6 +90,7 @@ export function ConvertQuotationDrawer({
     reset,
     setValue,
     setError,
+    clearErrors,
     formState: { errors },
   } = useForm<ConvertQuotationFormValues>({
     resolver: zodResolver(getConvertQuotationFormSchema(languageCode)),
@@ -148,7 +151,7 @@ export function ConvertQuotationDrawer({
       confirmClose
       description={copy.convertDescription}
       footer={
-        <DrawerActionFooter layout="inline">
+        <DrawerActionFooter className={styles.footerActions} layout="inline">
           <AppButton
             disabled={isSubmitting}
             startIcon={<X size={17} />}
@@ -183,7 +186,7 @@ export function ConvertQuotationDrawer({
         >
           <section className={styles.section}>
             <div className={styles.summaryCard}>
-              <span className={styles.summaryLabel}>{copy.convertTotal}</span>
+              <span className={styles.summaryLabel}>{quotation.fullNumber} · {copy.convertTotal}</span>
               <strong>{formatQuotationCurrency(quotation.total, languageCode)}</strong>
               <span className={styles.summaryHint}>
                 {copy.detailValidity}:{" "}
@@ -192,24 +195,31 @@ export function ConvertQuotationDrawer({
             </div>
           </section>
 
-          <section className={styles.section}>
-            <div className={styles.segmentedControl}>
+          <section className={styles.checkoutSection}>
+            <div className={styles.segmentedControl} role="group" aria-label={languageCode === "en" ? "Payment status" : "Condición de pago"}>
               <button
                 className={`${styles.segmentButton} ${
                   paymentStatus === "PAID" ? styles.segmentButtonActive : ""
                 }`}
+                aria-pressed={paymentStatus === "PAID"}
                 type="button"
-                onClick={() => setValue("paymentStatus", "PAID")}
+                onClick={() => {
+                  setValue("paymentStatus", "PAID");
+                  clearErrors("customerId");
+                }}
               >
+                <Banknote aria-hidden="true" size={17} />
                 {copy.convertPaid}
               </button>
               <button
                 className={`${styles.segmentButton} ${
-                  paymentStatus === "CREDIT" ? styles.segmentButtonDanger : ""
+                  paymentStatus === "CREDIT" ? styles.segmentButtonActive : ""
                 }`}
+                aria-pressed={paymentStatus === "CREDIT"}
                 type="button"
                 onClick={() => setValue("paymentStatus", "CREDIT")}
               >
+                <Wallet aria-hidden="true" size={17} />
                 {copy.convertCredit}
               </button>
             </div>
@@ -219,7 +229,14 @@ export function ConvertQuotationDrawer({
                 {copy.convertCustomer}
                 {paymentStatus === "CREDIT" ? " *" : ""}
               </span>
-              <SearchableSelect className={styles.select} {...register("customerId")}>
+              <SearchableSelect
+                aria-describedby={errors.customerId ? customerErrorId : undefined}
+                aria-invalid={Boolean(errors.customerId)}
+                aria-label={copy.convertCustomer}
+                required={paymentStatus === "CREDIT"}
+                className={styles.select}
+                {...register("customerId")}
+              >
                 <option value="">{copy.noCustomer}</option>
                 {customers.map((customer) => (
                   <option key={customer.id} value={customer.id}>
@@ -228,12 +245,12 @@ export function ConvertQuotationDrawer({
                 ))}
               </SearchableSelect>
               {errors.customerId ? (
-                <p className={styles.errorMessage}>{errors.customerId.message}</p>
+                <span className={styles.errorMessage} id={customerErrorId} role="alert">{errors.customerId.message}</span>
               ) : null}
             </label>
 
             {paymentStatus === "PAID" ? (
-              <div className={styles.paymentMethods}>
+              <div className={styles.paymentMethods} role="group" aria-label={copy.convertPaymentMethod}>
                 <span className={styles.fieldLabel}>{copy.convertPaymentMethod}</span>
                 <div className={styles.paymentGrid}>
                   {paymentMethodOptions.map((option) => (
@@ -244,9 +261,11 @@ export function ConvertQuotationDrawer({
                           ? styles.paymentButtonActive
                           : ""
                       }`}
+                      aria-pressed={paymentMethod === option.value}
                       type="button"
                       onClick={() => setValue("paymentMethod", option.value)}
                     >
+                      <SalesPaymentIcon method={option.value} />
                       {languageCode === "en" ? option.labelEn : option.labelEs}
                     </button>
                   ))}
@@ -271,7 +290,7 @@ export function ConvertQuotationDrawer({
             </label>
 
             {errors.root?.message ? (
-              <p className={styles.errorBanner}>{errors.root.message}</p>
+              <p className={styles.errorBanner} role="alert">{errors.root.message}</p>
             ) : null}
           </section>
         </form>

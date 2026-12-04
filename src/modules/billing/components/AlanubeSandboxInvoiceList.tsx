@@ -1,9 +1,10 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   ArrowUpRight,
   ChevronDown,
   Download,
+  Eye,
   FlaskConical,
   ReceiptText,
   RefreshCw,
@@ -29,6 +30,7 @@ import {
 import { formatBillingCurrency, formatBillingDateTime } from "../utils/format-billing";
 import styles from "../pages/BillingPage.module.css";
 import { AlanubeSandboxCreditNotes } from "./AlanubeSandboxCreditNotes";
+import { SandboxPdfPreview, type SandboxPreviewDocument } from "./SandboxPdfPreview";
 
 type InvoiceFilter = "ALL" | "ACCEPTED" | "PENDING" | "REJECTED" | "ADJUSTED";
 
@@ -52,13 +54,18 @@ export function AlanubeSandboxInvoiceList({
   businessId,
   languageCode,
   onConfigure,
+  showUnavailable = false,
 }: {
   businessId: string;
   languageCode: AppLanguageCode;
   onConfigure?: () => void;
+  showUnavailable?: boolean;
 }) {
+  const [detailView, setDetailView] = useState<"INVOICE" | "CREDITS">("INVOICE");
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState<InvoiceFilter>("ALL");
+  const [preview, setPreview] = useState<{ saleId: number; document: SandboxPreviewDocument } | null>(null);
+  const previewTriggerRef = useRef<HTMLButtonElement | null>(null);
   const [params, setParams] = useSearchParams();
   const linkedSaleId = params.get("sandboxSale");
   const english = languageCode === "en";
@@ -102,11 +109,21 @@ export function AlanubeSandboxInvoiceList({
     onSettled: () => client.invalidateQueries({ queryKey }),
   });
 
-  if (!query.data?.enabled && !linkedSaleId) return null;
+  if (!query.data?.enabled && !linkedSaleId) {
+    return showUnavailable ? (
+      <RetailEmptyState
+        icon={<FlaskConical aria-hidden="true" />}
+        title={query.isPending
+          ? (english ? "Loading test invoices…" : "Cargando facturas de prueba…")
+          : (english ? "No test invoices available" : "No hay facturas de prueba disponibles")}
+      />
+    ) : null;
+  }
 
   const invoices = query.data?.invoices ?? [];
   const selected = invoices.find(({ saleId }) => String(saleId) === linkedSaleId);
   const hasArchive = selected?.reference && matchesStatus(selected, "ACCEPTED");
+  const activePreview = selected && preview?.saleId === selected.saleId ? preview.document : null;
   const actionError =
     download.variables?.saleId === selected?.saleId
       ? download.error
@@ -131,7 +148,20 @@ export function AlanubeSandboxInvoiceList({
     else groups.set(customerId, { name, invoices: [invoice] });
   }
 
+  function openPreview(saleId: number, document: SandboxPreviewDocument, trigger: HTMLButtonElement) {
+    previewTriggerRef.current = trigger;
+    setPreview({ saleId, document });
+  }
+
+  function closePreview() {
+    setPreview(null);
+    requestAnimationFrame(() => previewTriggerRef.current?.focus({ preventScroll: true }));
+  }
+
   function select(saleId: number | null) {
+    setDetailView("INVOICE");
+    setPreview(null);
+    previewTriggerRef.current = null;
     download.reset();
     retry.reset();
     setParams(
@@ -139,6 +169,7 @@ export function AlanubeSandboxInvoiceList({
         const next = new URLSearchParams(current);
         if (saleId === null) next.delete("sandboxSale");
         else next.set("sandboxSale", String(saleId));
+        next.set("view", "sandbox");
         return next;
       },
       { replace: true },
@@ -319,6 +350,8 @@ export function AlanubeSandboxInvoiceList({
 
       <AppDrawer
         isOpen={linkedSaleId !== null}
+        footerClassName={activePreview ? styles.hiddenPreviewFooter : undefined}
+        size={activePreview ? "xl" : "lg"}
         onClose={() => select(null)}
         title={selected?.number ?? title}
         description={
@@ -338,14 +371,23 @@ export function AlanubeSandboxInvoiceList({
                 </p>
               )}
               {hasArchive ? (
-                <AppButton
-                  isLoading={download.isPending}
-                  loadingLabel={english ? "Downloading…" : "Descargando…"}
-                  onClick={() => download.mutate(selected)}
-                  startIcon={<Download aria-hidden="true" />}
-                >
-                  {english ? "Download invoice (PDF and XML)" : "Descargar factura (PDF y XML)"}
-                </AppButton>
+                <div className={styles.invoiceActions}>
+                  <AppButton
+                    startIcon={<Eye aria-hidden="true" />}
+                    onClick={(event) => openPreview(selected.saleId, { number: selected.number }, event.currentTarget)}
+                  >
+                    {english ? "View invoice" : "Ver factura"}
+                  </AppButton>
+                  <AppButton
+                    variant="secondary"
+                    isLoading={download.isPending}
+                    loadingLabel={english ? "Downloading…" : "Descargando…"}
+                    onClick={() => download.mutate(selected)}
+                    startIcon={<Download aria-hidden="true" />}
+                  >
+                    {english ? "Download invoice (PDF and XML)" : "Descargar factura (PDF y XML)"}
+                  </AppButton>
+                </div>
               ) : (
                 <AppButton
                   isLoading={retry.isPending}
@@ -359,84 +401,107 @@ export function AlanubeSandboxInvoiceList({
           ) : undefined
         }
       >
+        {activePreview && selected && (
+          <SandboxPdfPreview
+            businessId={businessId}
+            saleId={selected.saleId}
+            document={activePreview}
+            english={english}
+            onBack={closePreview}
+          />
+        )}
         {selected ? (
-          <div className={styles.sandboxDrawer}>
-            <section
-              className={styles.sandboxSummary}
-              aria-label={english ? "Invoice summary" : "Resumen de factura"}
-            >
-              {statusPills(selected)}
-              <dl>
-                <div>
-                  <dt>{english ? "Original total" : "Total original"}</dt>
-                  <dd>{formatBillingCurrency(selected.total, languageCode)}</dd>
-                </div>
-                {selected.creditedTotal > 0 && (
-                  <>
-                    <div>
-                      <dt>{english ? "Credit notes" : "Notas crédito"}</dt>
-                      <dd>{formatBillingCurrency(selected.creditedTotal, languageCode)}</dd>
-                    </div>
-                    <div>
-                      <dt>{english ? "Net total" : "Valor neto"}</dt>
-                      <dd>{formatBillingCurrency(selected.balance, languageCode)}</dd>
-                    </div>
-                  </>
-                )}
-              </dl>
-            </section>
-            <dl className={styles.sandboxDetail}>
-              <div>
-                <dt>{labels.customer}</dt>
-                <dd>{selected.customer?.name ?? buyer}</dd>
-              </div>
-              <div>
-                <dt>{labels.sale}</dt>
-                <dd>{selected.saleNumber}</dd>
-              </div>
-              <div>
-                <dt>{labels.date}</dt>
-                <dd>{formatBillingDateTime(selected.createdAt, languageCode)}</dd>
-              </div>
-            </dl>
-            {hasArchive && (
-              <AlanubeSandboxCreditNotes
-                key={selected.saleId}
-                businessId={businessId}
-                saleId={selected.saleId}
-                languageCode={languageCode}
-                onConfigure={
-                  onConfigure
-                    ? () => {
-                        select(null);
-                        onConfigure();
-                      }
-                    : undefined
-                }
-              />
-            )}
-            <details className={styles.sandboxTechnical}>
-              <summary>
-                {english ? "Alanube details" : "Datos de Alanube"}{" "}
-                <ChevronDown aria-hidden="true" />
-              </summary>
+          <div hidden={Boolean(activePreview)}>
+            <div className={styles.sandboxDrawer}>
+              <section
+                className={styles.sandboxSummary}
+                aria-label={english ? "Invoice summary" : "Resumen de factura"}
+              >
+                {statusPills(selected)}
+                <dl>
+                  <div>
+                    <dt>{english ? "Original total" : "Total original"}</dt>
+                    <dd>{formatBillingCurrency(selected.total, languageCode)}</dd>
+                  </div>
+                  {selected.creditedTotal > 0 && (
+                    <>
+                      <div>
+                        <dt>{english ? "Credit notes" : "Notas crédito"}</dt>
+                        <dd>{formatBillingCurrency(selected.creditedTotal, languageCode)}</dd>
+                      </div>
+                      <div>
+                        <dt>{english ? "Net total" : "Valor neto"}</dt>
+                        <dd>{formatBillingCurrency(selected.balance, languageCode)}</dd>
+                      </div>
+                    </>
+                  )}
+                </dl>
+              </section>
               <dl className={styles.sandboxDetail}>
                 <div>
-                  <dt>{english ? "Sandbox buyer" : "Comprador enviado al sandbox"}</dt>
-                  <dd>{buyer}</dd>
+                  <dt>{labels.customer}</dt>
+                  <dd>{selected.customer?.name ?? buyer}</dd>
                 </div>
                 <div>
-                  <dt>{english ? "Alanube reference" : "Referencia de Alanube"}</dt>
-                  <dd>{selected.reference ?? "—"}</dd>
+                  <dt>{labels.sale}</dt>
+                  <dd>{selected.saleNumber}</dd>
                 </div>
-                {selected.providerCode && (
-                  <div>
-                    <dt>{english ? "Response code" : "Código de respuesta"}</dt>
-                    <dd>{selected.providerCode}</dd>
-                  </div>
-                )}
+                <div>
+                  <dt>{labels.date}</dt>
+                  <dd>{formatBillingDateTime(selected.createdAt, languageCode)}</dd>
+                </div>
               </dl>
-            </details>
+              {hasArchive && (
+                <div className={styles.billingNav} role="group" aria-label={english ? "Document detail" : "Detalle del documento"}>
+                  <button aria-pressed={detailView === "INVOICE"} type="button" onClick={() => setDetailView("INVOICE")}>
+                    <ReceiptText aria-hidden="true" /> {english ? "Invoice" : "Factura"}
+                  </button>
+                  <button aria-pressed={detailView === "CREDITS"} type="button" onClick={() => setDetailView("CREDITS")}>
+                    {english ? "Credit notes and returns" : "Notas crédito y devoluciones"}
+                  </button>
+                </div>
+              )}
+              {hasArchive && (
+                <AlanubeSandboxCreditNotes
+                  key={selected.saleId}
+                  businessId={businessId}
+                  saleId={selected.saleId}
+                  languageCode={languageCode}
+                  detailView={detailView}
+                  onPreview={(document, trigger) => openPreview(selected.saleId, document, trigger)}
+                  onConfigure={
+                    onConfigure
+                      ? () => {
+                          select(null);
+                          onConfigure();
+                        }
+                      : undefined
+                  }
+                />
+              )}
+              <details className={styles.sandboxTechnical}>
+                <summary>
+                  {english ? "Alanube details" : "Datos de Alanube"}{" "}
+                  <ChevronDown aria-hidden="true" />
+                </summary>
+                <dl className={styles.sandboxDetail}>
+                  <div>
+                    <dt>{english ? "Sandbox buyer" : "Comprador enviado al sandbox"}</dt>
+                    <dd>{buyer}</dd>
+                  </div>
+                  <div>
+                    <dt>{english ? "Alanube reference" : "Referencia de Alanube"}</dt>
+                    <dd>{selected.reference ?? "—"}</dd>
+                  </div>
+                  {selected.providerCode && (
+                    <div>
+                      <dt>{english ? "Response code" : "Código de respuesta"}</dt>
+                      <dd>{selected.providerCode}</dd>
+                    </div>
+                  )}
+                </dl>
+              </details>
+            </div>
           </div>
         ) : (
           <p role="status">

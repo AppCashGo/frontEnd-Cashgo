@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { useParams } from "react-router-dom";
+import { Download, FileText, Link2Off, LoaderCircle } from "lucide-react";
 import {
   getQuotesCopy,
   getQuotationStatusLabel,
@@ -16,7 +17,7 @@ import {
   formatQuotationDateTime,
 } from "@/modules/quotes/utils/quotation-utils";
 import { useAppTranslation } from "@/shared/i18n/use-app-translation";
-import { resolveApiAssetUrl } from "@/shared/services/api-client";
+import { ApiError, resolveApiAssetUrl } from "@/shared/services/api-client";
 import { downloadBlobFile } from "@/shared/utils/download-blob-file";
 import { getErrorMessage } from "@/shared/utils/get-error-message";
 import styles from "./PublicQuotationPage.module.css";
@@ -27,6 +28,8 @@ export function PublicQuotationPage() {
   const copy = getQuotesCopy(languageCode);
   const [actionError, setActionError] = useState<string | null>(null);
   const quotationQuery = usePublicQuotationQuery(token ?? null);
+  const isMissing = quotationQuery.error instanceof ApiError && quotationQuery.error.status === 404;
+  const isEnglish = languageCode === "en";
   const acceptMutation = useAcceptPublicQuotationMutation();
   const rejectMutation = useRejectPublicQuotationMutation();
   const downloadMutation = useDownloadPublicQuotationDocumentMutation();
@@ -85,35 +88,46 @@ export function PublicQuotationPage() {
     <main className={styles.page}>
       <section className={styles.card}>
         {quotationQuery.isPending ? (
-          <div className={styles.emptyState}>{copy.publicLoading}</div>
+          <div className={styles.emptyState} role="status">
+            <LoaderCircle className={styles.spinner} aria-hidden="true" />
+            <h1>{copy.publicLoading}</h1>
+          </div>
         ) : !quotation ? (
           <div className={styles.emptyState}>
-            {actionError ?? copy.publicMissing}
+            <Link2Off aria-hidden="true" />
+            <h1>{isMissing ? copy.publicMissing : isEnglish ? "We couldn’t load this quote." : "No pudimos cargar la cotización."}</h1>
+            {isMissing ? (
+              <p>{isEnglish ? "Ask the sender for a new link." : "Pide un enlace nuevo al negocio que te envió la cotización."}</p>
+            ) : (
+              <button className={styles.buttonSecondary} type="button" onClick={() => void quotationQuery.refetch()}>
+                {isEnglish ? "Try again" : "Reintentar"}
+              </button>
+            )}
           </div>
         ) : (
           <>
             <header className={styles.header}>
               <div>
-                <span className={styles.eyebrow}>{copy.publicTitle}</span>
+                <span className={styles.eyebrow}><FileText aria-hidden="true" />{copy.publicTitle}</span>
                 <h1 className={styles.title}>{quotation.fullNumber}</h1>
                 <p className={styles.subtitle}>{copy.publicSubtitle}</p>
               </div>
-              <span className={styles.statusPill}>
+              <span className={styles.statusPill} data-status={quotation.status}>
                 {getQuotationStatusLabel(quotation.status, languageCode)}
               </span>
             </header>
 
             {actionError ? (
-              <div className={styles.errorBanner}>{actionError}</div>
+              <div className={styles.errorBanner} role="alert">{actionError}</div>
             ) : null}
 
             {quotation.status === "ACCEPTED" ? (
-              <div className={styles.successBanner}>
+              <div className={styles.successBanner} role="status">
                 {copy.publicAcceptedMessage}
               </div>
             ) : null}
             {quotation.status === "REJECTED" ? (
-              <div className={styles.mutedBanner}>
+              <div className={styles.mutedBanner} role="status">
                 {copy.publicRejectedMessage}
               </div>
             ) : null}
@@ -164,20 +178,20 @@ export function PublicQuotationPage() {
             <section className={styles.tableSection}>
               <h2 className={styles.sectionTitle}>{copy.publicItems}</h2>
               <div className={styles.tableScroller}>
-                <table className={styles.table}>
-                  <thead>
-                    <tr>
-                      <th>{copy.itemName}</th>
-                      <th>{copy.itemQuantity}</th>
-                      <th>{copy.itemUnitPrice}</th>
-                      <th>{copy.itemDiscount}</th>
-                      <th>{copy.itemTotal}</th>
+                <table aria-label={copy.publicItems} className={styles.table} role="table">
+                  <thead role="rowgroup">
+                    <tr role="row">
+                      <th scope="col" role="columnheader">{copy.itemName}</th>
+                      <th scope="col" role="columnheader">{copy.itemQuantity}</th>
+                      <th scope="col" role="columnheader">{copy.itemUnitPrice}</th>
+                      <th scope="col" role="columnheader">{copy.itemDiscount}</th>
+                      <th scope="col" role="columnheader">{copy.itemTotal}</th>
                     </tr>
                   </thead>
-                  <tbody>
+                  <tbody role="rowgroup">
                     {quotation.items.map((item) => (
-                      <tr key={item.id}>
-                        <td>
+                      <tr key={item.id} role="row">
+                        <td data-label={copy.itemName} role="cell">
                           <div className={styles.itemCell}>
                             <strong>{item.name}</strong>
                             {item.description ? (
@@ -185,17 +199,17 @@ export function PublicQuotationPage() {
                             ) : null}
                           </div>
                         </td>
-                        <td>{item.quantity}</td>
-                        <td>
+                        <td data-label={copy.itemQuantity} role="cell">{item.quantity}</td>
+                        <td data-label={copy.itemUnitPrice} role="cell">
                           {formatQuotationCurrency(
                             item.unitPrice,
                             languageCode,
                           )}
                         </td>
-                        <td>
+                        <td data-label={copy.itemDiscount} role="cell">
                           {formatQuotationCurrency(item.discount, languageCode)}
                         </td>
-                        <td>
+                        <td data-label={copy.itemTotal} role="cell">
                           {formatQuotationCurrency(item.total, languageCode)}
                         </td>
                       </tr>
@@ -259,6 +273,7 @@ export function PublicQuotationPage() {
                 type="button"
                 onClick={() => void handleDownload()}
               >
+                <Download aria-hidden="true" />
                 {copy.publicDownload}
               </button>
               {quotation.canRespond ? (
@@ -269,7 +284,7 @@ export function PublicQuotationPage() {
                     type="button"
                     onClick={() => void handleReject()}
                   >
-                    {copy.publicReject}
+                    {rejectMutation.isPending ? (isEnglish ? "Rejecting…" : "Rechazando…") : copy.publicReject}
                   </button>
                   <button
                     className={styles.buttonPrimary}
@@ -277,7 +292,7 @@ export function PublicQuotationPage() {
                     type="button"
                     onClick={() => void handleAccept()}
                   >
-                    {copy.publicAccept}
+                    {acceptMutation.isPending ? (isEnglish ? "Accepting…" : "Aceptando…") : copy.publicAccept}
                   </button>
                 </div>
               ) : null}

@@ -11,12 +11,14 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 1.5rem;
+  gap: 1rem;
   min-height: 5.35rem;
   padding: 1.1rem clamp(1.25rem, 2vw, 2rem);
   border-bottom: 1px solid var(--ui-border);
-  background: rgba(255, 255, 255, 0.92);
-  backdrop-filter: blur(12px);
+}
+
+:where(.header) {
+  background: linear-gradient(110deg, var(--ui-surface), var(--ui-surface-subtle));
 }
 
 .headerSuccess {
@@ -70,7 +72,7 @@
 }
 
 .bodyFlush {
-  margin-top: 30px;
+  margin-top: .85rem;
   padding: 0;
 }
 

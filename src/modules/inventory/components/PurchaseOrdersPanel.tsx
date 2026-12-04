@@ -55,6 +55,8 @@ export function PurchaseOrdersPanel({ products, suppliers }: Props) {
   const cancelMutation = useCancelPurchaseOrderMutation()
   const receiveMutation = useRegisterInventoryPurchaseMutation()
   const [createOpen, setCreateOpen] = useState(false)
+  const [orderFilter, setOrderFilter] = useState<'all' | 'active' | 'closed'>('all')
+  const [showAllOrders, setShowAllOrders] = useState(false)
   const [selectedProductIds, setSelectedProductIds] = useState<Set<string>>(() => new Set())
   const [draftSuggestionIds, setDraftSuggestionIds] = useState<ReadonlySet<string>>(() => new Set())
   const [receiveOrderId, setReceiveOrderId] = useState<string | null>(null)
@@ -72,7 +74,12 @@ export function PurchaseOrdersPanel({ products, suppliers }: Props) {
     [products],
   )
   const receiveOrder = orders.find((order) => order.id === receiveOrderId) ?? null
+  const partialOrderCount = orders.filter((order) => order.status === 'PARTIALLY_RECEIVED').length
   const activeOrders = orders.filter((order) => !['RECEIVED', 'CANCELLED'].includes(order.status))
+  const filteredOrders = orderFilter === 'active' ? activeOrders : orderFilter === 'closed'
+    ? orders.filter((order) => order.status === 'RECEIVED' || order.status === 'CANCELLED')
+    : orders
+  const visibleOrders = showAllOrders ? filteredOrders : filteredOrders.slice(0, 6)
   const normalizedItems = items.flatMap((item) => {
     const quantity = Number(item.quantity)
     const unitCost = Number(item.unitCost)
@@ -181,15 +188,15 @@ export function PurchaseOrdersPanel({ products, suppliers }: Props) {
       <div className={styles.heading}>
         <div className={styles.headingLead}>
           <span><Truck aria-hidden="true" /></span>
-          <h3>Órdenes de compra</h3>
+          <h2>Órdenes de compra</h2>
         </div>
         <AppButton disabled={createMutation.isPending} startIcon={<Plus aria-hidden="true" />} onClick={() => openCreate()}>Nueva orden</AppButton>
       </div>
 
       <div className={styles.metrics}>
-        <span><ShoppingBasket aria-hidden="true" /><b>{activeOrders.length}</b><small>órdenes activas</small></span>
-        <span><PackageOpen aria-hidden="true" /><b>{orders.filter((order) => order.status === 'PARTIALLY_RECEIVED').length}</b><small>recepciones parciales</small></span>
-        <span><CalendarClock aria-hidden="true" /><b>{actionableSuggestions.length}</b><small>productos por reponer</small></span>
+        <span><ShoppingBasket aria-hidden="true" /><b>{activeOrders.length}</b><small>{activeOrders.length === 1 ? "orden activa" : "órdenes activas"}</small></span>
+        <span><PackageOpen aria-hidden="true" /><b>{partialOrderCount}</b><small>{partialOrderCount === 1 ? "recepción parcial" : "recepciones parciales"}</small></span>
+        <span><CalendarClock aria-hidden="true" /><b>{actionableSuggestions.length}</b><small>{actionableSuggestions.length === 1 ? "producto por reponer" : "productos por reponer"}</small></span>
       </div>
 
       {suggestionsQuery.isLoading ? <p className={styles.empty}>Cargando sugerencias de reposición…</p> : null}
@@ -209,10 +216,32 @@ export function PurchaseOrdersPanel({ products, suppliers }: Props) {
         />
       ) : null}
 
+      <div className={styles.historyHeader}>
+        <h3>Historial de órdenes</h3>
+        <div className={styles.orderFilters} role="group" aria-label="Filtrar órdenes de compra">
+          {([
+            ['all', 'Todas', orders.length],
+            ['active', 'Activas', activeOrders.length],
+            ['closed', 'Cerradas', orders.length - activeOrders.length],
+          ] as const).map(([value, label, count]) => (
+            <button key={value} type="button" aria-pressed={orderFilter === value} onClick={() => { setOrderFilter(value); setShowAllOrders(false) }}>
+              {label} <span aria-hidden="true">{count}</span>
+            </button>
+          ))}
+        </div>
+      </div>
       <div className={styles.orderList}>
-        {ordersQuery.isLoading ? <p className={styles.empty}>Cargando órdenes de compra…</p> : null}
-        {!ordersQuery.isLoading && orders.length === 0 ? <p className={styles.empty}>Aún no hay órdenes. Puedes crear una manualmente o desde las sugerencias de reposición.</p> : null}
-        {orders.slice(0, 6).map((order) => {
+        {ordersQuery.isLoading ? <p className={styles.empty} role="status">Cargando órdenes de compra…</p> : null}
+        {ordersQuery.isError ? (
+          <div className={styles.suggestionsError} role="alert">
+            <span>No pudimos cargar el historial de órdenes.</span>
+            <AppButton size="sm" variant="secondary" onClick={() => void ordersQuery.refetch()}>Reintentar historial</AppButton>
+          </div>
+        ) : null}
+        {!ordersQuery.isLoading && !ordersQuery.isError && filteredOrders.length === 0 ? (
+          <p className={styles.empty}>{orders.length > 0 ? 'No hay órdenes que coincidan con este filtro.' : 'Aún no hay órdenes. Puedes crear una manualmente o desde las sugerencias de reposición.'}</p>
+        ) : null}
+        {visibleOrders.map((order) => {
           const ordered = order.items.reduce((total, item) => total + item.orderedQuantity, 0)
           const received = order.items.reduce((total, item) => total + item.receivedQuantity, 0)
           const auditActor = order.status === 'CANCELLED'
@@ -237,6 +266,12 @@ export function PurchaseOrdersPanel({ products, suppliers }: Props) {
           )
         })}
       </div>
+
+      {filteredOrders.length > 6 && (
+        <AppButton size="sm" variant="secondary" onClick={() => setShowAllOrders((value) => !value)}>
+          {showAllOrders ? 'Mostrar menos órdenes' : `Ver las ${filteredOrders.length} órdenes`}
+        </AppButton>
+      )}
 
       <AppDrawer
         description="Define proveedor, fecha esperada y productos. La orden no afecta inventario hasta recibirla."

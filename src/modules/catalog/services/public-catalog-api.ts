@@ -32,6 +32,8 @@ function normalizePublicCatalog(
       ...catalog.business,
       id: normalizeId(catalog.business.id),
       logoUrl: resolveApiAssetUrl(catalog.business.logoUrl),
+      serviceRatingAverage: catalog.business.serviceRatingAverage ?? null,
+      serviceRatingCount: catalog.business.serviceRatingCount ?? 0,
     },
     categories: catalog.categories.map((category) => ({
       ...category,
@@ -46,10 +48,19 @@ function normalizePublicCatalog(
         .filter((imageUrl): imageUrl is string => Boolean(imageUrl)),
       price: normalizeNumber(product.price),
       stock: normalizeNumber(product.stock),
+      ratingAverage: product.ratingAverage ?? null,
+      ratingCount: product.ratingCount ?? 0,
     })),
     settings: {
       ...catalog.settings,
       deliveryFee: normalizeNumber(catalog.settings.deliveryFee),
+      manualPayment: catalog.settings.manualPayment ?? {
+        enabled: false,
+        holder: null,
+        keyMasked: null,
+        key: null,
+        qrUrl: null,
+      },
     },
   };
 }

@@ -76,6 +76,7 @@ export function useCustomersQuery() {
     queryKey: customersQueryKey,
     queryFn: getCustomers,
     initialData: () => readOfflineSnapshot<CustomerSummary[]>(businessId, 'customers'),
+    initialDataUpdatedAt: 0,
   })
 
   useEffect(() => {

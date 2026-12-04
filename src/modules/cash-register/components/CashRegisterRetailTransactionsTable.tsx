@@ -16,6 +16,7 @@ type CashRegisterRetailTransactionsTableProps = {
   emptyActionLabel?: string;
   onEmptyAction?: () => void;
   onOpenSale?: (saleId: string) => void;
+  onDetail?: (item: MovementLedgerItem) => void;
 };
 
 function getSaleId(transaction: MovementLedgerItem) {
@@ -135,6 +136,7 @@ export function CashRegisterRetailTransactionsTable({
   emptyDescription,
   onEmptyAction,
   onOpenSale,
+  onDetail,
   transactions,
 }: CashRegisterRetailTransactionsTableProps) {
   if (transactions.length === 0) {
@@ -142,10 +144,9 @@ export function CashRegisterRetailTransactionsTable({
       <div className={styles.emptyState}>
         <span className={styles.emptyIcon} aria-hidden="true">
           <Wallet />
-          <span />
         </span>
         <p className={styles.emptyTitle}>
-          Aún no tienes registros creados en esta fecha.
+          No hay movimientos para el período y los filtros seleccionados.
         </p>
         {emptyDescription ? (
           <p className={styles.emptyDescription}>{emptyDescription}</p>
@@ -175,7 +176,7 @@ export function CashRegisterRetailTransactionsTable({
             <th>Medio de pago</th>
             <th>Fecha y hora</th>
             <th>Estado</th>
-            {onOpenSale ? <th>Acciones</th> : null}
+            {onOpenSale || onDetail ? <th>Acciones</th> : null}
           </tr>
         </thead>
         <tbody>
@@ -283,9 +284,13 @@ export function CashRegisterRetailTransactionsTable({
                     {getStatusLabel(transaction.status)}
                   </span>
                 </td>
-                {onOpenSale ? (
+                {(onOpenSale || onDetail) && (
                   <td className={styles.actionsCell}>
-                    {saleId ? (
+                    {onDetail ? (
+                      <button className={styles.saleAction} type="button" onClick={() => onDetail(transaction)}>
+                        Ver detalle <ArrowRight aria-hidden="true" />
+                      </button>
+                    ) : saleId && onOpenSale ? (
                       <button
                         className={styles.saleAction}
                         type="button"
@@ -297,7 +302,7 @@ export function CashRegisterRetailTransactionsTable({
                       <span className={styles.noAction}>—</span>
                     )}
                   </td>
-                ) : null}
+                )}
               </tr>
             );
           })}

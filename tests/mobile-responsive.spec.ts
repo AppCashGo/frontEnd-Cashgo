@@ -148,6 +148,7 @@ for (const viewport of [
 }
 
 for (const viewport of [
+  { width: 320, height: 700 },
   { width: 390, height: 844 },
   { width: 768, height: 1024 },
 ]) {
@@ -165,6 +166,9 @@ for (const viewport of [
         await expect(
           page.getByRole("heading", { name: "Producción, recetas e insumos" }),
         ).toBeVisible();
+        if (bakeryTab === "COSTS") {
+          await expect(page.getByText("Margen promedio", { exact: true })).toBeVisible();
+        }
         await expect
           .poll(() =>
             page.evaluate(
@@ -177,6 +181,7 @@ for (const viewport of [
       }
 
       if (viewport.width === 390) {
+        await page.goto("/inventory/purchase-orders");
         await page.getByRole("button", { name: "Nueva orden" }).click();
         await expect(
           page.getByRole("heading", { name: "Nueva orden de compra" }),

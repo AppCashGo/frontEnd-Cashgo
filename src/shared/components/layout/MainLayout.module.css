@@ -74,3 +74,24 @@
     display: none;
   }
 }
+
+.skipLink {
+  position: fixed;
+  z-index: 85;
+  inset: max(.75rem, var(--safe-area-top)) auto auto max(.75rem, var(--safe-area-left));
+  padding: .75rem 1rem;
+  border: 1px solid var(--ui-primary-strong);
+  border-radius: var(--ui-radius-md);
+  background: var(--ui-primary-strong);
+  color: var(--ui-text-on-color);
+  font-weight: 750;
+  transform: translateY(-150%);
+}
+
+.skipLink:focus {
+  transform: translateY(0);
+}
+
+.main:focus {
+  outline: none;
+}

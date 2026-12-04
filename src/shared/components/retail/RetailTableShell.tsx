@@ -5,6 +5,7 @@ type RetailTableShellProps = {
   action?: ReactNode
   children: ReactNode
   footer?: ReactNode
+  id?: string
   isRefreshing?: boolean
   refreshingLabel?: string
   title?: ReactNode
@@ -15,6 +16,7 @@ export function RetailTableShell({
   action,
   children,
   footer,
+  id,
   isRefreshing = false,
   refreshingLabel = 'Actualizando...',
   title,
@@ -23,13 +25,13 @@ export function RetailTableShell({
   const hasHeader = title || action || isRefreshing
 
   return (
-    <section className={styles.tableCard}>
+    <section className={styles.tableCard} id={id} tabIndex={id ? -1 : undefined}>
       {hasHeader ? (
         <div className={styles.tableHeader}>
           {title ? <h3 className={styles.tableTitle}>{title}</h3> : <span />}
           <div className={styles.tableHeaderActions}>
             {isRefreshing ? (
-              <span className={styles.tableRefreshingLabel}>
+              <span className={styles.tableRefreshingLabel} role="status">
                 {refreshingLabel}
               </span>
             ) : null}
@@ -39,7 +41,7 @@ export function RetailTableShell({
       ) : null}
 
       {toolbar ? <div className={styles.tableToolbar}>{toolbar}</div> : null}
-      <div className={styles.tableScroller}>{children}</div>
+      <div aria-busy={isRefreshing || undefined} className={styles.tableScroller}>{children}</div>
       {footer ? <div className={styles.tableFooter}>{footer}</div> : null}
     </section>
   )

@@ -1,3 +1,6 @@
+import { MovementDetailDrawer } from "@/modules/cash-register/components/MovementDetailDrawer";
+import { MovementSkeleton, MovementsFinanceOverview } from "@/modules/cash-register/components/MovementsFinanceOverview";
+import { movementCashAmount } from "@/modules/cash-register/utils/movement-flow";
 import { WorkspaceBusinessTitle } from "@/shared/components/retail/WorkspaceBusinessTitle";
 import workspaceVisual from "@/shared/components/retail/WorkspaceVisual.module.css";
 import { SearchableSelect } from "@/shared/components/ui/SearchableSelect";
@@ -28,6 +31,8 @@ import {
   ArrowDownLeft,
   ArrowUpRight,
   ReceiptText,
+  Plus,
+  X,
 } from "lucide-react";
 import { CashRegisterSummaryPanel } from "@/modules/cash-register/components/CashRegisterSummaryPanel";
 import { CashRegisterHistoryList } from "@/modules/cash-register/components/CashRegisterHistoryList";
@@ -41,6 +46,7 @@ import {
 import {
   MovementCreateDrawer,
   type MovementCreateInput,
+  type MovementCreateKind,
 } from "@/modules/cash-register/components/MovementCreateDrawer";
 import {
   CashRegisterSessionDrawer,
@@ -72,7 +78,6 @@ import type {
 } from "@/modules/cash-register/types/cash-register";
 import {
   formatCashRegisterCurrency,
-  formatCashRegisterDate,
   formatCashRegisterDateTime,
   getPaymentMethodLabel,
 } from "@/modules/cash-register/utils/format-cash-register";
@@ -112,12 +117,13 @@ import { routePaths } from "@/routes/route-paths";
 import styles from "./CashRegisterRetailPage.module.css";
 
 type LedgerTab =
+  | "all"
   | "income"
   | "expenses"
   | "receivables"
   | "payables"
   | "transfers";
-type PeriodOption = "daily" | "weekly" | "monthly";
+type PeriodOption = "daily" | "weekly" | "monthly" | "custom";
 type SelectionDrawerType = "employees" | "customers" | "suppliers";
 type ReportStep = "menu" | "balance" | "debts";
 
@@ -151,6 +157,7 @@ const saleOriginOptions: FilterOption[] = [
 ];
 
 const ledgerTabs: Array<{ id: LedgerTab; label: string; Icon: typeof Wallet }> = [
+  { id: "all", label: "Todos", Icon: Wallet },
   { id: "income", label: "Ingresos", Icon: ArrowDownLeft },
   { id: "expenses", label: "Egresos", Icon: ArrowUpRight },
   { id: "receivables", label: "Por cobrar", Icon: HandCoins },
@@ -215,7 +222,7 @@ function formatPeriodLabel(from: string, to: string, period: PeriodOption) {
   }
 
   if (from === to) {
-    return formatCashRegisterDate(from);
+    return new Intl.DateTimeFormat("es-CO", { dateStyle: "short" }).format(new Date(`${from}T00:00:00`));
   }
 
   const formatter = new Intl.DateTimeFormat("es-CO", {
@@ -241,12 +248,9 @@ function getServerType(activeLedgerTab: LedgerTab): "ALL" | CashRegisterEntryTyp
 }
 
 function matchesLedgerTab(transaction: MovementLedgerItem, activeLedgerTab: LedgerTab) {
-  if (activeLedgerTab === "income") {
-    return transaction.direction === "IN";
-  }
-
-  if (activeLedgerTab === "expenses") {
-    return transaction.direction === "OUT";
+  if (activeLedgerTab === "all") return true;
+  if (activeLedgerTab === "income" || activeLedgerTab === "expenses") {
+    return transaction.direction === (activeLedgerTab === "income" ? "IN" : "OUT") && movementCashAmount(transaction) !== null;
   }
 
   if (activeLedgerTab === "receivables") {
@@ -275,6 +279,7 @@ function getTransactionText(transaction: MovementLedgerItem) {
     transaction.details,
     transaction.userName,
     transaction.productName,
+    ...(transaction.productNames ?? []),
   ]
     .filter(Boolean)
     .join(" ")
@@ -367,7 +372,7 @@ function SummaryCard({
   return (
     <article className={styles.summaryCard} data-tone={tone}>
       <span className={joinClassNames(styles.summaryIcon, styles[`summaryIcon_${tone}`])}>
-        <Icon />
+        <Icon aria-hidden="true" />
       </span>
       <div>
         <p className={styles.summaryLabel}>{label}</p>
@@ -613,6 +618,7 @@ function ReportsDrawer({
   onDownloadDebts,
   onPrintReport,
   onSelectStep,
+  periodLabel,
 }: {
   isOpen: boolean;
   reportStep: ReportStep;
@@ -622,7 +628,20 @@ function ReportsDrawer({
   onDownloadDebts: () => Promise<void>;
   onPrintReport: () => void;
   onSelectStep: (step: ReportStep) => void;
+  periodLabel: string;
 }) {
+  const [downloadError, setDownloadError] = useState<string | null>(null);
+  useEffect(() => setDownloadError(null), [isOpen, reportStep]);
+
+  async function exportReport() {
+    setDownloadError(null);
+    try {
+      await (reportStep === "balance" ? onDownloadBalance() : onDownloadDebts());
+    } catch (error) {
+      setDownloadError(getErrorMessage(error, "No pudimos descargar el reporte."));
+    }
+  }
+
   return (
     <CashRegisterRetailDrawer
       isOpen={isOpen}
@@ -693,15 +712,15 @@ function ReportsDrawer({
             ← Volver
           </button>
           <div className={styles.infoBox}>
-            Los filtros que tengas aplicados afectarán tu reporte.
+            <strong>Período: {periodLabel}</strong>
+            <div>El CSV aplica la búsqueda y el tipo disponibles en el servidor. Los filtros avanzados de la pantalla se consultan en el registro.</div>
           </div>
+          {downloadError && <p role="alert" className={styles.infoBox}>{downloadError}</p>}
           <button
             className={styles.reportOption}
             disabled={isSubmitting}
             type="button"
-            onClick={() =>
-              void (reportStep === "balance" ? onDownloadBalance() : onDownloadDebts())
-            }
+            onClick={() => void exportReport()}
           >
             <span className={joinClassNames(styles.exportIcon, styles.exportIconExcel)}>
               <FileSpreadsheet />
@@ -748,9 +767,14 @@ export function CashRegisterPage({
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const activeLedgerTab =
-    ledgerTabs.find((tab) => tab.id === searchParams.get("tab"))?.id ?? "income";
+    ledgerTabs.find((tab) => tab.id === searchParams.get("tab"))?.id ?? "all";
   const [periodOption, setPeriodOption] = useState<PeriodOption>("daily");
   const [selectedDate, setSelectedDate] = useState(() => toDateInputValue(new Date()));
+  const [customFrom, setCustomFrom] = useState(selectedDate);
+  const [customTo, setCustomTo] = useState(selectedDate);
+  const [comparing, setComparing] = useState(false);
+  const [detail, setDetail] = useState<MovementLedgerItem | CashRegisterTransferHistoryItem | null>(null);
+
   const [searchValue, setSearchValue] = useState("");
   const [isSessionDrawerOpen, setSessionDrawerOpen] = useState(false);
   const [sessionDrawerMode, setSessionDrawerMode] =
@@ -765,6 +789,7 @@ export function CashRegisterPage({
   const [isMovementCreateDrawerOpen, setMovementCreateDrawerOpen] =
     useState(false);
   const [reportStep, setReportStep] = useState<ReportStep>("menu");
+  const [movementKind, setMovementKind] = useState<MovementCreateKind>("income");
   const [selectedPaymentFilters, setSelectedPaymentFilters] = useState<string[]>([]);
   const [selectedSaleOrigins, setSelectedSaleOrigins] = useState<string[]>([]);
   const [selectedEmployees, setSelectedEmployees] = useState<string[]>([]);
@@ -773,9 +798,18 @@ export function CashRegisterPage({
   const [selectedSaleId, setSelectedSaleId] = useState<string | null>(null);
   const deferredSearchValue = useDeferredValue(searchValue.trim().toLowerCase());
   const dateRange = useMemo(
-    () => getPeriodRange(selectedDate, periodOption),
-    [periodOption, selectedDate],
+    () => periodOption === "custom" ? { from: customFrom, to: customTo } : getPeriodRange(selectedDate, periodOption),
+    [periodOption, selectedDate, customFrom, customTo],
   );
+  const validRange = Boolean(dateRange.from && dateRange.to && dateRange.from <= dateRange.to);
+  const previousRange = useMemo(() => {
+    if (!validRange) return {};
+    const start = new Date(`${dateRange.from}T00:00:00`);
+    const end = new Date(`${dateRange.to}T00:00:00`);
+    if (periodOption === "monthly") return getPeriodRange(toIsoDate(addDays(start, -1)), "monthly");
+    const days = Math.round((end.getTime() - start.getTime()) / 86400000) + 1;
+    return { from: toIsoDate(addDays(start, -days)), to: toIsoDate(addDays(start, -1)) };
+  }, [dateRange, periodOption, validRange]);
   const selectedType = getServerType(activeLedgerTab);
   const currentSessionQuery = useCurrentCashRegisterQuery();
   const historyQuery = useCashRegisterHistoryQuery();
@@ -785,15 +819,8 @@ export function CashRegisterPage({
   const suppliersQuery = useSuppliersQuery();
   const businessSettingsQuery = useBusinessSettingsQuery();
   const salesQuery = useSalesQuery();
-  const movementsOverviewQuery = useMovementsOverviewQuery(
-    {
-      from: dateRange.from,
-      to: dateRange.to,
-      search: deferredSearchValue || undefined,
-      type: selectedType,
-    },
-    !isCashRegister,
-  );
+  const movementsOverviewQuery = useMovementsOverviewQuery(dateRange, !isCashRegister && validRange);
+  const comparisonQuery = useMovementsOverviewQuery(previousRange, !isCashRegister && validRange && comparing);
   const openMutation = useOpenCashRegisterMutation();
   const closeMutation = useCloseCashRegisterMutation();
   const manualEntryMutation = useCreateCashRegisterManualEntryMutation();
@@ -1010,6 +1037,7 @@ export function CashRegisterPage({
       }
 
       const text = getTransactionText(transaction);
+      if (deferredSearchValue && !text.includes(deferredSearchValue)) return false;
 
       if (
         selectedEmployeeNames.size > 0 &&
@@ -1036,6 +1064,7 @@ export function CashRegisterPage({
     });
   }, [
     activeLedgerTab,
+    deferredSearchValue,
     movementsOverview?.transactions,
     selectedCustomerNames,
     selectedEmployeeNames,
@@ -1054,15 +1083,9 @@ export function CashRegisterPage({
     manualEntryMutation.isPending ||
     createExpenseMutation.isPending ||
     createSaleMutation.isPending;
-  const isLoading =
-    currentSessionQuery.isLoading ||
-    movementsOverviewQuery.isLoading;
-  const hasError =
-    currentSessionQuery.isError ||
-    movementsOverviewQuery.isError;
-  const error =
-    currentSessionQuery.error ??
-    movementsOverviewQuery.error;
+  const isLoading = movementsOverviewQuery.isLoading;
+  const hasError = movementsOverviewQuery.isError;
+  const error = movementsOverviewQuery.error;
   const hasClosuresError = historyQuery.isError;
   const closuresError = historyQuery.error;
   const isClosuresLoading = historyQuery.isLoading;
@@ -1189,6 +1212,11 @@ export function CashRegisterPage({
     setSelectedSuppliers((currentValues) => toggleArrayValue(currentValues, itemId));
   }
 
+  function openMovementDrawer() {
+    setMovementKind(activeLedgerTab === "all" || activeLedgerTab === "transfers" ? "income" : activeLedgerTab);
+    setMovementCreateDrawerOpen(true);
+  }
+
   function openReportsDrawer() {
     setReportStep("menu");
     setReportDrawerOpen(true);
@@ -1230,29 +1258,75 @@ export function CashRegisterPage({
     });
   }
 
+  function showLedger(tab: LedgerTab) {
+    setSearchParams((current) => {
+      const next = new URLSearchParams(current);
+      next.set("tab", tab);
+      return next;
+    }, { replace: true });
+  }
+
+  const activeFilterChips = [
+    ...(searchValue ? [{ label: searchValue, remove: () => setSearchValue("") }] : []),
+    ...selectedPaymentFilters.map((value) => ({
+      label: paymentFilterOptions.find((option) => option.id === value)?.label ?? value,
+      remove: () => setSelectedPaymentFilters((items) => items.filter((item) => item !== value)),
+    })),
+    ...selectedSaleOrigins.map((value) => ({
+      label: saleOriginOptions.find((option) => option.id === value)?.label ?? value,
+      remove: () => setSelectedSaleOrigins((items) => items.filter((item) => item !== value)),
+    })),
+    ...[
+      { items: employeeItems, selected: selectedEmployees, set: setSelectedEmployees },
+      { items: customerItems, selected: selectedCustomers, set: setSelectedCustomers },
+      { items: supplierItems, selected: selectedSuppliers, set: setSelectedSuppliers },
+    ].flatMap(({ items, selected, set }) => selected.map((value) => ({
+      label: items.find((item) => item.id === value)?.title ?? value,
+      remove: () => set((values) => values.filter((item) => item !== value)),
+    }))),
+  ];
+
   const periodFields = (
     <>
-      <SearchableSelect
-        aria-label="Periodo"
-        className={styles.periodSelect}
-        value={periodOption}
-        onChange={(event) => setPeriodOption(event.target.value as PeriodOption)}
-      >
-        <option value="daily">Diario</option>
-        <option value="weekly">Semanal</option>
-        <option value="monthly">Mensual</option>
-      </SearchableSelect>
-
-      <label className={styles.dateShell}>
-        <input
-          aria-label={`Fecha del periodo: ${formatPeriodLabel(dateRange.from, dateRange.to, periodOption)}`}
-          type="date"
-          value={selectedDate}
-          onChange={(event) => setSelectedDate(event.target.value)}
-        />
-        <Calendar />
-      </label>
+      <div className={styles.periodControl}>
+        <SearchableSelect
+          aria-label="Periodo"
+          className={styles.periodSelect}
+          value={periodOption}
+          onChange={(event) => setPeriodOption(event.target.value as PeriodOption)}
+        >
+          <option value="daily">Diario</option>
+          <option value="weekly">Semanal</option>
+          <option value="monthly">Mensual</option>
+          {!isCashRegister && <option value="custom">Personalizado</option>}
+        </SearchableSelect>
+      </div>
+      {periodOption === "custom" ? (
+        <>
+          <label className={styles.rangeDate}>Desde <input aria-invalid={!validRange} type="date" value={customFrom} onChange={(event) => setCustomFrom(event.target.value)} /></label>
+          <label className={styles.rangeDate}>Hasta <input aria-invalid={!validRange} type="date" value={customTo} onChange={(event) => setCustomTo(event.target.value)} /></label>
+        </>
+      ) : (
+        <label className={styles.dateShell}>
+          <input
+            aria-label={`Fecha del periodo: ${formatPeriodLabel(dateRange.from, dateRange.to, periodOption)}`}
+            type="date"
+            value={selectedDate}
+            onChange={(event) => setSelectedDate(event.target.value)}
+          />
+          <Calendar aria-hidden="true" />
+        </label>
+      )}
     </>
+  );
+
+  const financeToolbar = (
+    <div className={styles.financePeriod} role="group" aria-label="Período financiero">
+      {periodFields}
+      <button className={styles.topReportButton} type="button" onClick={openMovementDrawer}>
+        <Plus aria-hidden="true" /> Nuevo movimiento
+      </button>
+    </div>
   );
 
   return (
@@ -1262,22 +1336,28 @@ export function CashRegisterPage({
         bodyClassName={styles.retailBody}
         bodyVariant="flush"
         className={styles.page}
-        headerClassName={isCashRegister ? styles.topBar : joinClassNames(styles.topBar, workspaceVisual.hero, styles.movementsHero)}
-        title={isCashRegister ? "Caja" : <WorkspaceBusinessTitle>Movimientos</WorkspaceBusinessTitle>}
+        headerClassName={joinClassNames(styles.topBar, workspaceVisual.hero, styles.movementsHero)}
+        title={<WorkspaceBusinessTitle>{isCashRegister ? "Caja" : "Movimientos"}</WorkspaceBusinessTitle>}
         actions={
           !isCashRegister ? (
             <button
               className={styles.topReportButton}
+              disabled={!validRange}
               type="button"
               onClick={openReportsDrawer}
             >
               <Download aria-hidden="true" />
               Descargar reporte
             </button>
-          ) : undefined
+          ) : (
+            <nav aria-label="Secciones de caja" className={styles.cashHeaderLinks}>
+              <a href="#cash-shift-title">Turno actual</a>
+              <a href="#cash-closures-title">Cierres de caja</a>
+            </nav>
+          )
         }
       >
-      <section className={joinClassNames(styles.workspace, isCashRegister && styles.cashWorkspace)}>
+      <section className={joinClassNames(styles.workspace, isCashRegister ? styles.cashWorkspace : styles.movementsWorkspace)}>
         {isCashRegister ? (
           <section className={styles.shiftCard} aria-labelledby="cash-shift-title">
             <div className={styles.shiftHeader}>
@@ -1288,7 +1368,7 @@ export function CashRegisterPage({
               )}
               <div>
                 <div className={styles.shiftTitle}>
-                  <h2 id="cash-shift-title">Turno de caja</h2>
+                  <h2 id="cash-shift-title" className={workspaceVisual.anchorTarget} tabIndex={-1}>Turno de caja</h2>
                   {!currentSessionQuery.isError && !currentSessionQuery.isLoading ? (
                     <span className={styles.shiftStatus} data-open={Boolean(currentSession)}>
                       {currentSession ? "Abierta" : "Cerrada"}
@@ -1359,71 +1439,80 @@ export function CashRegisterPage({
             ) : null}
           </section>
         ) : (
-          <div className={styles.summaryGrid}>
-            <SummaryCard
-              label="Balance"
-              tone="balance"
-              value={formatCashRegisterCurrency(movementsOverview?.balance ?? 0)}
+          <>
+            <MovementsFinanceOverview
+              overview={validRange ? movementsOverview ?? undefined : undefined}
+              toolbar={financeToolbar}
+              previous={comparisonQuery.data}
+              period={formatPeriodLabel(dateRange.from, dateRange.to, periodOption)}
+              loading={validRange && isLoading}
+              comparing={comparing}
+              comparisonLoading={comparisonQuery.isLoading}
+              comparisonError={comparisonQuery.isError}
+              onCompare={() => setComparing((current) => !current)}
+              onLedger={(tab) => {
+                showLedger(tab);
+                requestAnimationFrame(() => document.getElementById("movement-ledger-title")?.focus());
+              }}
             />
-            <SummaryCard
-              label="Ventas totales"
-              tone="sales"
-              value={formatCashRegisterCurrency(movementsOverview?.salesTotal ?? 0)}
-            />
-            <SummaryCard
-              label="Egresos totales"
-              tone="expenses"
-              value={formatCashRegisterCurrency(movementsOverview?.expensesTotal ?? 0)}
-            />
-          </div>
+            {!validRange && <p role="alert" className={styles.infoBox}>Selecciona un rango válido. «Hasta» debe ser igual o posterior a «Desde».</p>}
+          </>
         )}
 
-        {!isCashRegister ? (
-          <div
-            className={joinClassNames(
-              styles.filtersBar,
-              activeLedgerTab === "transfers" && styles.filtersBarWithoutButton,
+        {!isCashRegister ? (validRange && (
+          <section className={styles.ledgerCard} aria-labelledby="movement-ledger-title">
+            <h2 className={styles.ledgerTitle} id="movement-ledger-title" tabIndex={-1}>Registro de movimientos</h2>
+            <div
+              aria-label="Filtros de movimientos"
+              role="group"
+              className={joinClassNames(
+                styles.filtersBar,
+                activeLedgerTab === "transfers" && styles.filtersBarWithoutButton,
+              )}
+            >
+              {activeLedgerTab !== "transfers" ? (
+                <button
+                  className={styles.filterButton}
+                  type="button"
+                  onClick={() => setFilterDrawerOpen(true)}
+                >
+                  <SlidersHorizontal aria-hidden="true" />
+                  Filtrar
+                  {activeFiltersCount > 0 ? (
+                    <strong className={styles.filterCount}>{activeFiltersCount}</strong>
+                  ) : null}
+                </button>
+              ) : null}
+
+              <label className={styles.searchShell}>
+                <Search aria-hidden="true" />
+                <input
+                  aria-label="Buscar concepto"
+                  placeholder="Buscar concepto"
+                  type="search"
+                  value={searchValue}
+                  onChange={(event) => setSearchValue(event.target.value)}
+                />
+              </label>
+            </div>
+            {activeFilterChips.length > 0 && (
+              <div className={styles.activeFilterChips} aria-label="Filtros activos">
+                {activeFilterChips.map(({ label, remove }, index) => (
+                  <button type="button" key={`${label}-${index}`} aria-label={`Quitar filtro ${label}`} onClick={remove}>
+                    {label} <X aria-hidden="true" />
+                  </button>
+                ))}
+                <button type="button" onClick={() => { clearFilters(); setSearchValue(""); }}>Limpiar filtros</button>
+              </div>
             )}
-          >
-            {activeLedgerTab !== "transfers" ? (
-              <button
-                className={styles.filterButton}
-                type="button"
-                onClick={() => setFilterDrawerOpen(true)}
-              >
-                <SlidersHorizontal />
-                Filtrar
-                {activeFiltersCount > 0 ? (
-                  <strong className={styles.filterCount}>{activeFiltersCount}</strong>
-                ) : null}
-              </button>
-            ) : null}
-
-            {periodFields}
-
-            <label className={styles.searchShell}>
-              <Search />
-              <input
-                aria-label="Buscar concepto"
-                placeholder="Buscar concepto..."
-                type="search"
-                value={searchValue}
-                onChange={(event) => setSearchValue(event.target.value)}
-              />
-            </label>
-          </div>
-        ) : null}
-
-        {!isCashRegister ? (
-          <section className={styles.ledgerCard}>
-            <div className={styles.ledgerTabs}>
+            <div aria-label="Tipos de movimientos" className={styles.ledgerTabs} role="group">
               {ledgerTabs.map((tab) => (
                 <button
                   className={activeLedgerTab === tab.id ? styles.ledgerTabActive : styles.ledgerTab}
                   key={tab.id}
                   aria-pressed={activeLedgerTab === tab.id}
                   type="button"
-                  onClick={() => setSearchParams({ tab: tab.id }, { replace: true })}
+                  onClick={() => showLedger(tab.id)}
                 >
                   <tab.Icon aria-hidden="true" /> {tab.label}
                 </button>
@@ -1449,15 +1538,11 @@ export function CashRegisterPage({
                   </button>
                 </div>
               ) : historyQuery.isLoading || reserveSummaryQuery.isLoading ? (
-                <div className={styles.feedbackPanel}>
-                  <RetailEmptyState
-                    title="Preparando transferencias..."
-                    description="Estamos consultando los movimientos entre medios y la reserva del negocio."
-                  />
-                </div>
+                <div className={styles.ledgerLoading}><MovementSkeleton label="Cargando transferencias" /></div>
               ) : (
                 <CashRegisterTransferHistoryTable
                   items={transferHistoryItems}
+                  onDetail={setDetail}
                 />
               )
             ) : hasError ? (
@@ -1474,12 +1559,7 @@ export function CashRegisterPage({
                 </button>
               </div>
             ) : isLoading ? (
-              <div className={styles.feedbackPanel}>
-                <RetailEmptyState
-                  title="Preparando movimientos..."
-                  description="Estamos consolidando ventas, gastos, deudas e inventario del negocio."
-                />
-              </div>
+              <div className={styles.ledgerLoading}><MovementSkeleton label="Cargando movimientos" /></div>
             ) : activeLedgerTab === "receivables" || activeLedgerTab === "payables" ? (
               <div className={styles.debtPanel}>
                 {activeLedgerTab === "payables" ? (
@@ -1512,23 +1592,25 @@ export function CashRegisterPage({
                 <CashRegisterRetailTransactionsTable
                   emptyActionLabel="Crear un movimiento"
                   transactions={visibleTransactions}
-                  onEmptyAction={() => setMovementCreateDrawerOpen(true)}
+                  onEmptyAction={openMovementDrawer}
                   onOpenSale={setSelectedSaleId}
+                  onDetail={setDetail}
                 />
               </div>
             ) : (
               <CashRegisterRetailTransactionsTable
                 emptyActionLabel="Crear un movimiento"
                 transactions={visibleTransactions}
-                onEmptyAction={() => setMovementCreateDrawerOpen(true)}
+                onEmptyAction={openMovementDrawer}
                 onOpenSale={setSelectedSaleId}
+                onDetail={setDetail}
               />
             )}
           </section>
-        ) : (
+        )) : (
           <section className={styles.closureCard} aria-labelledby="cash-closures-title">
             <div className={styles.closureHeader}>
-              <h2 id="cash-closures-title"><History aria-hidden="true" /> Cierres de caja</h2>
+              <h2 id="cash-closures-title" className={workspaceVisual.anchorTarget} tabIndex={-1}><History aria-hidden="true" /> Cierres de caja</h2>
               <button
                 className={styles.topReportButton}
                 disabled={downloadReportMutation.isPending}
@@ -1606,8 +1688,9 @@ export function CashRegisterPage({
         customers={customersQuery.data ?? []}
         isOpen={isMovementCreateDrawerOpen}
         isSubmitting={isCreatingMovement}
-        kind={activeLedgerTab === "transfers" ? "income" : activeLedgerTab}
-        movementDate={selectedDate}
+        kind={movementKind}
+        onKindChange={setMovementKind}
+        movementDate={periodOption === "custom" && validRange ? customTo : selectedDate}
         suppliers={suppliersQuery.data ?? []}
         onClose={() => setMovementCreateDrawerOpen(false)}
         onOpenInventoryPurchase={() => {
@@ -1658,6 +1741,7 @@ export function CashRegisterPage({
           downloadReportMutation.isPending || downloadMovementsReportMutation.isPending
         }
         reportStep={reportStep}
+        periodLabel={validRange ? formatPeriodLabel(dateRange.from, dateRange.to, periodOption) : "—"}
         onClose={() => setReportDrawerOpen(false)}
         onDownloadBalance={() =>
           handleDownloadReport({
@@ -1679,6 +1763,12 @@ export function CashRegisterPage({
         }
         onPrintReport={() => window.print()}
         onSelectStep={setReportStep}
+      />
+
+      <MovementDetailDrawer
+        detail={detail}
+        onClose={() => setDetail(null)}
+        onOpenSale={(id) => { setDetail(null); setSelectedSaleId(id); }}
       />
 
       <SalesHistoryDrawer

@@ -5,6 +5,15 @@ const catalogPath = "/catalogo/cashgo-numeric-demo-1";
 test.beforeEach(async ({ page }, testInfo) => {
   await page.route("**/api/catalog-customer/**", async (route) => {
     const url = route.request().url();
+    if (url.endsWith("/receivables")) {
+      await route.fulfill({
+        json: {
+          summary: { originalAmount: 0, paidAmount: 0, balance: 0 },
+          receivables: [],
+        },
+      });
+      return;
+    }
     if (url.includes("/notifications/read")) {
       await route.fulfill({ body: JSON.stringify({ updated: true }), contentType: "application/json", status: 200 });
       return;
@@ -21,7 +30,7 @@ test.beforeEach(async ({ page }, testInfo) => {
   });
   await page.route("**/api/catalog-payments/configuration", async (route) => {
     await route.fulfill({
-      body: JSON.stringify({ enabled: true, provider: "WOMPI" }),
+      body: JSON.stringify({ enabled: false, provider: "WOMPI" }),
       contentType: "application/json",
       status: 200,
     });
@@ -64,6 +73,18 @@ test.beforeEach(async ({ page }, testInfo) => {
     });
   });
   await page.route("**/api/customer-auth/**", async (route) => {
+    if (new URL(route.request().url()).pathname.endsWith("/register")) {
+      await route.fulfill({
+        status: 201,
+        json: {
+          requiresVerification: true,
+          email: "cliente@cashgo.test",
+          expiresInMinutes: 15,
+          developmentVerificationToken: "catalog-test-verification",
+        },
+      });
+      return;
+    }
     await route.fulfill({
       body: JSON.stringify({
         accessToken: "customer-test-token",
@@ -181,6 +202,7 @@ test("registers a customer without losing the cart", async ({ page }) => {
     .getByRole("button", { name: "Crear cuenta y continuar" })
     .click();
 
+  await authDialog.getByRole("button", { name: "Verificar cuenta en desarrollo" }).click();
   await expect(authDialog).toBeHidden();
   await expect(page.getByText("Compra como")).toBeVisible();
   await expect(
@@ -283,14 +305,16 @@ test("creates an order and shows persistent tracking", async ({ page }) => {
   await expect(ordersDialog.getByText("Pedido confirmado")).toBeVisible();
   await expect(
     ordersDialog.getByRole("button", { name: "Pagar con Wompi" }),
-  ).toBeVisible();
+  ).toHaveCount(0);
   await expect(
     ordersDialog.getByRole("button", { name: "Volver a comprar" }),
   ).toBeVisible();
 
   await ordersDialog.getByRole("button", { name: "Cerrar pedidos" }).click();
   await expect(page.getByRole("button", { name: /Abrir carrito con 0 productos/ })).toBeVisible();
-  await page.getByRole("button", { name: "Mis pedidos" }).click();
+  await page.getByRole("button", { name: /Mi cuenta Cliente/ }).click();
+  await page.getByRole("dialog", { name: "Mi cuenta" })
+    .getByRole("button", { name: "Mis compras", exact: true }).click();
   await expect(page.getByText("WEB-20261001-TEST01")).toBeVisible();
   await page.getByRole("button", { name: "Volver a comprar" }).click();
   const reorderedCart = page.getByRole("dialog", { name: "Resumen de compra" });
@@ -329,10 +353,13 @@ test("keeps payment and tracking controls responsive on mobile", async ({
     );
   });
   await page.reload();
-  await page.getByRole("button", { name: "Mis pedidos" }).click();
+  await page.getByRole("button", { name: /Mi cuenta Cliente/ }).click();
+  await page.getByRole("dialog", { name: "Mi cuenta" })
+    .getByRole("button", { name: "Mis compras", exact: true }).click();
 
   const dialog = page.getByRole("dialog", { name: "Mis pedidos" });
-  await expect(dialog.getByRole("button", { name: "Pagar con Wompi" })).toBeVisible();
+  await expect(dialog).toBeVisible();
+  await expect(dialog.getByRole("button", { name: "Pagar con Wompi" })).toHaveCount(0);
   const dimensions = await page.evaluate(() => ({
     clientWidth: document.documentElement.clientWidth,
     scrollWidth: document.documentElement.scrollWidth,

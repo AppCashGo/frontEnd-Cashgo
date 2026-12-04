@@ -562,27 +562,47 @@
 .ledgerTabs {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 0;
-  border-bottom: 1px solid #e5ebf3;
-  margin-top: 0;
+  gap: .35rem;
+  padding: .45rem;
+  border-bottom: 1px solid var(--ui-border);
+  background: var(--ui-surface-subtle);
 }
 
 .ledgerTab,
 .ledgerTabActive {
-  min-height: 3.15rem;
-  border: 0;
-  border-bottom: 2px solid transparent;
-  background: #ffffff;
-  color: #728094;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: .35rem;
+  min-height: var(--ui-control-height-sm);
+  padding: .35rem .45rem;
+  border: 1px solid transparent;
+  border-radius: var(--ui-radius-sm);
+  background: transparent;
+  color: var(--ui-text-secondary);
   font: inherit;
-  font-size: 0.82rem;
+  font-size: .82rem;
   font-weight: 800;
   cursor: pointer;
 }
 
+.ledgerTab svg,
+.ledgerTabActive svg {
+  flex: 0 0 1rem;
+  width: 1rem;
+  height: 1rem;
+}
+
+.ledgerTab:hover {
+  background: var(--ui-surface-muted);
+  color: var(--ui-text);
+}
+
 .ledgerTabActive {
-  border-bottom-color: #5d6df7;
-  color: #4056d7;
+  border-color: var(--ui-border);
+  background: var(--ui-surface);
+  color: var(--ui-primary-strong);
+  box-shadow: var(--ui-shadow-xs);
 }
 
 .ledgerTab:last-child:nth-child(odd),
@@ -1183,3 +1203,68 @@
 .ledgerTab, .ledgerTabActive { display: inline-flex; align-items: center; justify-content: center; gap: 0.35rem; }
 .ledgerTab svg, .ledgerTabActive svg { width: 1rem; height: 1rem; flex: 0 0 auto; }
 .ledgerTabActive { background: #edf5ff; color: #225e9f; }
+
+.movementsWorkspace {
+  container: ledger / inline-size;
+  gap: .85rem;
+  padding: .85rem 0 1.5rem;
+}
+
+.ledgerTitle { margin: 0; font-size: 1rem; font-weight: 850; color: var(--ui-text); }
+.ledgerTitle { padding: .85rem 1rem; }
+
+.financePeriod {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: .5rem;
+}
+
+.financePeriod .periodControl { flex: 0 1 10rem; }
+.financePeriod .topReportButton { margin-inline-start: auto; }
+.rangeDate { display: flex; align-items: center; gap: .35rem; font-size: .8rem; font-weight: 750; }
+.rangeDate input { width: auto; min-width: 0; max-width: 100%; }
+.movementsWorkspace .filtersBar { grid-template-columns: auto minmax(0,1fr); }
+.movementsWorkspace .filtersBarWithoutButton { grid-template-columns: minmax(0,1fr); }
+.activeFilterChips { display: flex; flex-wrap: wrap; gap: .35rem; padding: 0 .75rem .65rem; }
+.activeFilterChips button {
+  display: inline-flex; align-items: center; gap: .3rem; max-width: 100%;
+  padding: .38rem .55rem; border: 1px solid var(--ui-border); border-radius: var(--ui-radius-pill);
+  background: var(--ui-primary-soft); color: var(--ui-primary-strong); font: inherit;
+  font-size: .77rem; font-weight: 700; cursor: pointer; overflow-wrap: anywhere;
+}
+.activeFilterChips button svg { width: .85rem; height: .85rem; flex: 0 0 auto; }
+.ledgerLoading { padding: .75rem 1rem; }
+@media (max-width: 560px) {
+  .financePeriod .periodControl { flex: 1 1 8rem; }
+  .financePeriod .topReportButton { margin-inline-start: 0; }
+  .rangeDate { flex: 1 1 8rem; align-items: stretch; flex-direction: column; }
+  .rangeDate input { width: 100%; }
+  .movementsWorkspace .searchShell { gap: .3rem; padding-inline: .5rem; }
+  .movementsWorkspace .searchShell input { padding-inline: 0; }
+}
+@media (min-width: 930px) {
+  .movementsWorkspace .ledgerTabs { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+}
+
+@media (min-width: 1440px) {
+  .cashWorkspace {
+    grid-template-columns: minmax(0, 1fr) minmax(24rem, 40%);
+    align-items: start;
+  }
+}
+
+.cashHeaderLinks { display: flex; flex-wrap: wrap; gap: .4rem; }
+.cashHeaderLinks a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 2.4rem;
+  padding: .35rem .65rem;
+  border: 1px solid #ffffff70;
+  border-radius: var(--ui-radius-sm);
+  color: var(--ui-workspace-text);
+  font-size: .8rem;
+  font-weight: 750;
+  text-decoration: none;
+}
+.cashHeaderLinks a:hover { background: #ffffff19; }

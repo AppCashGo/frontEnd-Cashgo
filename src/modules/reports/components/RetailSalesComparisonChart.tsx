@@ -26,7 +26,7 @@ type RetailSalesComparisonChartProps = {
   emptyTitle: string
   languageCode: AppLanguageCode
   previousLabel: string
-  previousReport: SalesReport
+  previousReport?: SalesReport
 }
 
 type SalesComparisonPoint = {
@@ -80,7 +80,7 @@ function buildHourlyChartData({
     return {
       label: buildHourLabel(hour, languageCode),
       currentRevenue: sumRevenueByHourBlock(currentReport.detail, hour),
-      previousRevenue: sumRevenueByHourBlock(previousReport.detail, hour),
+      previousRevenue: sumRevenueByHourBlock(previousReport?.detail ?? [], hour),
     }
   })
 }
@@ -95,12 +95,12 @@ function buildDailyChartData({
 >): SalesComparisonPoint[] {
   const maxLength = Math.max(
     currentReport.detail.length,
-    previousReport.detail.length,
+    previousReport?.detail.length ?? 0,
   )
 
   return Array.from({ length: maxLength }, (_, index) => {
     const currentPoint = currentReport.detail[index]
-    const previousPoint = previousReport.detail[index]
+    const previousPoint = previousReport?.detail[index]
     const bucketStart =
       currentPoint?.bucketStart ?? previousPoint?.bucketStart ?? ''
 
@@ -188,13 +188,15 @@ export function RetailSalesComparisonChart({
           verticalAlign="top"
           wrapperStyle={{ color: '#475569', fontWeight: 800, paddingBottom: 16 }}
         />
-        <Bar
-          barSize={22}
-          dataKey="previousRevenue"
-          fill="#5279ad"
-          name={previousLabel}
-          radius={[8, 8, 0, 0]}
-        />
+        {previousReport?.detail.length ? (
+          <Bar
+            barSize={22}
+            dataKey="previousRevenue"
+            fill="#5279ad"
+            name={previousLabel}
+            radius={[8, 8, 0, 0]}
+          />
+        ) : null}
         <Bar
           barSize={22}
           dataKey="currentRevenue"

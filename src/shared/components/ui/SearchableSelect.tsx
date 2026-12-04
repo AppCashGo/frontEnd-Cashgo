@@ -90,6 +90,7 @@ export const SearchableSelect = forwardRef<
     "aria-describedby": ariaDescribedBy,
     "aria-invalid": ariaInvalid,
     "aria-label": ariaLabel,
+    "aria-labelledby": ariaLabelledBy,
     autoFocus,
     children,
     className,
@@ -124,11 +125,13 @@ export const SearchableSelect = forwardRef<
   const [internalValue, setInternalValue] = useState(fallbackValue);
   const [isOpen, setIsOpen] = useState(false);
   const [query, setQuery] = useState("");
-  const [menuPosition, setMenuPosition] = useState({
-    left: 0,
-    top: 0,
-    width: 240,
-  });
+  const [menuPosition, setMenuPosition] = useState<{
+    left: number;
+    width: number;
+    top?: number;
+    bottom?: number;
+    maxHeight?: number;
+  }>({ left: 0, top: 0, width: 240 });
   const currentValue = isControlled ? normalizeValue(value) : internalValue;
   const selectedOption = options.find((option) => option.value === currentValue);
   const normalizedQuery = query.trim().toLocaleLowerCase();
@@ -174,17 +177,19 @@ export const SearchableSelect = forwardRef<
         return;
       }
 
-      const estimatedHeight = Math.min(340, window.innerHeight * 0.52);
-      const openAbove =
-        window.innerHeight - rect.bottom < estimatedHeight &&
-        rect.top > window.innerHeight - rect.bottom;
+      const gutter = 8;
+      const gap = 6;
+      const width = Math.min(Math.max(rect.width, 220), window.innerWidth - gutter * 2);
+      const spaceAbove = rect.top - gap - gutter;
+      const spaceBelow = window.innerHeight - rect.bottom - gap - gutter;
+      const openAbove = spaceBelow < 320 && spaceAbove > spaceBelow;
 
       setMenuPosition({
-        left: Math.max(8, Math.min(rect.left, window.innerWidth - rect.width - 8)),
-        top: openAbove
-          ? Math.max(8, rect.top - estimatedHeight - 6)
-          : Math.min(window.innerHeight - 8, rect.bottom + 6),
-        width: Math.max(rect.width, 220),
+        left: Math.max(gutter, Math.min(rect.left, window.innerWidth - width - gutter)),
+        top: openAbove ? undefined : Math.max(gutter, rect.bottom + gap),
+        bottom: openAbove ? Math.max(gutter, window.innerHeight - rect.top + gap) : undefined,
+        maxHeight: Math.max(0, openAbove ? spaceAbove : spaceBelow),
+        width,
       });
     }
 
@@ -202,9 +207,10 @@ export const SearchableSelect = forwardRef<
     window.addEventListener("resize", updatePosition);
     window.addEventListener("scroll", updatePosition, true);
     document.addEventListener("mousedown", handlePointerDown);
-    window.requestAnimationFrame(() => searchRef.current?.focus());
+    const focusFrame = window.requestAnimationFrame(() => searchRef.current?.focus({ preventScroll: true }));
 
     return () => {
+      window.cancelAnimationFrame(focusFrame);
       window.removeEventListener("resize", updatePosition);
       window.removeEventListener("scroll", updatePosition, true);
       document.removeEventListener("mousedown", handlePointerDown);
@@ -249,6 +255,7 @@ export const SearchableSelect = forwardRef<
         aria-haspopup="listbox"
         aria-invalid={ariaInvalid}
         aria-label={ariaLabel}
+        aria-labelledby={ariaLabelledBy}
         aria-required={required}
         className={joinClassNames(styles.trigger, className)}
         disabled={disabled}
@@ -311,16 +318,19 @@ export const SearchableSelect = forwardRef<
             <div
               className={styles.menu}
               ref={menuRef}
-              style={{
-                left: menuPosition.left,
-                top: menuPosition.top,
-                width: menuPosition.width,
+              onKeyDown={(event) => {
+                if (event.key !== "Escape") return;
+                event.preventDefault();
+                event.stopPropagation();
+                closeMenu({ restoreFocus: true });
               }}
+              style={menuPosition}
             >
               <div className={styles.searchWrap}>
                 <Search aria-hidden="true" className={styles.searchIcon} />
                 <input
                   aria-controls={listboxId}
+                  aria-expanded={true}
                   aria-label={searchPlaceholder ?? (isEnglish ? "Search options" : "Buscar opciones")}
                   className={styles.search}
                   placeholder={searchPlaceholder ?? (isEnglish ? "Search..." : "Buscar...")}
@@ -330,10 +340,6 @@ export const SearchableSelect = forwardRef<
                   value={query}
                   onChange={(event) => setQuery(event.target.value)}
                   onKeyDown={(event) => {
-                    if (event.key === "Escape") {
-                      event.preventDefault();
-                      closeMenu({ restoreFocus: true });
-                    }
                     if (event.key === "Enter") {
                       const firstOption = filteredOptions.find((option) => !option.disabled);
                       if (firstOption) {

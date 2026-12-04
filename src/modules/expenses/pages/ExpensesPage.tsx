@@ -30,6 +30,7 @@ import type {
 } from '@/modules/expenses/types/expense'
 import {
   formatExpenseCurrency,
+  getExpensePaymentMethodLabel,
   toExpenseDateInputValue,
 } from '@/modules/expenses/utils/format-expense'
 import { useConfirmDialog } from '@/shared/hooks/use-confirm-dialog'
@@ -53,6 +54,8 @@ function matchesExpenseSearch(expense: Expense, query: string) {
     expense.concept.toLowerCase().includes(normalizedQuery) ||
     expense.notes?.toLowerCase().includes(normalizedQuery) ||
     expense.category?.name.toLowerCase().includes(normalizedQuery) ||
+    expense.supplier?.name.toLowerCase().includes(normalizedQuery) ||
+    getExpensePaymentMethodLabel(expense.paymentMethod).toLowerCase().includes(normalizedQuery) ||
     expense.paymentMethod.toLowerCase().includes(normalizedQuery)
   )
 }
@@ -135,6 +138,9 @@ export function ExpensesPage() {
       toDate,
     ],
   )
+  const hasActiveFilters = Boolean(searchValue.trim() || selectedStatus !== 'ALL' || selectedCategoryId || fromDate || toDate)
+  const invalidRange = Boolean(fromDate && toDate && fromDate > toDate)
+  const showSummary = !invalidRange && !expensesQuery.isPending && !expensesQuery.isError
   const totalPaid = visibleExpenses
     .filter((expense) => expense.status === 'PAID')
     .reduce((sum, expense) => sum + expense.amount, 0)
@@ -276,74 +282,77 @@ export function ExpensesPage() {
           </div>
         </section>
 
-        <div className={styles.metricsGrid}>
-          <article className={styles.metricCard}>
-            <div className={styles.metricHeader}>
-              <span>Gastos activos</span>
-              <span className={styles.metricIcon}><TrendingDown aria-hidden="true" /></span>
-            </div>
-            <strong className={styles.metricValue}>
-              {formatExpenseCurrency(totalExpenses)}
-            </strong>
-            <p className={styles.metricHint}>Según los filtros seleccionados</p>
-          </article>
+        {showSummary && (
+          <div className={styles.metricsGrid}>
+            <article className={styles.metricCard}>
+              <div className={styles.metricHeader}>
+                <span>Gastos activos</span>
+                <span className={styles.metricIcon}><TrendingDown aria-hidden="true" /></span>
+              </div>
+              <strong className={styles.metricValue}>
+                {formatExpenseCurrency(totalExpenses)}
+              </strong>
+              <p className={styles.metricHint}>Según los filtros seleccionados</p>
+            </article>
 
-          <article className={styles.metricCard} data-tone="paid">
-            <div className={styles.metricHeader}>
-              <span>Pagados</span>
-              <span className={styles.metricIcon}><CheckCircle2 aria-hidden="true" /></span>
-            </div>
-            <strong className={styles.metricValueSmall}>
-              {formatExpenseCurrency(totalPaid)}
-            </strong>
-            <div className={styles.progressTrack} aria-hidden="true">
-              <span
-                className={styles.progressPaid}
-                style={{
-                  width: `${totalExpenses > 0 ? Math.min(100, (totalPaid / totalExpenses) * 100) : 0}%`,
-                }}
-              />
-            </div>
-          </article>
+            <article className={styles.metricCard} data-tone="paid">
+              <div className={styles.metricHeader}>
+                <span>Pagados</span>
+                <span className={styles.metricIcon}><CheckCircle2 aria-hidden="true" /></span>
+              </div>
+              <strong className={styles.metricValueSmall}>
+                {formatExpenseCurrency(totalPaid)}
+              </strong>
+              <div className={styles.progressTrack} aria-hidden="true">
+                <span
+                  className={styles.progressPaid}
+                  style={{
+                    width: `${totalExpenses > 0 ? Math.min(100, (totalPaid / totalExpenses) * 100) : 0}%`,
+                  }}
+                />
+              </div>
+            </article>
 
-          <article className={styles.metricCard} data-tone="pending">
-            <div className={styles.metricHeader}>
-              <span>Pendientes</span>
-              <span className={styles.metricIcon}><AlertTriangle aria-hidden="true" /></span>
-            </div>
-            <strong className={styles.metricValueSmallDanger}>
-              {formatExpenseCurrency(totalPending)}
-            </strong>
-            <div className={styles.progressTrack} aria-hidden="true">
-              <span
-                className={styles.progressPending}
-                style={{
-                  width: `${totalExpenses > 0 ? Math.min(100, (totalPending / totalExpenses) * 100) : 0}%`,
-                }}
-              />
-            </div>
-          </article>
+            <article className={styles.metricCard} data-tone="pending">
+              <div className={styles.metricHeader}>
+                <span>Pendientes</span>
+                <span className={styles.metricIcon}><AlertTriangle aria-hidden="true" /></span>
+              </div>
+              <strong className={styles.metricValueSmallDanger}>
+                {formatExpenseCurrency(totalPending)}
+              </strong>
+              <div className={styles.progressTrack} aria-hidden="true">
+                <span
+                  className={styles.progressPending}
+                  style={{
+                    width: `${totalExpenses > 0 ? Math.min(100, (totalPending / totalExpenses) * 100) : 0}%`,
+                  }}
+                />
+              </div>
+            </article>
 
-          <button
-            className={styles.metricCardButton}
-            type="button"
-            onClick={() => setIsCategoriesDrawerOpen(true)}
-          >
-            <div className={styles.metricHeader}>
-              <span>Categorías en uso</span>
-              <span className={styles.metricIcon}><Layers3 aria-hidden="true" /></span>
-            </div>
-            <strong className={styles.metricValue}>{categoriesInView}</strong>
-            <span className={styles.categoryLink}>
-              Administrar categorías
-              <ArrowUpRight aria-hidden="true" size={16} />
-            </span>
-          </button>
-        </div>
+            <button
+              className={styles.metricCardButton}
+              type="button"
+              onClick={() => setIsCategoriesDrawerOpen(true)}
+            >
+              <div className={styles.metricHeader}>
+                <span>Categorías en uso</span>
+                <span className={styles.metricIcon}><Layers3 aria-hidden="true" /></span>
+              </div>
+              <strong className={styles.metricValue}>{categoriesInView}</strong>
+              <span className={styles.categoryLink}>
+                Administrar categorías
+                <ArrowUpRight aria-hidden="true" size={16} />
+              </span>
+            </button>
+          </div>
+        )}
 
         <ExpensesFiltersBar
           categories={categories}
           fromDate={fromDate}
+          invalidRange={invalidRange}
           searchValue={searchValue}
           selectedCategoryId={selectedCategoryId}
           selectedStatus={selectedStatus}
@@ -371,29 +380,33 @@ export function ExpensesPage() {
           </div>
         ) : null}
 
-        <ExpensesTable
-          errorMessage={
-            expensesQuery.isError
-              ? getErrorMessage(
-                  expensesQuery.error,
-                  'No pudimos cargar los gastos del negocio activo.',
-                )
-              : null
-          }
-          expenses={visibleExpenses}
-          isLoading={expensesQuery.isLoading}
-          isRefreshing={expensesQuery.isFetching && !expensesQuery.isLoading}
-          isUpdating={updateExpenseMutation.isPending || deleteExpenseMutation.isPending}
-          selectedExpenseId={selectedExpenseId}
-          onDeleteExpense={(expense) => {
-            void handleDeleteExpense(expense)
-          }}
-          onMarkPaid={handleMarkExpensePaid}
-          onRetry={() => {
-            void expensesQuery.refetch()
-          }}
-          onSelectExpense={handleSelectExpense}
-        />
+        {!invalidRange && (
+          <ExpensesTable
+            errorMessage={
+              expensesQuery.isError
+                ? getErrorMessage(
+                    expensesQuery.error,
+                    'No pudimos cargar los gastos del negocio activo.',
+                  )
+                : null
+            }
+            expenses={visibleExpenses}
+            isFiltered={hasActiveFilters}
+            onResetFilters={handleResetFilters}
+            isLoading={expensesQuery.isLoading}
+            isRefreshing={expensesQuery.isFetching && !expensesQuery.isLoading}
+            isUpdating={updateExpenseMutation.isPending || deleteExpenseMutation.isPending}
+            selectedExpenseId={selectedExpenseId}
+            onDeleteExpense={(expense) => {
+              void handleDeleteExpense(expense)
+            }}
+            onMarkPaid={handleMarkExpensePaid}
+            onRetry={() => {
+              void expensesQuery.refetch()
+            }}
+            onSelectExpense={handleSelectExpense}
+          />
+        )}
 
         <ExpenseFormPanel
           categories={categories}

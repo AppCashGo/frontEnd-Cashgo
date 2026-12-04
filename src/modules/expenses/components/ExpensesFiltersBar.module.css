@@ -1,4 +1,6 @@
 .card {
+  display: grid;
+  gap: .65rem;
   border: 1px solid #cbd3e2;
   border-radius: 0.85rem;
   padding: 1rem;
@@ -8,7 +10,7 @@
 
 .grid {
   display: grid;
-  grid-template-columns: minmax(14rem, 2fr) repeat(2, minmax(8rem, 1fr)) repeat(2, minmax(9rem, 1.2fr)) auto;
+  grid-template-columns: minmax(14rem, 2fr) repeat(2, minmax(8rem, 1fr)) repeat(2, minmax(9rem, 1.2fr));
   align-items: end;
   gap: 0.75rem;
 }
@@ -70,24 +72,8 @@
   box-shadow: 0 0 0 3px rgba(47, 100, 237, 0.1);
 }
 
-.filterButton {
-  min-height: 2.65rem;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 0.4rem;
-  border: 1px solid #afc4e8;
-  border-radius: 0.6rem;
-  background: #e5efff;
-  color: #234779;
-  padding: 0.7rem 1rem;
-  font: inherit;
-  font-size: 0.82rem;
-  font-weight: 750;
-  cursor: pointer;
-}
-
-.filterButton:disabled { cursor: default; opacity: 0.76; }
+.dateError { margin: 0; color: var(--ui-danger-hover); font-size: .86rem; font-weight: 700; }
+.input[aria-invalid="true"] { border-color: var(--ui-danger); }
 
 @media (max-width: 1180px) {
   .grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
@@ -102,5 +88,4 @@
 @media (max-width: 480px) {
   .grid { grid-template-columns: 1fr; }
   .field:first-child { grid-column: auto; }
-  .filterButton { width: 100%; }
 }

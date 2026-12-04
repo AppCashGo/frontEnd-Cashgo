@@ -70,12 +70,15 @@ export function getCashRegisterHistory() {
   );
 }
 
-export function getMovementsOverview(input: {
-  from?: string;
-  to?: string;
-  search?: string;
-  type?: "ALL" | "INCOME" | "EXPENSE";
-}) {
+export function getMovementsOverview(
+  input: {
+    from?: string;
+    to?: string;
+    search?: string;
+    type?: "ALL" | "INCOME" | "EXPENSE";
+  },
+  businessId?: string,
+) {
   const searchParams = new URLSearchParams();
 
   if (input.from) {
@@ -98,6 +101,7 @@ export function getMovementsOverview(input: {
     `/movements/overview?${searchParams.toString()}`,
     {
       accessToken: getAuthAccessToken(),
+      businessId,
     },
   );
 }

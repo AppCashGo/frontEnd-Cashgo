@@ -52,6 +52,11 @@
   --ui-border: #d8e0ec;
   --ui-border-strong: #b8c4d6;
   --ui-border-subtle: #e8edf4;
+  --ui-workspace-ink: #122d3b;
+  --ui-workspace-edge: #315660;
+  --ui-workspace-text: #f3fbfc;
+  --ui-workspace-muted: #d0e4e7;
+  --ui-workspace-gradient: linear-gradient(112deg, #122d3b, #163b49 65%, #19534d);
   --ui-backdrop: rgba(15, 23, 42, 0.56);
   --ui-control-height: 3rem;
   --ui-control-height-sm: 2.5rem;
@@ -67,8 +72,9 @@
   --ui-shadow-md: 0 18px 42px rgba(15, 23, 42, 0.12);
   --ui-shadow-lg: 0 28px 72px rgba(15, 23, 42, 0.18);
   --ui-focus-ring: 0 0 0 4px rgba(29, 95, 167, 0.16);
-  --ui-transition: 160ms cubic-bezier(0.2, 0, 0, 1);
-  --ui-transition-slow: 240ms cubic-bezier(0.2, 0, 0, 1);
+  --ui-ease-out: cubic-bezier(0.2, 0, 0, 1);
+  --ui-transition: 160ms var(--ui-ease-out);
+  --ui-transition-slow: 240ms var(--ui-ease-out);
 
   /* Compatibility aliases while legacy modules migrate to semantic tokens. */
   --color-ink: var(--ui-text);

@@ -1,10 +1,10 @@
+import { Link } from "react-router-dom";
+import { routePaths } from "@/routes/route-paths";
 import {
+  ArrowUpRight,
   CalendarDays,
-  CircleDollarSign,
   Download,
-  FileText,
   Package,
-  Percent,
   Printer,
   ReceiptText,
   Trash2,
@@ -12,7 +12,7 @@ import {
   UsersRound,
 } from "lucide-react";
 import { CashRegisterRetailDrawer } from "@/modules/cash-register/components/CashRegisterRetailDrawer";
-import { getQuotesCopy } from "@/modules/quotes/i18n/quotes-copy";
+import { getQuotesCopy, getQuotationStatusLabel } from "@/modules/quotes/i18n/quotes-copy";
 import type { QuotationDetail } from "@/modules/quotes/types/quotation";
 import {
   formatQuotationCurrency,
@@ -29,6 +29,8 @@ type QuotationDetailDrawerProps = {
   isOpen: boolean;
   isLoading: boolean;
   isWorking: boolean;
+  errorMessage: string | null;
+  onRetry: () => void;
   onClose: () => void;
   onDelete: () => Promise<void>;
   onConvert: () => void;
@@ -82,6 +84,8 @@ export function QuotationDetailDrawer({
   isOpen,
   isLoading,
   isWorking,
+  errorMessage,
+  onRetry,
   onClose,
   onDelete,
   onConvert,
@@ -123,7 +127,6 @@ export function QuotationDetailDrawer({
 
             {quotation.canConvert ? (
               <AppButton
-                className={styles.convertButton}
                 disabled={isWorking}
                 fullWidth
                 startIcon={<ReceiptText size={17} strokeWidth={2.4} />}
@@ -137,7 +140,6 @@ export function QuotationDetailDrawer({
 
             {canDelete ? (
               <AppButton
-                className={styles.deleteButton}
                 disabled={isWorking}
                 fullWidth
                 startIcon={<Trash2 size={17} strokeWidth={2.4} />}
@@ -156,93 +158,74 @@ export function QuotationDetailDrawer({
       title={copy.detailTitle}
       onClose={onClose}
     >
-      {isLoading ? (
-        <p className={styles.emptyText}>
-          {languageCode === "en" ? "Loading quote..." : "Cargando cotización..."}
-        </p>
-      ) : !quotation ? (
-        <p className={styles.emptyText}>{copy.detailMissing}</p>
-      ) : (
+      {errorMessage ? (
+        <div className={styles.feedback} role="alert">
+          <p>{errorMessage}</p>
+          {!quotation ? (
+            <AppButton size="sm" variant="secondary" onClick={onRetry}>
+              {languageCode === "en" ? "Try again" : "Reintentar"}
+            </AppButton>
+          ) : null}
+        </div>
+      ) : null}
+      {isLoading && !errorMessage ? (
+        <div className={styles.loading} role="status">
+          {languageCode === "en" ? "Loading quote…" : "Cargando cotización…"}
+        </div>
+      ) : null}
+      {quotation ? (
         <div className={styles.layout}>
-          <section className={styles.headerBlock}>
-            <div className={styles.infoBlock}>
-              <strong>{copy.detailValidity}</strong>
-              <span className={styles.iconLine}>
-                <CalendarDays size={17} strokeWidth={2.3} />
-                {formatQuotationDate(quotation.validUntil, languageCode)}
+          <section className={styles.headerBlock} aria-label={copy.detailSummary}>
+            <div className={styles.quoteIdentity}>
+              <h3>{quotation.fullNumber}</h3>
+              <span className={styles.status} data-status={quotation.status}>
+                {getQuotationStatusLabel(quotation.status, languageCode)}
               </span>
             </div>
-
-            <div className={styles.infoBlock}>
-              <strong>{copy.conceptLabel}</strong>
-              <span>{quotation.concept ?? copy.noConcept}</span>
-            </div>
-
-            <div className={styles.totalBlock}>
-              <strong>{copy.grandTotal}</strong>
-              <span>{formatQuotationCurrency(quotation.total, languageCode)}</span>
-            </div>
+            <p className={styles.concept}>{quotation.concept ?? copy.noConcept}</p>
+            <dl className={styles.metricsBlock}>
+              <div className={styles.totalBlock}>
+                <dt>{copy.grandTotal}</dt>
+                <dd>{formatQuotationCurrency(quotation.total, languageCode)}</dd>
+              </div>
+              <div>
+                <dt>{copy.detailValidity}</dt>
+                <dd>{formatQuotationDate(quotation.validUntil, languageCode)}</dd>
+              </div>
+              {quotation.discountTotal > 0 ? (
+                <div>
+                  <dt>{copy.detailDiscountPercent.replace("{percent}", discountPercentage.toString())}</dt>
+                  <dd>{formatQuotationCurrency(quotation.discountTotal, languageCode)}</dd>
+                </div>
+              ) : null}
+            </dl>
           </section>
 
-          <section className={styles.metricsBlock}>
-            <div className={styles.metricRow}>
-              <span>
-                <Percent size={17} strokeWidth={2.3} />
-                {copy.detailDiscountPercent.replace(
-                  "{percent}",
-                  discountPercentage.toString(),
-                )}
-              </span>
-              <strong>
-                {formatQuotationCurrency(quotation.discountTotal, languageCode)}
-              </strong>
-            </div>
-            <div className={styles.metricRow}>
-              <span>
-                <CircleDollarSign size={17} strokeWidth={2.3} />
-                {copy.grandTotal}
-              </span>
-              <strong className={styles.greenValue}>
-                {formatQuotationCurrency(quotation.total, languageCode)}
-              </strong>
-            </div>
-          </section>
+          {quotation.convertedSaleId ? (
+            <Link className={styles.saleLink} to={`${routePaths.sales}/${encodeURIComponent(quotation.convertedSaleId)}`}>
+              <ReceiptText aria-hidden="true" size={18} />
+              <span>{copy.detailConvertedSale} {quotation.convertedSaleNumber}</span>
+              <ArrowUpRight aria-hidden="true" size={16} />
+            </Link>
+          ) : null}
 
-          <section className={styles.metaBlock}>
-            <div className={styles.metaRow}>
-              <span>
-                <CalendarDays size={17} strokeWidth={2.3} />
-                {copy.detailCreatedAt}
-              </span>
-              <strong>
-                {formatDrawerDateTime(quotation.createdAt, languageCode)}
-              </strong>
+          <dl className={styles.metaBlock}>
+            <div>
+              <dt><UserRound aria-hidden="true" />{copy.detailCustomer}</dt>
+              <dd>{quotation.customer?.name ?? copy.noCustomer}</dd>
             </div>
-            <div className={styles.metaRow}>
-              <span>
-                <UserRound size={17} strokeWidth={2.3} />
-                {copy.detailCustomer}
-              </span>
-              <strong>{quotation.customer?.name ?? copy.noCustomer}</strong>
+            <div>
+              <dt><UsersRound aria-hidden="true" />{copy.detailCreator}</dt>
+              <dd>{quotation.creatorName ?? "—"}</dd>
             </div>
-            <div className={styles.metaRow}>
-              <span>
-                <UsersRound size={17} strokeWidth={2.3} />
-                {copy.detailCreator}
-              </span>
-              <strong>{quotation.creatorName ?? "—"}</strong>
+            <div className={styles.timestamp}>
+              <dt><CalendarDays aria-hidden="true" />{copy.detailCreatedAt}</dt>
+              <dd>{formatDrawerDateTime(quotation.createdAt, languageCode)}</dd>
             </div>
-            <div className={styles.metaRow}>
-              <span>
-                <FileText size={17} strokeWidth={2.3} />
-                {copy.detailReferences}
-              </span>
-              <strong>{quotation.itemCount.toString()}</strong>
-            </div>
-          </section>
+          </dl>
 
           <section className={styles.itemsBlock}>
-            <h4>{copy.detailItems}</h4>
+            <h4>{copy.detailItems} <span>{quotation.itemCount}</span></h4>
             <div className={styles.itemsList}>
               {quotation.items.map((item) => (
                 <article className={styles.itemRow} key={item.id}>
@@ -270,8 +253,14 @@ export function QuotationDetailDrawer({
               ))}
             </div>
           </section>
+          {quotation.notes || quotation.terms ? (
+            <dl className={styles.metaBlock}>
+              {quotation.notes ? <div><dt>{copy.detailNotes}</dt><dd>{quotation.notes}</dd></div> : null}
+              {quotation.terms ? <div><dt>{copy.detailTerms}</dt><dd>{quotation.terms}</dd></div> : null}
+            </dl>
+          ) : null}
         </div>
-      )}
+      ) : null}
     </CashRegisterRetailDrawer>
   );
 }

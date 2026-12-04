@@ -51,19 +51,11 @@ export function SupplierDetailPanel({
 
         {supplier ? (
           <div className={styles.headerActions}>
-            <span
-              className={
-                compact
-                  ? supplier.outstandingBalance > 0 ? styles.balanceDue : styles.statusPillActive
-                  : supplier.purchaseCount > 0 ? styles.statusPillActive : styles.statusPill
-              }
-            >
-              {compact
-                ? supplier.outstandingBalance > 0
-                  ? `${formatCurrency(supplier.outstandingBalance)} por pagar`
-                  : 'Al día'
-                : supplier.purchaseCount > 0 ? 'Abastecimiento activo' : 'Sin historial'}
-            </span>
+            {!compact ? (
+              <span className={supplier.purchaseCount > 0 ? styles.statusPillActive : styles.statusPill}>
+                {supplier.purchaseCount > 0 ? 'Abastecimiento activo' : 'Sin historial'}
+              </span>
+            ) : null}
             {onEdit ? (
               <AppButton
                 size="sm"
@@ -115,23 +107,35 @@ export function SupplierDetailPanel({
       ) : null}
 
       {!isLoading && !errorMessage && supplier && compact ? (
-        <details className={styles.contactDetails}>
-          <summary><ContactRound aria-hidden="true" /> Datos del proveedor <ChevronDown aria-hidden="true" /></summary>
-          <div className={styles.detailsGrid}>
-            {[
-              { label: 'Correo', value: supplier.email, Icon: Mail },
-              { label: 'Celular', value: supplier.phone, Icon: Phone },
-              { label: 'Documento', value: supplier.documentNumber, Icon: Hash },
-              { label: 'Última compra', value: supplier.lastPurchaseAt ? formatDate(supplier.lastPurchaseAt, 'es-CO') : null, Icon: CalendarClock },
-              { label: 'Total comprado', value: formatCurrency(procurementTotal), Icon: Wallet },
-            ].map(({ label, value, Icon }) => (
-              <div className={styles.detailBlock} key={label}>
-                <span className={styles.contactLabel}><Icon aria-hidden="true" /> {label}</span>
-                <strong className={styles.detailValue}>{value ?? 'Sin registrar'}</strong>
-              </div>
-            ))}
-          </div>
-        </details>
+        <>
+          <dl className={styles.compactMetrics}>
+            <div className={styles.balanceMetric} data-due={supplier.outstandingBalance > 0}>
+              <dt><Wallet aria-hidden="true" /> Saldo por pagar</dt>
+              <dd>{formatCurrency(supplier.outstandingBalance)}</dd>
+              {supplier.outstandingBalance <= 0 ? <dd className={styles.balanceStatus}>Al día</dd> : null}
+            </div>
+            <div>
+              <dt><CalendarClock aria-hidden="true" /> Última compra</dt>
+              <dd>{supplier.lastPurchaseAt ? formatDate(supplier.lastPurchaseAt, 'es-CO') : 'Sin compras'}</dd>
+            </div>
+          </dl>
+          <details className={styles.contactDetails}>
+            <summary><ContactRound aria-hidden="true" /> Datos del proveedor <ChevronDown aria-hidden="true" /></summary>
+            <div className={styles.detailsGrid}>
+              {[
+                { label: 'Correo', value: supplier.email, Icon: Mail },
+                { label: 'Celular', value: supplier.phone, Icon: Phone },
+                { label: 'Documento', value: supplier.documentNumber, Icon: Hash },
+                { label: 'Total comprado', value: formatCurrency(procurementTotal), Icon: Wallet },
+              ].map(({ label, value, Icon }) => (
+                <div className={styles.detailBlock} key={label}>
+                  <span className={styles.contactLabel}><Icon aria-hidden="true" /> {label}</span>
+                  <strong className={styles.detailValue}>{value ?? 'Sin registrar'}</strong>
+                </div>
+              ))}
+            </div>
+          </details>
+        </>
       ) : null}
 
       {!isLoading && !errorMessage && supplier && !compact ? (

@@ -293,6 +293,10 @@ function formatReportRangeLabel(
       : 'Todo el historial disponible'
   }
 
+  if (filters.from && filters.from === filters.to) {
+    return formatHumanDate(filters.from, languageCode)
+  }
+
   if (filters.from && filters.to) {
     return `${formatHumanDate(filters.from, languageCode)} - ${formatHumanDate(filters.to, languageCode)}`
   }
@@ -499,43 +503,20 @@ function getComparisonLabel(
   return dictionary[preset]
 }
 
-function getCurrentSeriesLabel(
-  preset: ReportRangePreset,
-  languageCode: 'es' | 'en',
-) {
-  if (languageCode === 'en') {
-    return preset === 'DAY' ? 'Today' : 'Current period'
-  }
-
-  return preset === 'DAY' ? 'Hoy' : 'Periodo actual'
-}
-
-function getPreviousSeriesLabel(
-  preset: ReportRangePreset,
-  anchorDateValue: string,
-  languageCode: 'es' | 'en',
-) {
-  if (languageCode === 'en') {
-    return preset === 'DAY' ? 'Same weekday last week' : 'Previous period'
-  }
-
-  if (preset === 'DAY') {
-    const weekday = new Intl.DateTimeFormat('es-CO', {
-      weekday: 'long',
-    }).format(addDays(parseDateInputValue(anchorDateValue), -7))
-
-    return `${weekday.charAt(0).toUpperCase()}${weekday.slice(1)} anterior`
-  }
-
-  return 'Periodo anterior'
-}
-
-function calculatePercentChange(previousValue: number, currentValue: number) {
-  if (previousValue <= 0) {
-    return currentValue > 0 ? 100 : 0
-  }
+function calculatePercentChange(previousValue: number | undefined, currentValue: number) {
+  if (previousValue === undefined || previousValue <= 0) return null
 
   return ((currentValue - previousValue) / previousValue) * 100
+}
+
+function ReportTrend({ value, languageCode }: { value: number | null; languageCode: 'es' | 'en' }) {
+  if (value === null) return null
+
+  return (
+    <span className={retailPageStyles.trendBadge} data-direction={value < 0 ? 'down' : value > 0 ? 'up' : 'flat'}>
+      {formatRetailTrend(value, languageCode)}
+    </span>
+  )
 }
 
 function formatRetailCurrency(value: number, languageCode: 'es' | 'en') {
@@ -627,8 +608,7 @@ export function ReportsPage() {
   const reportsOverview = reportsOverviewQuery.data
   const previousReportsOverview = previousReportsOverviewQuery.data
   const salesReport = reportsOverview?.sales ?? emptySalesReport
-  const previousSalesReport =
-    previousReportsOverview?.sales ?? emptySalesReport
+  const previousSalesReport = previousReportsOverview?.sales
   const expensesReport = reportsOverview?.expenses ?? emptyExpensesReport
   const cashflowReport = reportsOverview?.cashflow
   const topProductsReport = reportsOverview?.topProducts
@@ -652,13 +632,23 @@ export function ReportsPage() {
     languageCode,
   )
   const totalRevenueTrend = calculatePercentChange(
-    previousSalesReport.totalRevenue,
+    previousSalesReport?.totalRevenue,
     totalRevenue,
   )
   const grossProfitTrend = calculatePercentChange(
-    previousSalesReport.grossProfit,
+    previousSalesReport?.grossProfit,
     grossProfit,
   )
+  const comparisonPending = previousReportsOverviewQuery.isPending
+  const comparisonUnavailable = !previousSalesReport || previousSalesReport.salesCount === 0
+  function getTrendHint(value: number | null) {
+    if (value !== null) return comparisonLabel
+    if (comparisonPending) return languageCode === 'en' ? 'Loading comparison…' : 'Cargando comparativo…'
+    if (comparisonUnavailable) {
+      return languageCode === 'en' ? 'Previous period unavailable for comparison.' : 'Sin datos anteriores para comparar.'
+    }
+    return languageCode === 'en' ? 'Change unavailable with a zero or negative baseline.' : 'Variación no disponible con base anterior cero o negativa.'
+  }
   const previousProductRevenueById = new Map(
     (previousTopProductsReport?.items ?? []).map((item) => [
       item.productId,
@@ -686,7 +676,7 @@ export function ReportsPage() {
       <RetailPageLayout
         headerClassName={workspaceVisual.hero}
         actions={
-          <div className={retailPageStyles.headerTabs}>
+          <div className={retailPageStyles.headerTabs} role="group" aria-label={copy.title}>
             <button
               className={
                 retailTab === 'sales'
@@ -736,6 +726,7 @@ export function ReportsPage() {
           <div className={retailPageStyles.filtersRow}>
             <label className={retailPageStyles.selectField}>
               <SearchableSelect
+                aria-label={languageCode === "en" ? "Period" : "Período"}
                 className={retailPageStyles.select}
                 value={selectedPreset}
                 onChange={(event) =>
@@ -752,6 +743,7 @@ export function ReportsPage() {
             </label>
             <label className={retailPageStyles.dateField}>
               <input
+                aria-label={languageCode === "en" ? "Report date" : "Fecha del reporte"}
                 className={retailPageStyles.input}
                 type="date"
                 value={anchorDateValue}
@@ -778,10 +770,13 @@ export function ReportsPage() {
                 }}
               />
             </label>
+            <p className={retailPageStyles.selectedRange} aria-live="polite">
+              {rangeLabel}
+            </p>
           </div>
 
         {reportsOverviewQuery.isError ? (
-          <SurfaceCard className={retailPageStyles.compactCard}>
+          <SurfaceCard className={retailPageStyles.compactCard} role="alert">
             <p className={retailPageStyles.compactCardTitle}>
               {languageCode === 'en'
                 ? 'We could not load the report'
@@ -795,13 +790,25 @@ export function ReportsPage() {
                   : 'Intenta de nuevo en un momento.',
               )}
             </p>
+            <AppButton className={retailPageStyles.retry} size="sm" variant="secondary" onClick={() => void reportsOverviewQuery.refetch()}>
+              {languageCode === 'en' ? 'Try again' : 'Reintentar'}
+            </AppButton>
           </SurfaceCard>
         ) : null}
 
-        {retailTab === 'sales' ? (
+        {reportsOverviewQuery.isPending ? (
+          <SurfaceCard className={retailPageStyles.compactCard} role="status">
+            <p className={retailPageStyles.compactCardTitle}>
+              {languageCode === 'en' ? 'Loading report…' : 'Cargando estadísticas…'}
+            </p>
+            <div className={retailPageStyles.loadingBars} aria-hidden="true"><span /><span /></div>
+          </SurfaceCard>
+        ) : null}
+
+        {reportsOverview && retailTab === 'sales' ? (
           <>
             <div className={retailPageStyles.salesNavigationRow}>
-              <Link to={routePaths.sales}>Ver historial de ventas →</Link>
+              <Link to={routePaths.sales}>{languageCode === 'en' ? 'View sales history' : 'Ver historial de ventas'} →</Link>
             </div>
             <div className={retailPageStyles.salesSummaryGrid}>
               <article className={retailPageStyles.salesSummaryCardFeatured}>
@@ -817,12 +824,10 @@ export function ReportsPage() {
                   <p className={retailPageStyles.salesSummaryValue}>
                     {formatRetailCurrency(totalRevenue, languageCode)}
                   </p>
-                  <span className={retailPageStyles.trendBadge} data-direction={totalRevenueTrend < 0 ? "down" : totalRevenueTrend > 0 ? "up" : "flat"}>
-                    {formatRetailTrend(totalRevenueTrend, languageCode)}
-                  </span>
+                  <ReportTrend value={totalRevenueTrend} languageCode={languageCode} />
                 </div>
                 <p className={retailPageStyles.salesSummaryHint}>
-                  {comparisonLabel}
+                  {getTrendHint(totalRevenueTrend)}
                 </p>
               </article>
 
@@ -839,12 +844,10 @@ export function ReportsPage() {
                   <p className={retailPageStyles.salesSummaryValue}>
                     {formatRetailCurrency(grossProfit, languageCode)}
                   </p>
-                  <span className={retailPageStyles.trendBadge} data-direction={grossProfitTrend < 0 ? "down" : grossProfitTrend > 0 ? "up" : "flat"}>
-                    {formatRetailTrend(grossProfitTrend, languageCode)}
-                  </span>
+                  <ReportTrend value={grossProfitTrend} languageCode={languageCode} />
                 </div>
                 <p className={retailPageStyles.salesSummaryHint}>
-                  {comparisonLabel}
+                  {getTrendHint(grossProfitTrend)}
                 </p>
               </article>
             </div>
@@ -853,15 +856,12 @@ export function ReportsPage() {
               <p className={retailPageStyles.chartTitle}>{copy.sales.salesChart}</p>
               <DeferredChart>
                 <RetailSalesComparisonChart
-                  currentLabel={getCurrentSeriesLabel(
-                    selectedPreset,
-                    languageCode,
-                  )}
+                  currentLabel={rangeLabel}
                   currentReport={salesReport}
                   emptyDescription={
                     languageCode === 'en'
-                      ? 'Once the selected range has sales, this chart will compare it with the previous period.'
-                      : 'Cuando el rango seleccionado tenga ventas, esta gráfica comparará el periodo actual contra el anterior.'
+                      ? 'Sales for the selected dates will appear here when available.'
+                      : 'Aquí aparecen las ventas registradas en las fechas consultadas.'
                   }
                   emptyTitle={
                     languageCode === 'en'
@@ -869,11 +869,7 @@ export function ReportsPage() {
                       : 'Todavía no hay detalle de ventas'
                   }
                   languageCode={languageCode}
-                  previousLabel={getPreviousSeriesLabel(
-                    selectedPreset,
-                    anchorDateValue,
-                    languageCode,
-                  )}
+                  previousLabel={formatReportRangeLabel(previousFilters, languageCode)}
                   previousReport={previousSalesReport}
                 />
               </DeferredChart>
@@ -885,25 +881,25 @@ export function ReportsPage() {
               </div>
 
               <div className={retailStyles.tableScroller}>
-                <table className={retailStyles.table}>
-                  <thead>
-                    <tr>
-                      <th>{languageCode === 'en' ? 'Product' : 'Producto'}</th>
-                      <th>{copy.sales.productsRevenue}</th>
-                      <th>{copy.sales.productsQuantity}</th>
+                <table aria-label={copy.sales.products} className={`${retailStyles.table} ${retailPageStyles.responsiveTable}`} role="table">
+                  <thead role="rowgroup">
+                    <tr role="row">
+                      <th role="columnheader" scope="col">{languageCode === 'en' ? 'Product' : 'Producto'}</th>
+                      <th role="columnheader" scope="col">{copy.sales.productsRevenue}</th>
+                      <th role="columnheader" scope="col">{copy.sales.productsQuantity}</th>
                     </tr>
                   </thead>
-                  <tbody>
+                  <tbody role="rowgroup">
                     {(topProductsReport?.items ?? []).length > 0 ? (
                       (topProductsReport?.items ?? []).map((item, index) => {
                         const productTrend = calculatePercentChange(
-                          previousProductRevenueById.get(item.productId) ?? 0,
+                          previousProductRevenueById.get(item.productId),
                           item.revenue,
                         )
 
                         return (
-                          <tr key={item.productId}>
-                            <td>
+                          <tr role="row" key={item.productId}>
+                            <td role="cell" data-label={languageCode === 'en' ? 'Product' : 'Producto'}>
                               <div className={retailPageStyles.productCell}>
                                 <span className={retailPageStyles.productThumb}>
                                   {item.name.charAt(0).toUpperCase()}
@@ -920,21 +916,19 @@ export function ReportsPage() {
                                 ) : null}
                               </div>
                             </td>
-                            <td>
+                            <td role="cell" data-label={copy.sales.productsRevenue}>
                               <div className={retailPageStyles.amountWithTrend}>
                                 <span>{formatRetailCurrency(item.revenue, languageCode)}</span>
-                                <span className={retailPageStyles.trendBadge} data-direction={productTrend < 0 ? "down" : productTrend > 0 ? "up" : "flat"}>
-                                  {formatRetailTrend(productTrend, languageCode)}
-                                </span>
+                                <ReportTrend value={productTrend} languageCode={languageCode} />
                               </div>
                             </td>
-                            <td>{item.quantitySold.toString()}</td>
+                            <td role="cell" data-label={copy.sales.productsQuantity}>{item.quantitySold.toString()}</td>
                           </tr>
                         )
                       })
                     ) : (
-                      <tr>
-                        <td colSpan={3}>
+                      <tr role="row">
+                        <td role="cell" colSpan={3}>
                           <RetailEmptyState
                             title={copy.common.empty}
                             description={rangeLabel}
@@ -949,7 +943,7 @@ export function ReportsPage() {
           </>
         ) : null}
 
-        {retailTab === 'expenses' ? (
+        {reportsOverview && retailTab === 'expenses' ? (
           <>
             <div className={retailPageStyles.summaryGrid}>
               <RetailStatCard
@@ -1050,28 +1044,28 @@ export function ReportsPage() {
                 <p className={retailStyles.tableTitle}>{copy.expenses.categories}</p>
               </div>
               <div className={retailStyles.tableScroller}>
-                <table className={retailStyles.table}>
-                  <thead>
-                    <tr>
-                      <th>{languageCode === 'en' ? 'Category' : 'Categoría'}</th>
-                      <th>{languageCode === 'en' ? 'Records' : 'Registros'}</th>
-                      <th>{languageCode === 'en' ? 'Total' : 'Total'}</th>
+                <table aria-label={copy.expenses.categories} className={`${retailStyles.table} ${retailPageStyles.responsiveTable}`} role="table">
+                  <thead role="rowgroup">
+                    <tr role="row">
+                      <th role="columnheader" scope="col">{languageCode === 'en' ? 'Category' : 'Categoría'}</th>
+                      <th role="columnheader" scope="col">{languageCode === 'en' ? 'Records' : 'Registros'}</th>
+                      <th role="columnheader" scope="col">Total</th>
                     </tr>
                   </thead>
-                  <tbody>
+                  <tbody role="rowgroup">
                     {expensesReport.categories.length > 0 ? (
                       expensesReport.categories.map((category) => (
-                        <tr key={category.categoryId ?? category.name}>
-                          <td className={retailPageStyles.tableCellStrong}>
+                        <tr role="row" key={category.categoryId ?? category.name}>
+                          <td role="cell" data-label={languageCode === 'en' ? 'Category' : 'Categoría'} className={retailPageStyles.tableCellStrong}>
                             {category.name}
                           </td>
-                          <td>{category.count.toString()}</td>
-                          <td>{formatReportCurrency(category.total, languageCode)}</td>
+                          <td role="cell" data-label={languageCode === 'en' ? 'Records' : 'Registros'}>{category.count.toString()}</td>
+                          <td role="cell" data-label="Total">{formatReportCurrency(category.total, languageCode)}</td>
                         </tr>
                       ))
                     ) : (
-                      <tr>
-                        <td colSpan={3}>
+                      <tr role="row">
+                        <td role="cell" colSpan={3}>
                           <RetailEmptyState
                             title={copy.common.empty}
                             description={rangeLabel}
@@ -1086,7 +1080,7 @@ export function ReportsPage() {
           </>
         ) : null}
 
-        {retailTab === 'employees' ? (
+        {reportsOverview && retailTab === 'employees' ? (
           <>
             <div className={retailPageStyles.summaryGrid}>
               <RetailStatCard
@@ -1133,29 +1127,29 @@ export function ReportsPage() {
                 <p className={retailStyles.tableTitle}>{copy.employees.table}</p>
               </div>
               <div className={retailStyles.tableScroller}>
-                <table className={retailStyles.table}>
-                  <thead>
-                    <tr>
-                      <th>{languageCode === 'en' ? 'Employee' : 'Empleado'}</th>
-                      <th>{languageCode === 'en' ? 'Role' : 'Rol'}</th>
-                      <th>{languageCode === 'en' ? 'Sales' : 'Ventas'}</th>
-                      <th>{languageCode === 'en' ? 'Average ticket' : 'Ticket promedio'}</th>
-                      <th>{languageCode === 'en' ? 'Expenses' : 'Gastos'}</th>
+                <table aria-label={copy.employees.table} className={`${retailStyles.table} ${retailPageStyles.responsiveTable}`} role="table">
+                  <thead role="rowgroup">
+                    <tr role="row">
+                      <th role="columnheader" scope="col">{languageCode === 'en' ? 'Employee' : 'Empleado'}</th>
+                      <th role="columnheader" scope="col">{languageCode === 'en' ? 'Role' : 'Rol'}</th>
+                      <th role="columnheader" scope="col">{languageCode === 'en' ? 'Sales' : 'Ventas'}</th>
+                      <th role="columnheader" scope="col">{languageCode === 'en' ? 'Average ticket' : 'Ticket promedio'}</th>
+                      <th role="columnheader" scope="col">{languageCode === 'en' ? 'Expenses' : 'Gastos'}</th>
                     </tr>
                   </thead>
-                  <tbody>
+                  <tbody role="rowgroup">
                     {employeesReport.employees.length > 0 ? (
                       employeesReport.employees.map((employee) => (
-                        <tr key={employee.userId}>
-                          <td className={retailPageStyles.tableCellStrong}>
+                        <tr role="row" key={employee.userId}>
+                          <td role="cell" data-label={languageCode === 'en' ? 'Employee' : 'Empleado'} className={retailPageStyles.tableCellStrong}>
                             {employee.name}
                           </td>
-                          <td className={retailPageStyles.mutedValue}>
+                          <td role="cell" data-label={languageCode === 'en' ? 'Role' : 'Rol'} className={retailPageStyles.mutedValue}>
                             {formatRole(employee.role, languageCode)}
                           </td>
-                          <td>{formatReportCurrency(employee.totalSales, languageCode)}</td>
-                          <td>{formatReportCurrency(employee.averageTicket, languageCode)}</td>
-                          <td>
+                          <td role="cell" data-label={languageCode === 'en' ? 'Sales' : 'Ventas'}>{formatReportCurrency(employee.totalSales, languageCode)}</td>
+                          <td role="cell" data-label={languageCode === 'en' ? 'Average ticket' : 'Ticket promedio'}>{formatReportCurrency(employee.averageTicket, languageCode)}</td>
+                          <td role="cell" data-label={languageCode === 'en' ? 'Expenses' : 'Gastos'}>
                             {formatReportCurrency(
                               employee.totalExpensesRegistered,
                               languageCode,
@@ -1164,8 +1158,8 @@ export function ReportsPage() {
                         </tr>
                       ))
                     ) : (
-                      <tr>
-                        <td colSpan={5}>
+                      <tr role="row">
+                        <td role="cell" colSpan={5}>
                           <RetailEmptyState
                             title={copy.common.empty}
                             description={rangeLabel}

@@ -130,7 +130,7 @@
   gap: 0.35rem;
   border: 1px solid #d7e1ee;
   border-radius: 0.95rem;
-  background: rgba(247, 249, 252, 0.96);
+  background: var(--ui-surface-muted);
   padding: 0.35rem;
   backdrop-filter: blur(0.75rem);
 }
@@ -153,13 +153,28 @@
   cursor: pointer;
 }
 
+.detailPanel {
+  display: grid;
+  gap: 1rem;
+  min-width: 0;
+}
+
+.detailTabs button:hover:not([aria-selected="true"]) {
+  background: var(--ui-surface);
+  color: var(--ui-primary-strong);
+}
+
+.detailPanel:focus-visible {
+  border-radius: var(--ui-radius-md);
+}
+
 .detailTabs button svg {
   width: 1rem;
   height: 1rem;
   flex: 0 0 auto;
 }
 
-.detailTabs button span {
+.detailTabs button strong {
   min-width: 1.45rem;
   border-radius: 999px;
   background: #e6ebf2;
@@ -170,12 +185,12 @@
 }
 
 .detailTabs .detailTabActive {
-  background: #215b9d;
-  color: #ffffff;
+  background: var(--ui-primary);
+  color: var(--ui-text-on-color);
   box-shadow: 0 0.3rem 0.7rem rgba(33, 91, 157, 0.16);
 }
 
-.detailTabs .detailTabActive span {
+.detailTabs .detailTabActive strong {
   background: rgba(255, 255, 255, 0.18);
   color: #ffffff;
 }
@@ -283,7 +298,7 @@
   gap: 1rem;
   border: 1px solid #d7e1ee;
   border-radius: 1rem;
-  background: linear-gradient(135deg, #f7faff 0%, #ffffff 100%);
+  background: linear-gradient(125deg, var(--ui-accent-soft), var(--ui-surface) 78%);
   padding: 1rem;
 }
 
@@ -1332,7 +1347,7 @@
     padding-inline: 0.35rem;
   }
 
-  .detailTabs button span { min-width: 1.2rem; padding-inline: 0.3rem; }
+  .detailTabs button strong { min-width: 1.2rem; padding-inline: 0.3rem; }
 
   .promiseFields {
     grid-template-columns: 1fr;

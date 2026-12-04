@@ -5,6 +5,7 @@ import styles from "./BrandLogo.module.css";
 type BrandLogoProps = {
   brand?: string;
   className?: string;
+  decorative?: boolean;
   size?: "sm" | "md" | "lg";
   tagline?: string;
   variant?: "default" | "mark";
@@ -14,6 +15,7 @@ type BrandLogoProps = {
 export function BrandLogo({
   brand = "Cashgo",
   className,
+  decorative = false,
   size = "md",
   tagline,
   variant = "default",
@@ -23,7 +25,8 @@ export function BrandLogo({
 
   return (
     <div
-      aria-label={brand}
+      aria-hidden={decorative || undefined}
+      aria-label={decorative ? undefined : brand}
       className={joinClassNames(
         styles.logo,
         styles[size],

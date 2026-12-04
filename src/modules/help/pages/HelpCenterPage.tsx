@@ -89,7 +89,12 @@ export function HelpCenterPage() {
 
     if (window.matchMedia("(max-width: 1080px)").matches) {
       window.requestAnimationFrame(() => {
-        viewerRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+        const viewer = viewerRef.current;
+        viewer?.focus({ preventScroll: true });
+        viewer?.scrollIntoView({
+          behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth",
+          block: "start",
+        });
       });
     }
   }
@@ -151,9 +156,16 @@ export function HelpCenterPage() {
           />
         </label>
 
-        <div className={styles.categories} aria-label="Categorías" role="list">
+        <label className={styles.mobileCategory}>
+          <span>Categoría</span>
+          <select value={category} onChange={(event) => setCategory(event.target.value)}>
+            {categories.map((option) => <option key={option}>{option}</option>)}
+          </select>
+        </label>
+        <div className={styles.categories} aria-label="Categorías" role="group">
           {categories.map((categoryOption) => (
             <button
+              aria-pressed={category === categoryOption}
               className={joinClassNames(
                 styles.categoryChip,
                 category === categoryOption && styles.categoryChipActive,
@@ -175,7 +187,7 @@ export function HelpCenterPage() {
               <p className={styles.sectionEyebrow}>Biblioteca</p>
               <h2 id="tutorial-library-title">Guías por módulo</h2>
             </div>
-            <span className={styles.resultCount}>{filteredGuides.length} resultados</span>
+            <span className={styles.resultCount} role="status">{filteredGuides.length} {filteredGuides.length === 1 ? "resultado" : "resultados"}</span>
           </div>
 
           {filteredGuides.length > 0 ? (
@@ -244,7 +256,7 @@ export function HelpCenterPage() {
           )}
         </section>
 
-        <aside className={styles.viewer} ref={viewerRef} aria-label="Tutorial seleccionado">
+        <aside className={styles.viewer} ref={viewerRef} aria-label="Tutorial seleccionado" tabIndex={-1}>
           <div className={styles.videoFrame}>
             <video
               controls

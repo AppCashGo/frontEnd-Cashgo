@@ -800,3 +800,9 @@
   .permissionsModal { padding: 0.85rem; }
   .modalBackdrop { padding: 0.55rem; }
 }
+
+@media (max-width: 440px) {
+  .roleSelectButton, .roleSelectValue { gap: .5rem; }
+  .roleSelectCopy strong { white-space: normal; overflow-wrap: anywhere; }
+  .roleSelectIcon { width: 2rem; height: 2rem; flex-basis: 2rem; }
+}

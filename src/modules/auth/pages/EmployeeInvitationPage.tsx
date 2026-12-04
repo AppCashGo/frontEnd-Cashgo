@@ -1,52 +1,12 @@
-import { useId, useState, type FormEvent } from "react";
+import { useState, type FormEvent } from "react";
 import { Link, useLocation } from "react-router-dom";
 import { useMutation } from "@tanstack/react-query";
-import { Eye, EyeOff, KeyRound, ShieldCheck } from "lucide-react";
+import { KeyRound, Link2Off, ShieldCheck } from "lucide-react";
 import { acceptEmployeeInvitation } from "@/modules/auth/services/auth-api";
-import { BrandLogo } from "@/shared/components/brand/BrandLogo";
+import { AccessPasswordField } from "@/modules/auth/components/AccessPasswordField";
+import { PublicAccessLayout } from "@/shared/components/layout/PublicAccessLayout";
 import { getErrorMessage } from "@/shared/utils/get-error-message";
 import styles from "@/modules/auth/components/LoginForm.module.css";
-import pageStyles from "./AuthPage.module.css";
-
-function InvitationPasswordField({ label, visibilityLabel, value, disabled, onChange }: {
-  label: string;
-  visibilityLabel: string;
-  value: string;
-  disabled: boolean;
-  onChange: (value: string) => void;
-}) {
-  const id = useId();
-  const [visible, setVisible] = useState(false);
-
-  return (
-    <div className={styles.field}>
-      <label className={styles.label} htmlFor={id}>{label}</label>
-      <div className={styles.passwordField}>
-        <input
-          autoComplete="new-password"
-          className={styles.input}
-          disabled={disabled}
-          id={id}
-          maxLength={72}
-          minLength={8}
-          required
-          type={visible ? "text" : "password"}
-          value={value}
-          onChange={(event) => onChange(event.target.value)}
-        />
-        <button
-          aria-controls={id}
-          aria-label={`${visible ? "Ocultar" : "Mostrar"} ${visibilityLabel}`}
-          disabled={disabled}
-          type="button"
-          onClick={() => setVisible((current) => !current)}
-        >
-          {visible ? <EyeOff aria-hidden="true" /> : <Eye aria-hidden="true" />}
-        </button>
-      </div>
-    </div>
-  );
-}
 
 export function EmployeeInvitationPage() {
   const token = useLocation().hash.slice(1);
@@ -71,14 +31,13 @@ export function EmployeeInvitationPage() {
   }
 
   return (
-    <main className={pageStyles.loginLayout}>
+    <PublicAccessLayout>
       <section className={styles.card}>
-        <BrandLogo brand="CashGo" size="md" />
         <header className={styles.header}>
           <span className={styles.stageIcon}>
-            {invitation.isSuccess ? <ShieldCheck aria-hidden="true" /> : <KeyRound aria-hidden="true" />}
+            {invitation.isSuccess ? <ShieldCheck aria-hidden="true" /> : validToken ? <KeyRound aria-hidden="true" /> : <Link2Off aria-hidden="true" />}
           </span>
-          <h1 className={styles.title}>{invitation.isSuccess ? "Tu acceso está listo" : "Activa tu acceso a CashGo"}</h1>
+          <h1 className={styles.title} aria-live="polite">{invitation.isSuccess ? "Tu acceso está listo" : "Activa tu acceso a CashGo"}</h1>
           <p className={styles.description}>
             {invitation.isSuccess
               ? `Ingresa con ${invitation.data.email} y la contraseña que acabas de crear.`
@@ -89,19 +48,23 @@ export function EmployeeInvitationPage() {
           <Link className={styles.primaryButton} to="/auth?method=password">Iniciar sesión</Link>
         ) : validToken ? (
           <form className={styles.form} onSubmit={submit}>
-            <InvitationPasswordField
+            <AccessPasswordField
               label="Contraseña"
-              visibilityLabel="contraseña"
+              showLabel="Mostrar contraseña"
+              hideLabel="Ocultar contraseña"
               value={password}
+              minLength={8}
               disabled={invitation.isPending}
-              onChange={setPassword}
+              onChange={(value) => { setPassword(value); setMismatch(false); }}
             />
-            <InvitationPasswordField
+            <AccessPasswordField
               label="Repite la contraseña"
-              visibilityLabel="confirmación de contraseña"
+              showLabel="Mostrar confirmación de contraseña"
+              hideLabel="Ocultar confirmación de contraseña"
               value={confirmation}
+              minLength={8}
               disabled={invitation.isPending}
-              onChange={setConfirmation}
+              onChange={(value) => { setConfirmation(value); setMismatch(false); }}
             />
             {mismatch || invitation.error ? (
               <p role="alert" className={styles.errorBanner}>
@@ -113,9 +76,12 @@ export function EmployeeInvitationPage() {
             </button>
           </form>
         ) : (
-          <p className={styles.errorBanner} role="alert">La invitación no es válida. Pide una nueva al propietario.</p>
+          <>
+            <p className={styles.errorBanner} role="alert">La invitación no es válida. Pide una nueva al propietario.</p>
+            <Link className={styles.inlineAction} to="/auth?method=password">Volver a iniciar sesión</Link>
+          </>
         )}
       </section>
-    </main>
+    </PublicAccessLayout>
   );
 }

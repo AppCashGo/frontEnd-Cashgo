@@ -185,3 +185,8 @@
     margin: 0;
   }
 }
+
+.detailButton {
+  padding: .35rem .5rem; border: 1px solid var(--ui-border); border-radius: var(--ui-radius-sm);
+  background: var(--ui-primary-soft); color: var(--ui-primary-strong); font: inherit; font-weight: 750; cursor: pointer;
+}

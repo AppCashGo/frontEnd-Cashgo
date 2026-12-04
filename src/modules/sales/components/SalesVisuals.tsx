@@ -49,7 +49,7 @@ export function SalesBusinessMark({ logoUrl }: { logoUrl?: string | null }) {
       onError={() => setFailedSrc(src)}
     />
   ) : (
-    <BrandLogo className={styles.businessMark} size="sm" variant="mark" />
+    <BrandLogo className={styles.businessMark} decorative size="sm" variant="mark" />
   )
 }
 

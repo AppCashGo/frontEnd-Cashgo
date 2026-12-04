@@ -389,8 +389,8 @@ export function QuotesPage() {
           </div>
         ) : null}
 
-        {actionError ? (
-          <div className={styles.errorBanner}>{actionError}</div>
+        {actionError && !selectedQuotationId ? (
+          <div className={styles.errorBanner} role="alert">{actionError}</div>
         ) : null}
 
         <div className={`${retailStyles.filtersRow} ${styles.filtersRow}`}>
@@ -399,6 +399,7 @@ export function QuotesPage() {
           >
             <input
               className={retailStyles.input}
+              aria-label={copy.searchPlaceholder}
               placeholder={copy.searchPlaceholder}
               type="search"
               value={searchValue}
@@ -410,6 +411,7 @@ export function QuotesPage() {
             className={`${retailStyles.selectField} ${styles.selectField}`}
           >
             <SearchableSelect
+              aria-label={languageCode === "en" ? "Customer" : "Cliente"}
               className={retailStyles.select}
               value={selectedCustomerId}
               onChange={(event) => setSelectedCustomerId(event.target.value)}
@@ -427,6 +429,7 @@ export function QuotesPage() {
             className={`${retailStyles.selectField} ${styles.selectField}`}
           >
             <SearchableSelect
+              aria-label={languageCode === "en" ? "Quotation status" : "Estado de la cotización"}
               className={retailStyles.select}
               value={selectedStatus}
               onChange={(event) =>
@@ -445,29 +448,32 @@ export function QuotesPage() {
         </div>
 
         <section className={retailStyles.tableCard}>
-          <div className={retailStyles.tableScroller}>
-            <table className={retailStyles.table}>
-              <thead>
-                <tr>
-                  <th>{copy.columns.customer}</th>
-                  <th>{copy.columns.phone}</th>
-                  <th>{copy.columns.concept}</th>
-                  <th>{copy.columns.status}</th>
-                  <th>{copy.columns.total}</th>
-                  <th>{copy.columns.actions}</th>
-                </tr>
-              </thead>
-              <tbody>
-                {quotationsQuery.isPending ? (
-                  <tr>
-                    <td className={styles.loadingCell} colSpan={6}>
-                      {copy.loadingList}
-                    </td>
+          {quotationsQuery.isPending ? (
+            <p className={styles.loadingCell} role="status">{copy.loadingList}</p>
+          ) : quotations.length === 0 ? (
+            <RetailEmptyState
+              icon={<FileText aria-hidden="true" />}
+              description={copy.emptyDescription}
+              title={copy.emptyTitle}
+              action={<AppButton startIcon={<Plus aria-hidden="true" />} onClick={openCreatePage}>{copy.createButton}</AppButton>}
+            />
+          ) : (
+            <div className={retailStyles.tableScroller}>
+              <table aria-label={copy.pageTitle} className={`${retailStyles.table} ${styles.quotesTable}`} role="table">
+                <thead role="rowgroup">
+                  <tr role="row">
+                    <th role="columnheader" scope="col">{copy.columns.customer}</th>
+                    <th role="columnheader" scope="col">{copy.columns.phone}</th>
+                    <th role="columnheader" scope="col">{copy.columns.concept}</th>
+                    <th role="columnheader" scope="col">{copy.columns.status}</th>
+                    <th role="columnheader" scope="col">{copy.columns.total}</th>
+                    <th role="columnheader" scope="col">{copy.columns.actions}</th>
                   </tr>
-                ) : quotations.length > 0 ? (
-                  quotations.map((quotation) => (
-                    <tr key={quotation.id}>
-                      <td>
+                </thead>
+                <tbody role="rowgroup">
+                  {quotations.map((quotation) => (
+                    <tr key={quotation.id} role="row">
+                      <td data-label={copy.columns.customer} role="cell">
                         <div className={styles.customerCell}>
                           <strong>
                             {quotation.customer?.name ?? copy.noCustomer}
@@ -475,12 +481,12 @@ export function QuotesPage() {
                           <span>{quotation.fullNumber}</span>
                         </div>
                       </td>
-                      <td>{quotation.customer?.phone ?? copy.noPhone}</td>
-                      <td>
+                      <td data-label={copy.columns.phone} role="cell">{quotation.customer?.phone ?? copy.noPhone}</td>
+                      <td data-label={copy.columns.concept} role="cell">
                         {getQuotationConceptLabel(quotation, languageCode) ??
                           copy.conceptFallback}
                       </td>
-                      <td>
+                      <td data-label={copy.columns.status} role="cell">
                         <span
                           className={`${styles.statusPill} ${getStatusClassName(
                             quotation.status,
@@ -492,7 +498,7 @@ export function QuotesPage() {
                           )}
                         </span>
                       </td>
-                      <td>
+                      <td data-label={copy.columns.total} role="cell">
                         <div className={styles.totalCell}>
                           <strong>
                             {formatQuotationCurrency(
@@ -508,7 +514,7 @@ export function QuotesPage() {
                           </span>
                         </div>
                       </td>
-                      <td>
+                      <td data-label={copy.columns.actions} role="cell">
                         <AppButton
                           size="sm"
                           startIcon={<Eye size={16} strokeWidth={2.4} />}
@@ -523,22 +529,11 @@ export function QuotesPage() {
                         </AppButton>
                       </td>
                     </tr>
-                  ))
-                ) : (
-                  <tr>
-                    <td colSpan={6}>
-                      <RetailEmptyState
-                        icon={<FileText aria-hidden="true" />}
-                        description={copy.emptyDescription}
-                        title={copy.emptyTitle}
-                        action={<AppButton startIcon={<Plus aria-hidden="true" />} onClick={openCreatePage}>{copy.createButton}</AppButton>}
-                      />
-                    </td>
-                  </tr>
-                )}
-              </tbody>
-            </table>
-          </div>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
         </section>
 
         <QuotationCreatedDrawer
@@ -554,6 +549,8 @@ export function QuotesPage() {
         />
 
         <QuotationDetailDrawer
+          errorMessage={detailQuery.isError ? getErrorMessage(detailQuery.error, copy.detailMissing) : actionError}
+          onRetry={() => void detailQuery.refetch()}
           isLoading={detailQuery.isPending}
           isOpen={selectedQuotationId !== null}
           isWorking={isWorking}

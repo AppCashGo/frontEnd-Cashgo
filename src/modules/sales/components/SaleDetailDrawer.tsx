@@ -431,28 +431,28 @@ export function SaleDetailDrawer({
           <section className={styles.section}>
             <h3 className={styles.sectionTitle}><PackageOpen aria-hidden="true" /> Productos</h3>
             <div className={styles.tableScroller}>
-              <table className={styles.table}>
-                <thead>
-                  <tr>
-                    <th>Producto</th>
-                    <th>Cantidad</th>
-                    <th>Precio unitario</th>
-                    <th>Subtotal</th>
+              <table aria-label="Productos de la venta" className={styles.table} role="table">
+                <thead role="rowgroup">
+                  <tr role="row">
+                    <th role="columnheader" scope="col">Producto</th>
+                    <th role="columnheader" scope="col">Cantidad</th>
+                    <th role="columnheader" scope="col">Precio unitario</th>
+                    <th role="columnheader" scope="col">Subtotal</th>
                   </tr>
                 </thead>
-                <tbody>
+                <tbody role="rowgroup">
                   {sale.items.map((item) => (
-                    <tr key={item.id}>
-                      <td>
+                    <tr key={item.id} role="row">
+                      <td data-label="Producto" role="cell">
                         <strong>{item.product.name}</strong>
                         {item.product.sku ? <small>SKU {item.product.sku}</small> : null}
                       </td>
-                      <td>
+                      <td data-label="Cantidad" role="cell">
                         {item.quantity}
                         {item.returnedQuantity > 0 && <small>{item.returnedQuantity} devuelta(s)</small>}
                       </td>
-                      <td>{formatCurrency(item.price)}</td>
-                      <td>{formatCurrency(item.price * item.quantity)}</td>
+                      <td data-label="Precio unitario" role="cell">{formatCurrency(item.price)}</td>
+                      <td data-label="Subtotal" role="cell">{formatCurrency(item.price * item.quantity)}</td>
                     </tr>
                   ))}
                 </tbody>

@@ -1,9 +1,10 @@
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import {
   AlertCircle,
   Download,
   FileSpreadsheet,
-  UploadCloud,
+  Search,
+  FileUp,
   X,
 } from 'lucide-react'
 import { AppButton } from '@/shared/components/ui/AppButton'
@@ -47,6 +48,7 @@ export function ProductImportPanel({
   const language = useLanguageStore((state) => state.code)
   const templateCopy = productImportTemplateCopy[language]
   const fileInput = useRef<HTMLInputElement>(null)
+  const resultHeading = useRef<HTMLHeadingElement>(null)
   const readingId = useRef(0)
   const submitting = useRef(false)
   const [fileName, setFileName] = useState('')
@@ -54,6 +56,7 @@ export function ProductImportPanel({
   const [dragging, setDragging] = useState(false)
   const [rows, setRows] = useState<ProductImportRowInput[]>([])
   const [issues, setIssues] = useState<string[]>([])
+  const [query, setQuery] = useState('')
   const [visibleRows, setVisibleRows] = useState(previewSize)
   const [result, setResult] = useState<ProductImportResult>()
   const [submitError, setSubmitError] = useState('')
@@ -61,6 +64,19 @@ export function ProductImportPanel({
   const [downloading, setDownloading] = useState(false)
   const canImport =
     rows.length > 0 && !issues.length && !reading && !isImporting && !result
+  const search = normalizePreviewText(query.trim())
+  const matchingRows = search
+    ? rows.filter((row) =>
+        [row.name, row.sku, row.barcode].some((value) =>
+          value && normalizePreviewText(value).includes(search),
+        ),
+      )
+    : rows
+  const stage = result ? 2 : rows.length ? 1 : 0
+
+  useEffect(() => {
+    if (result) resultHeading.current?.focus()
+  }, [result])
 
   function clear() {
     readingId.current += 1
@@ -68,6 +84,7 @@ export function ProductImportPanel({
     setFileName('')
     setRows([])
     setIssues([])
+    setQuery('')
     setVisibleRows(previewSize)
     setResult(undefined)
     setSubmitError('')
@@ -142,6 +159,19 @@ export function ProductImportPanel({
 
   return (
     <div className={styles.panel} aria-busy={reading || isImporting}>
+      <ol aria-label="Pasos de la carga" className={styles.steps}>
+        {['Archivo', 'Vista previa', 'Resultado'].map((label, index) => (
+          <li
+            aria-current={index === stage ? 'step' : undefined}
+            className={styles.step}
+            data-complete={index < stage}
+            key={label}
+          >
+            <span aria-hidden="true">{index + 1}</span>
+            {label}
+          </li>
+        ))}
+      </ol>
       <div className={styles.toolbar}>
         <p>
           Prepara hasta <strong>{MAX_PRODUCT_IMPORT_ROWS} productos</strong> por
@@ -201,9 +231,10 @@ export function ProductImportPanel({
         <div className={styles.fileActions}>
           <AppButton
             size="sm"
+            className={fileName ? styles.changeFileButton : undefined}
             variant={fileName ? 'secondary' : 'primary'}
             disabled={isImporting}
-            startIcon={<UploadCloud aria-hidden="true" />}
+            startIcon={<FileUp aria-hidden="true" />}
             onClick={() => fileInput.current?.click()}
           >
             {fileName ? 'Cambiar archivo' : 'Elegir archivo'}
@@ -272,7 +303,7 @@ export function ProductImportPanel({
       {result ? (
         <section className={styles.section}>
           <div className={styles.success} role="status">
-            <h3>
+            <h3 ref={resultHeading} tabIndex={-1}>
               <ConfirmationArtwork kind="inventory" /> Importación completada
             </h3>
             <dl>
@@ -315,54 +346,89 @@ export function ProductImportPanel({
               {rows.length === 1 ? 'fila válida' : 'filas válidas'}
             </span>
           </div>
-          <ul className={styles.rows}>
-            {rows.slice(0, visibleRows).map((row) => (
-              <li className={styles.previewRow} key={row.rowNumber}>
-                <div className={styles.product}>
-                  <strong>{row.name}</strong>
-                  <span>
-                    Fila {row.rowNumber}
-                    {row.sku ? ` · SKU ${row.sku}` : ''}
-                    {row.barcode ? ` · Código ${row.barcode}` : ''}
-                  </span>
-                </div>
-                <div>
-                  <span>Precio</span>
-                  <strong>{priceFormat.format(row.price)}</strong>
-                </div>
-                <div>
-                  <span>Existencias</span>
-                  <strong>{row.stock}</strong>
-                </div>
-                {row.description ||
-                row.cost !== undefined ||
-                row.minStock !== undefined ||
-                row.unit ||
-                row.isActive !== undefined ? (
-                  <details className={styles.rowDetails}>
-                    <summary>Más datos</summary>
-                    {row.description ? <span>{row.description}</span> : null}
-                    {row.cost !== undefined ? (
-                      <span>Costo: {priceFormat.format(row.cost)}</span>
-                    ) : null}
-                    {row.minStock !== undefined ? (
-                      <span>Stock mínimo: {row.minStock}</span>
-                    ) : null}
-                    {row.unit ? (
-                      <span>Unidad: {getProductUnitLabel(row.unit)}</span>
-                    ) : null}
-                    {row.isActive !== undefined ? (
-                      <span>
-                        Estado: {row.isActive ? 'Activo' : 'Inactivo'}
-                      </span>
-                    ) : null}
-                  </details>
-                ) : null}
-              </li>
-            ))}
-          </ul>
+          {rows.length > 1 ? (
+            <div className={styles.previewFilter}>
+              <label className="ui-field-group">
+                <Search aria-hidden="true" />
+                <input
+                  aria-label="Buscar en la vista previa"
+                  placeholder="Nombre, SKU o código de barras"
+                  type="search"
+                  value={query}
+                  onChange={(event) => {
+                    setQuery(event.target.value)
+                    setVisibleRows(previewSize)
+                  }}
+                />
+              </label>
+              {search ? (
+                <p aria-live="polite">
+                  {matchingRows.length} de {rows.length} filas visibles. Se importará el archivo completo.
+                </p>
+              ) : null}
+            </div>
+          ) : null}
+          {matchingRows.length === 0 ? (
+            <div className={styles.previewEmpty}>
+              <p>Ninguna fila coincide con la búsqueda.</p>
+              <AppButton
+                size="sm"
+                variant="secondary"
+                onClick={() => setQuery('')}
+              >
+                Limpiar búsqueda
+              </AppButton>
+            </div>
+          ) : (
+            <ul className={styles.rows}>
+              {matchingRows.slice(0, visibleRows).map((row) => (
+                <li className={styles.previewRow} key={row.rowNumber}>
+                  <div className={styles.product}>
+                    <strong>{row.name}</strong>
+                    <span>
+                      Fila {row.rowNumber}
+                      {row.sku ? ` · SKU ${row.sku}` : ''}
+                      {row.barcode ? ` · Código ${row.barcode}` : ''}
+                    </span>
+                  </div>
+                  <div>
+                    <span>Precio</span>
+                    <strong>{priceFormat.format(row.price)}</strong>
+                  </div>
+                  <div>
+                    <span>Existencias</span>
+                    <strong>{row.stock}</strong>
+                  </div>
+                  {row.description ||
+                  row.cost !== undefined ||
+                  row.minStock !== undefined ||
+                  row.unit ||
+                  row.isActive !== undefined ? (
+                    <details className={styles.rowDetails}>
+                      <summary>Más datos</summary>
+                      {row.description ? <span>{row.description}</span> : null}
+                      {row.cost !== undefined ? (
+                        <span>Costo: {priceFormat.format(row.cost)}</span>
+                      ) : null}
+                      {row.minStock !== undefined ? (
+                        <span>Stock mínimo: {row.minStock}</span>
+                      ) : null}
+                      {row.unit ? (
+                        <span>Unidad: {getProductUnitLabel(row.unit)}</span>
+                      ) : null}
+                      {row.isActive !== undefined ? (
+                        <span>
+                          Estado: {row.isActive ? 'Activo' : 'Inactivo'}
+                        </span>
+                      ) : null}
+                    </details>
+                  ) : null}
+                </li>
+              ))}
+            </ul>
+          )}
           <MoreRows
-            count={rows.length}
+            count={matchingRows.length}
             visible={visibleRows}
             onMore={() => setVisibleRows((current) => current + previewSize)}
           />
@@ -394,6 +460,10 @@ export function ProductImportPanel({
       ) : null}
     </div>
   )
+}
+
+function normalizePreviewText(value: string) {
+  return value.toLocaleLowerCase('es').normalize('NFD').replace(/\p{Diacritic}/gu, '')
 }
 
 function MoreRows({

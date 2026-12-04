@@ -1,0 +1,67 @@
+.finance, .board, .obligations { display: grid; min-width: 0; gap: .8rem; }
+.head, .chartHeader { display: flex; align-items: center; flex-wrap: wrap; justify-content: space-between; gap: .55rem; }
+.finance h2, .finance h3, .finance p { margin: 0; }
+.finance h2 { font-size: 1.1rem; }
+.head span, .chartHeader p, .finance small, .note { color: var(--ui-text-secondary); font-size: .77rem; }
+.control, .chartModes button {
+  min-height: 2.4rem; padding: .35rem .65rem; border: 1px solid var(--ui-border);
+  border-radius: var(--ui-radius-sm); background: var(--ui-surface); color: var(--ui-primary-strong);
+  font: inherit; font-size: .78rem; font-weight: 750; cursor: pointer;
+}
+.control[aria-pressed='true'], .chartModes button[aria-pressed='true'] {
+  background: var(--ui-accent-soft); color: var(--ui-accent-hover);
+}
+.hero { display: grid; grid-template-columns: 1.25fr 1fr 1fr; gap: .65rem; min-width: 0; }
+.balance, .stat {
+  display: grid; align-content: start; gap: .27rem; min-width: 0; padding: .95rem;
+  border: 1px solid var(--ui-border); border-radius: var(--ui-radius-lg);
+  color: var(--ui-text); background: var(--ui-surface);
+}
+.balance { background: var(--ui-workspace-gradient); color: var(--ui-workspace-text); border-color: var(--ui-workspace-edge); }
+.balance > svg, .stat > svg { width: 1.2rem; height: 1.2rem; margin-bottom: .15rem; }
+.stat[data-tone='in'] { background: #eef8f4; color: #105444; border-color: #c5e5da; }
+.stat[data-tone='out'] { background: #fff5ee; color: #813d20; border-color: #eed9cc; }
+.balance > span, .stat > span { font-weight: 750; font-size: .82rem; }
+.finance strong { overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+.balance strong, .stat strong { font-size: clamp(1.24rem, 3vw, 2rem); line-height: 1.25; }
+.balance small { color: var(--ui-workspace-muted); }
+.chart, .obligations { padding: .85rem; border: 1px solid var(--ui-border); border-radius: var(--ui-radius-lg); background: var(--ui-surface); }
+.chart { min-width: 0; }
+.chart h3 { display: flex; align-items: center; gap: .4rem; font-size: .98rem; }
+.chart h3 svg { width: 1rem; height: 1rem; color: var(--ui-accent); }
+.chartHeader p { margin-top: .24rem; }
+.chartModes { display: flex; flex-wrap: wrap; gap: .25rem; }
+.plot { height: 12.25rem; min-width: 0; }
+.legend { display: flex; flex-wrap: wrap; gap: 1rem; font-size: .75rem; }
+.legend span::before { content: ""; display: inline-block; width: .55rem; height: .55rem; margin-right: .3rem; border-radius: 50%; background: #087b67; }
+.legend span:nth-child(2)::before { background: #bf5b30; }
+.chartData { margin-top: .55rem; overflow: auto; font-size: .78rem; }
+.chartData summary { display: flex; gap: .3rem; align-items: center; cursor: pointer; color: var(--ui-primary-strong); }
+.chartData svg { width: .85rem; height: .85rem; }
+.chartData table { border-collapse: collapse; width: 100%; text-align: left; }
+.chartData :is(th,td) { padding: .35rem; border-bottom: 1px solid var(--ui-border); }
+.noFlow { margin-top: .75rem !important; padding: 1rem; border-radius: var(--ui-radius-md); background: var(--ui-surface-subtle); font-size: .85rem; }
+.note { padding-top: .55rem; }
+.obligations { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .55rem; }
+.obligations button {
+  display: grid; grid-template-columns: auto minmax(0,1fr); align-items: center; gap: .5rem; text-align: start;
+  padding: .6rem; border: 1px solid var(--ui-border); border-radius: var(--ui-radius-sm); background: var(--ui-surface-subtle);
+  color: var(--ui-primary-strong); font: inherit; font-size: .82rem; font-weight: 750; cursor: pointer;
+}
+.obligations button:hover { background: var(--ui-primary-soft); }
+.obligations button svg { width: 1rem; height: 1rem; }
+.sales { display: grid; align-content: start; gap: .3rem; padding: .6rem; border: 1px solid var(--ui-border); border-radius: var(--ui-radius-sm); font-size: .8rem; }
+.sales svg { width: 1rem; height: 1rem; color: var(--ui-primary-strong); }
+.obligations button strong, .obligations button small { grid-column: 2; }
+@media(max-width:680px) { .obligations { grid-template-columns: repeat(2,minmax(0,1fr)); } }
+.skeleton { display: grid; gap: .65rem; margin: .8rem 0; }
+.skeleton i { display: block; height: 2.5rem; border-radius: var(--ui-radius-md); background: var(--ui-primary-soft); animation: fade 1s alternate infinite; }
+.skeleton i:nth-child(2) { width: 83%; }
+.skeleton i:nth-child(3) { width: 63%; }
+@keyframes fade { from { opacity: .55 } to { opacity: 1 } }
+
+@media(max-width:650px) {
+  .hero { grid-template-columns: repeat(2,minmax(0,1fr)); }
+  .balance { grid-column: 1/-1; }
+  .balance, .stat { padding: .7rem; }
+}

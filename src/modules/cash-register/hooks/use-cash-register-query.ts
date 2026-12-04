@@ -114,9 +114,10 @@ export function useMovementsOverviewQuery(
   },
   enabled = true,
 ) {
+  const businessId = useAuthSessionStore((state) => state.user?.businessId);
   return useQuery({
-    queryKey: [...movementsOverviewQueryKey, input],
-    queryFn: () => getMovementsOverview(input),
+    queryKey: [...movementsOverviewQueryKey, businessId, input],
+    queryFn: () => getMovementsOverview(input, businessId),
     enabled,
   });
 }

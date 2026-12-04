@@ -1,8 +1,9 @@
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 import { Navigate, Outlet, useLocation } from "react-router-dom";
 import { useAuthSessionStore } from "@/modules/auth/hooks/use-auth-session-store";
 import { useBusinessPlan } from "@/modules/auth/hooks/use-business-plan";
 import {
+  getActiveBusiness,
   getActiveBusinessCategory,
   getActiveBusinessRole,
 } from "@/modules/auth/utils/get-active-business";
@@ -10,6 +11,7 @@ import {
   getModuleLandingPath,
   getModuleNavigationRoutes,
 } from "@/routes/module-navigation-routes";
+import { routePaths } from "@/routes/route-paths";
 import { Header } from "@/shared/components/layout/Header";
 import { Sidebar } from "@/shared/components/layout/Sidebar";
 import { ExperienceCenter } from "@/shared/components/experience/ExperienceCenter";
@@ -22,9 +24,11 @@ import styles from "./MainLayout.module.css";
 
 export function MainLayout() {
   const location = useLocation();
+  const mainRef = useRef<HTMLElement>(null);
   const { languageCode } = useAppTranslation();
   const user = useAuthSessionStore((state) => state.user);
   const plan = useBusinessPlan().data?.plan;
+  const businessName = getActiveBusiness(user)?.businessName ?? user?.businessName;
   const activeBusinessCategory = getActiveBusinessCategory(user);
   const activeBusinessRole = getActiveBusinessRole(user);
   const navigationPreset = useBusinessNavigationPreset();
@@ -38,6 +42,17 @@ export function MainLayout() {
   useEffect(() => {
     closeMobileSidebar();
   }, [closeMobileSidebar, location.pathname]);
+
+  useEffect(() => {
+    if (!isMobileSidebarOpen) return;
+    const desktop = window.matchMedia("(min-width: 992px)");
+    const closeOnDesktop = () => {
+      if (desktop.matches) closeMobileSidebar();
+    };
+    closeOnDesktop();
+    desktop.addEventListener("change", closeOnDesktop);
+    return () => desktop.removeEventListener("change", closeOnDesktop);
+  }, [closeMobileSidebar, isMobileSidebarOpen]);
 
   useEffect(() => {
     document.documentElement.lang = languageCode;
@@ -78,6 +93,14 @@ export function MainLayout() {
         isSidebarCollapsed && styles.shellCollapsed,
       )}
     >
+      <button
+        className={styles.skipLink}
+        type="button"
+        onClick={() => mainRef.current?.focus()}
+      >
+        {languageCode === "en" ? "Skip to content" : "Ir al contenido"}
+      </button>
+
       <Sidebar
         isCollapsed={isSidebarCollapsed}
         isMobileOpen={isMobileSidebarOpen}
@@ -85,7 +108,7 @@ export function MainLayout() {
       />
 
       <button
-        aria-label="Close navigation"
+        aria-label={languageCode === "en" ? "Close navigation" : "Cerrar navegación"}
         className={joinClassNames(
           styles.backdrop,
           isMobileSidebarOpen && styles.backdropVisible,
@@ -100,10 +123,17 @@ export function MainLayout() {
           isRetailPreset && styles.contentRetail,
         )}
       >
-        <Header />
+        <Header
+          businessName={businessName}
+          currentPage={location.pathname === routePaths.salesNew
+            ? (languageCode === "en" ? "Point of sale" : "Punto de venta")
+            : currentModule?.label}
+        />
 
         <main
           className={styles.main}
+          ref={mainRef}
+          tabIndex={-1}
         >
           <div
             className={joinClassNames(

@@ -44,7 +44,7 @@ export function RetailPageLayout({
         {actions ? <div className={styles.actions}>{actions}</div> : null}
       </header>
 
-      <main
+      <div
         className={joinClassNames(
           styles.body,
           bodyVariant === "flush" && styles.bodyFlush,
@@ -52,7 +52,7 @@ export function RetailPageLayout({
         )}
       >
         {children}
-      </main>
+      </div>
 
       {footer ? <footer className={styles.footer}>{footer}</footer> : null}
     </section>

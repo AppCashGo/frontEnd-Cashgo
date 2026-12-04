@@ -5,7 +5,7 @@
   display: flex;
   justify-content: flex-end;
   background: var(--ui-backdrop);
-  backdrop-filter: blur(7px);
+  backdrop-filter: blur(4px);
 }
 
 .drawer {
@@ -16,7 +16,7 @@
   background: var(--ui-surface);
   border-left: 1px solid var(--ui-border);
   box-shadow: -1.4rem 0 3.5rem rgba(15, 23, 42, 0.2);
-  animation: drawerEnter 200ms cubic-bezier(0.2, 0, 0, 1);
+  animation: drawerEnter 200ms var(--ui-ease-out);
 }
 
 .header {

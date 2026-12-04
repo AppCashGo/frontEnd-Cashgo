@@ -116,6 +116,20 @@ export function BillingPage() {
   const [isConfigurationOpen, setIsConfigurationOpen] = useState(false);
   const [isCreateInvoiceOpen, setIsCreateInvoiceOpen] = useState(false);
   const [params, setParams] = useSearchParams();
+  const isSandboxView = params.get("view") === "sandbox" || params.has("sandboxSale");
+
+  function showBillingView(sandbox: boolean) {
+    setParams((current) => {
+      const next = new URLSearchParams(current);
+      if (sandbox) next.set("view", "sandbox");
+      else {
+        next.delete("view");
+        next.delete("sandboxSale");
+      }
+      return next;
+    });
+  }
+
   const linkedInvoiceId = params.get("invoice");
   const selectedDocumentId = activeDocumentId ?? (linkedInvoiceId && /^[1-9]\d{0,9}$/.test(linkedInvoiceId) ? linkedInvoiceId : null);
   const saleForInvoice = params.get("sale")?.trim().slice(0, 40) || "";
@@ -298,290 +312,325 @@ export function BillingPage() {
         </div>
       </section>
 
-      <AlanubeSandboxInvoiceList
-        key={businessId}
-        businessId={businessId}
-        languageCode={languageCode}
-        onConfigure={canManageAlegra ? () => setIsConfigurationOpen(true) : undefined}
-      />
-
-      <section className={styles.configurationStrip}>
-        <div className={styles.configurationCard}>
-          <p className={styles.configurationLabel}>{copy.summaryTaxId}</p>
-          <p className={styles.configurationValue}>
-            {configuration?.taxId ?? "—"}
-          </p>
-        </div>
-        <div className={styles.configurationCard} data-missing={!configuration?.resolution}>
-          <p className={styles.configurationLabel}><FileCog aria-hidden="true" /> {copy.summaryResolution}</p>
-          <p className={styles.configurationValue}>
-            {configuration?.resolution?.resolution ?? copy.summaryMissingResolution}
-          </p>
-        </div>
-        <div className={styles.configurationCard}>
-          <p className={styles.configurationLabel}>{copy.summaryPrefix}</p>
-          <p className={styles.configurationValue}>
-            {configuration?.resolution?.prefix ?? "—"}
-          </p>
-        </div>
-        <div className={styles.configurationCard}>
-          <p className={styles.configurationLabel}>{copy.summaryCurrentNumber}</p>
-          <p className={styles.configurationValue}>
-            {configuration?.resolution?.currentNumber ?? "—"}
-          </p>
-        </div>
-      </section>
-
-      <div className={styles.metricsGrid}>
-        <MetricCard
-          hint={copy.totalBilledHint}
-          label={copy.totalBilled}
-          value={formatBillingCurrency(totalBilled, languageCode)}
-        />
-        <MetricCard
-          hint={copy.totalPaidHint}
-          label={copy.totalPaid}
-          tone="success"
-          value={formatBillingCurrency(totalPaid, languageCode)}
-        />
-        <MetricCard
-          hint={copy.totalPendingHint}
-          label={copy.totalPending}
-          tone={totalPending > 0 ? "accent" : "default"}
-          value={formatBillingCurrency(totalPending, languageCode)}
-        />
-        <MetricCard
-          hint={copy.overdueCountHint}
-          label={copy.overdueCount}
-          tone={overdueCount > 0 ? "alert" : "default"}
-          value={overdueCount.toString()}
-        />
+      <div className={styles.billingNav} role="group" aria-label={isEnglish ? "Billing views" : "Vistas de facturación"}>
+        <button aria-pressed={!isSandboxView} type="button" onClick={() => showBillingView(false)}>
+          <ReceiptText aria-hidden="true" /> {isEnglish ? "Documents" : "Documentos"}
+        </button>
+        <button aria-pressed={isSandboxView} type="button" onClick={() => showBillingView(true)}>
+          <FileCog aria-hidden="true" /> {isEnglish ? "Alanube sandbox" : "Pruebas de Alanube"}
+        </button>
       </div>
 
-      <div className={`${retailStyles.filtersRow} ${styles.filtersRow}`}>
-        <label className={`${retailStyles.searchField} ${styles.searchField}`}>
-          <input
-            className={retailStyles.input}
-            placeholder={copy.searchPlaceholder}
-            type="search"
-            value={searchValue}
-            onChange={(event) => setSearchValue(event.target.value)}
-          />
-        </label>
-
-        <label className={`${retailStyles.selectField} ${styles.selectField}`}>
-          <SearchableSelect
-            className={retailStyles.select}
-            value={selectedCustomerId}
-            onChange={(event) => setSelectedCustomerId(event.target.value)}
-          >
-            <option value="">{copy.allCustomers}</option>
-            {customers.map((customer) => (
-              <option key={customer.id} value={customer.id}>
-                {customer.name}
-              </option>
-            ))}
-          </SearchableSelect>
-        </label>
-
-        <label className={`${retailStyles.selectField} ${styles.selectField}`}>
-          <SearchableSelect
-            className={retailStyles.select}
-            value={selectedStatus}
-            onChange={(event) =>
-              setSelectedStatus(event.target.value as BillingDocumentStatusFilter)
-            }
-          >
-            <option value="ALL">{copy.allStatuses}</option>
-            <option value="PAID">
-              {getBillingStatusLabel("PAID", languageCode)}
-            </option>
-            <option value="PARTIAL">
-              {getBillingStatusLabel("PARTIAL", languageCode)}
-            </option>
-            <option value="PENDING">
-              {getBillingStatusLabel("PENDING", languageCode)}
-            </option>
-            <option value="OVERDUE">
-              {getBillingStatusLabel("OVERDUE", languageCode)}
-            </option>
-            <option value="CANCELLED">
-              {getBillingStatusLabel("CANCELLED", languageCode)}
-            </option>
-          </SearchableSelect>
-        </label>
-
-        <label className={`${retailStyles.selectField} ${styles.selectField}`}>
-          <SearchableSelect
-            aria-label={isEnglish ? "Document type" : "Tipo de documento"}
-            className={retailStyles.select}
-            value={documentType}
-            onChange={(event) => setDocumentType(event.target.value as BillingInvoiceType | "")}
-          >
-            <option value="">{isEnglish ? "All document types" : "Todos los documentos"}</option>
-            {(["ELECTRONIC_INVOICE", "POS_DOCUMENT", "SIMPLE_RECEIPT"] as const).map((type) => (
-              <option key={type} value={type}>{getBillingInvoiceTypeLabel(type, languageCode)}</option>
-            ))}
-          </SearchableSelect>
-        </label>
-
-        <label className={`${retailStyles.selectField} ${styles.selectField}`}>
-          <SearchableSelect
-            aria-label={isEnglish ? "Fiscal status" : "Estado fiscal"}
-            className={retailStyles.select}
-            value={fiscalStatus}
-            onChange={(event) => setFiscalStatus(event.target.value as BillingInvoiceStatus | "")}
-          >
-            <option value="">{isEnglish ? "All fiscal statuses" : "Todos los estados fiscales"}</option>
-            {(["DRAFT", "PENDING", "SENT", "APPROVED", "REJECTED", "CANCELLED"] as const).map((status) => (
-              <option key={status} value={status}>{getBillingInvoiceStatusLabel(status, languageCode)}</option>
-            ))}
-          </SearchableSelect>
-        </label>
-
-        <label className={`${retailStyles.dateField} ${styles.dateField}`}>
-          <input
-            className={retailStyles.input}
-            type="date"
-            value={fromDate}
-            onChange={(event) => setFromDate(event.target.value)}
-          />
-        </label>
-
-        <label className={`${retailStyles.dateField} ${styles.dateField}`}>
-          <input
-            className={retailStyles.input}
-            type="date"
-            value={toDate}
-            onChange={(event) => setToDate(event.target.value)}
-          />
-        </label>
+      <div hidden={!isSandboxView}>
+        <AlanubeSandboxInvoiceList
+          key={businessId}
+          businessId={businessId}
+          languageCode={languageCode}
+          showUnavailable={isSandboxView}
+          onConfigure={canManageAlegra ? () => setIsConfigurationOpen(true) : undefined}
+        />
       </div>
+      <div hidden={isSandboxView}>
+        <div className={styles.billingWork}>
+          <section className={styles.billingInsights} aria-labelledby="billing-summary-heading">
+            <section className={styles.billingRollup}>
+              <h2 id="billing-summary-heading">{isEnglish ? "Billing summary" : "Resumen de facturación"}</h2>
+              <div className={styles.metricsGrid}>
+                <MetricCard
+                  density="compact"
+                  hint={copy.totalBilledHint}
+                  label={copy.totalBilled}
+                  value={formatBillingCurrency(totalBilled, languageCode)}
+                />
+                <MetricCard
+                  density="compact"
+                  hint={copy.totalPaidHint}
+                  label={copy.totalPaid}
+                  tone="success"
+                  value={formatBillingCurrency(totalPaid, languageCode)}
+                />
+                <MetricCard
+                  density="compact"
+                  hint={copy.totalPendingHint}
+                  label={copy.totalPending}
+                  tone={totalPending > 0 ? "accent" : "default"}
+                  value={formatBillingCurrency(totalPending, languageCode)}
+                />
+                <MetricCard
+                  density="compact"
+                  hint={copy.overdueCountHint}
+                  label={copy.overdueCount}
+                  tone={overdueCount > 0 ? "alert" : "default"}
+                  value={overdueCount.toString()}
+                />
+              </div>
+            </section>
+            <section className={styles.billingRollup}>
+              <h2>{copy.configureButton}</h2>
+              <dl
+                aria-label={isEnglish ? "Fiscal configuration summary" : "Resumen de configuración fiscal"}
+                className={styles.configurationStrip}
+              >
+                <div className={styles.configurationCard}>
+                  <dt className={styles.configurationLabel}>{copy.summaryTaxId}</dt>
+                  <dd className={styles.configurationValue}>
+                    {configuration?.taxId ?? "—"}
+                  </dd>
+                </div>
+                <div className={styles.configurationCard} data-missing={!configuration?.resolution}>
+                  <dt className={styles.configurationLabel}><FileCog aria-hidden="true" /> {copy.summaryResolution}</dt>
+                  <dd className={styles.configurationValue}>
+                    {configuration?.resolution?.resolution ?? copy.summaryMissingResolution}
+                  </dd>
+                </div>
+                <div className={styles.configurationCard}>
+                  <dt className={styles.configurationLabel}>{copy.summaryPrefix}</dt>
+                  <dd className={styles.configurationValue}>
+                    {configuration?.resolution?.prefix ?? "—"}
+                  </dd>
+                </div>
+                <div className={styles.configurationCard}>
+                  <dt className={styles.configurationLabel}>{copy.summaryCurrentNumber}</dt>
+                  <dd className={styles.configurationValue}>
+                    {configuration?.resolution?.currentNumber ?? "—"}
+                  </dd>
+                </div>
+              </dl>
+            </section>
+          </section>
+          <div className={styles.billingDocuments}>
+            <div className={`${retailStyles.filtersRow} ${styles.filtersRow}`}>
+              <label className={`${retailStyles.searchField} ${styles.searchField}`}>
+                <input
+                  className={retailStyles.input}
+                  aria-label={copy.searchPlaceholder}
+                  placeholder={copy.searchPlaceholder}
+                  type="search"
+                  value={searchValue}
+                  onChange={(event) => setSearchValue(event.target.value)}
+                />
+              </label>
 
-      {hasError && error ? (
-        <div className={styles.errorBanner}>
-          {error instanceof Error && error.message ? error.message : copy.loadError}
-        </div>
-      ) : null}
+              <label className={`${retailStyles.selectField} ${styles.selectField}`}>
+                <SearchableSelect
+                  aria-label={isEnglish ? "Customer" : "Cliente"}
+                  className={retailStyles.select}
+                  value={selectedCustomerId}
+                  onChange={(event) => setSelectedCustomerId(event.target.value)}
+                >
+                  <option value="">{copy.allCustomers}</option>
+                  {customers.map((customer) => (
+                    <option key={customer.id} value={customer.id}>
+                      {customer.name}
+                    </option>
+                  ))}
+                </SearchableSelect>
+              </label>
 
-      <section className={styles.tableSection}>
-        <div className={retailStyles.tableCard}>
-          <div className={retailStyles.tableHeader}>
-            <h3 className={retailStyles.tableTitle}>{copy.tableTitle}</h3>
-          </div>
+              <label className={`${retailStyles.selectField} ${styles.selectField}`}>
+                <SearchableSelect
+                  aria-label={isEnglish ? "Payment status" : "Estado de pago"}
+                  className={retailStyles.select}
+                  value={selectedStatus}
+                  onChange={(event) =>
+                    setSelectedStatus(event.target.value as BillingDocumentStatusFilter)
+                  }
+                >
+                  <option value="ALL">{copy.allStatuses}</option>
+                  <option value="PAID">
+                    {getBillingStatusLabel("PAID", languageCode)}
+                  </option>
+                  <option value="PARTIAL">
+                    {getBillingStatusLabel("PARTIAL", languageCode)}
+                  </option>
+                  <option value="PENDING">
+                    {getBillingStatusLabel("PENDING", languageCode)}
+                  </option>
+                  <option value="OVERDUE">
+                    {getBillingStatusLabel("OVERDUE", languageCode)}
+                  </option>
+                  <option value="CANCELLED">
+                    {getBillingStatusLabel("CANCELLED", languageCode)}
+                  </option>
+                </SearchableSelect>
+              </label>
 
-          <div className={retailStyles.tableScroller}>
-            <table className={`${retailStyles.table} ${styles.documentsTable}`}>
-              <thead>
-                <tr>
-                  <th scope="col">{copy.columns.document}</th>
-                  <th scope="col">{copy.columns.invoiceType}</th>
-                  <th scope="col">{copy.columns.invoiceStatus}</th>
-                  <th scope="col">{copy.columns.customer}</th>
-                  <th scope="col">{paymentMethodLabel}</th>
-                  <th scope="col">{copy.columns.total}</th>
-                  <th scope="col">{copy.columns.balance}</th>
-                  <th scope="col">{copy.columns.status}</th>
-                  <th scope="col">{copy.columns.createdAt}</th>
-                  <th scope="col">{copy.columns.actions}</th>
-                </tr>
-              </thead>
-              <tbody>
-                {documents.length > 0 ? (
-                  documents.map((document) => (
-                    <tr key={document.id}>
-                      <td data-label={copy.columns.document}>
-                        <div className={styles.documentCell}>
-                          <span className={styles.documentNumber}>
-                            {document.documentNumber}
-                          </span>
-                          <span className={styles.documentMeta}>
-                            {document.saleNumber ?? copy.manualSale}
-                          </span>
-                        </div>
-                      </td>
-                      <td data-label={copy.columns.invoiceType}>
-                        {getBillingInvoiceTypeLabel(document.type, languageCode)}
-                      </td>
-                      <td data-label={copy.columns.invoiceStatus}>
-                        <span
-                          className={`${styles.statusPill} ${getInvoiceStatusClassName(
-                            document.invoiceStatus,
-                          )}`}
-                        >
-                          {document.isExternalElectronicInvoice
-                            ? (languageCode === "en" ? "Linked" : "Vinculada")
-                            : getBillingInvoiceStatusLabel(document.invoiceStatus, languageCode)}
-                        </span>
-                      </td>
-                      <td data-label={copy.columns.customer}>{document.customer?.name ?? copy.noCustomer}</td>
-                      <td data-label={paymentMethodLabel}>
-                        {document.paymentMethods.map((method) => getBillingPaymentMethodLabel(method, languageCode)).join(", ") || "—"}
-                      </td>
-                      <td data-label={copy.columns.total}>
-                        <div className={styles.amountCell}>
-                          <strong>
-                            {formatBillingCurrency(document.netTotal, languageCode)}
-                          </strong>
-                          {document.creditTotal > 0 ? (
-                            <span>
-                              {copy.creditTotalLabel}: -
-                              {formatBillingCurrency(
-                                document.creditTotal,
+              <label className={`${retailStyles.selectField} ${styles.selectField}`}>
+                <SearchableSelect
+                  aria-label={isEnglish ? "Document type" : "Tipo de documento"}
+                  className={retailStyles.select}
+                  value={documentType}
+                  onChange={(event) => setDocumentType(event.target.value as BillingInvoiceType | "")}
+                >
+                  <option value="">{isEnglish ? "All document types" : "Todos los documentos"}</option>
+                  {(["ELECTRONIC_INVOICE", "POS_DOCUMENT", "SIMPLE_RECEIPT"] as const).map((type) => (
+                    <option key={type} value={type}>{getBillingInvoiceTypeLabel(type, languageCode)}</option>
+                  ))}
+                </SearchableSelect>
+              </label>
+
+              <label className={`${retailStyles.selectField} ${styles.selectField}`}>
+                <SearchableSelect
+                  aria-label={isEnglish ? "Fiscal status" : "Estado fiscal"}
+                  className={retailStyles.select}
+                  value={fiscalStatus}
+                  onChange={(event) => setFiscalStatus(event.target.value as BillingInvoiceStatus | "")}
+                >
+                  <option value="">{isEnglish ? "All fiscal statuses" : "Todos los estados fiscales"}</option>
+                  {(["DRAFT", "PENDING", "SENT", "APPROVED", "REJECTED", "CANCELLED"] as const).map((status) => (
+                    <option key={status} value={status}>{getBillingInvoiceStatusLabel(status, languageCode)}</option>
+                  ))}
+                </SearchableSelect>
+              </label>
+
+              <label className={`${retailStyles.dateField} ${styles.dateField}`}>
+                <input
+                  aria-label={isEnglish ? "From" : "Desde"}
+                  className={retailStyles.input}
+                  type="date"
+                  value={fromDate}
+                  onChange={(event) => setFromDate(event.target.value)}
+                />
+              </label>
+
+              <label className={`${retailStyles.dateField} ${styles.dateField}`}>
+                <input
+                  aria-label={isEnglish ? "To" : "Hasta"}
+                  className={retailStyles.input}
+                  type="date"
+                  value={toDate}
+                  onChange={(event) => setToDate(event.target.value)}
+                />
+              </label>
+            </div>
+
+            {hasError && error ? (
+              <div className={styles.errorBanner}>
+                {error instanceof Error && error.message ? error.message : copy.loadError}
+              </div>
+            ) : null}
+
+            <section className={styles.tableSection}>
+              <div className={retailStyles.tableCard}>
+                <div className={retailStyles.tableHeader}>
+                  <h3 className={retailStyles.tableTitle}>{copy.tableTitle}</h3>
+                </div>
+
+                <div className={retailStyles.tableScroller}>
+                  <table className={`${retailStyles.table} ${styles.documentsTable}`}>
+                    <thead>
+                      <tr>
+                        <th scope="col">{copy.columns.document}</th>
+                        <th scope="col">{copy.columns.invoiceType}</th>
+                        <th scope="col">{copy.columns.invoiceStatus}</th>
+                        <th scope="col">{copy.columns.customer}</th>
+                        <th scope="col">{paymentMethodLabel}</th>
+                        <th scope="col">{copy.columns.total}</th>
+                        <th scope="col">{copy.columns.balance}</th>
+                        <th scope="col">{copy.columns.status}</th>
+                        <th scope="col">{copy.columns.createdAt}</th>
+                        <th scope="col">{copy.columns.actions}</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {documents.length > 0 ? (
+                        documents.map((document) => (
+                          <tr key={document.id}>
+                            <td data-label={copy.columns.document}>
+                              <div className={styles.documentCell}>
+                                <span className={styles.documentNumber}>
+                                  {document.documentNumber}
+                                </span>
+                                <span className={styles.documentMeta}>
+                                  {document.saleNumber ?? copy.manualSale}
+                                </span>
+                              </div>
+                            </td>
+                            <td data-label={copy.columns.invoiceType}>
+                              {getBillingInvoiceTypeLabel(document.type, languageCode)}
+                            </td>
+                            <td data-label={copy.columns.invoiceStatus}>
+                              <span
+                                className={`${styles.statusPill} ${getInvoiceStatusClassName(
+                                  document.invoiceStatus,
+                                )}`}
+                              >
+                                {document.isExternalElectronicInvoice
+                                  ? (languageCode === "en" ? "Linked" : "Vinculada")
+                                  : getBillingInvoiceStatusLabel(document.invoiceStatus, languageCode)}
+                              </span>
+                            </td>
+                            <td data-label={copy.columns.customer}>{document.customer?.name ?? copy.noCustomer}</td>
+                            <td data-label={paymentMethodLabel}>
+                              {document.paymentMethods.map((method) => getBillingPaymentMethodLabel(method, languageCode)).join(", ") || "—"}
+                            </td>
+                            <td data-label={copy.columns.total}>
+                              <div className={styles.amountCell}>
+                                <strong>
+                                  {formatBillingCurrency(document.netTotal, languageCode)}
+                                </strong>
+                                {document.creditTotal > 0 ? (
+                                  <span>
+                                    {copy.creditTotalLabel}: -
+                                    {formatBillingCurrency(
+                                      document.creditTotal,
+                                      languageCode,
+                                    )}
+                                  </span>
+                                ) : null}
+                              </div>
+                            </td>
+                            <td data-label={copy.columns.balance}>
+                              {formatBillingCurrency(document.balance, languageCode)}
+                            </td>
+                            <td data-label={copy.columns.status}>
+                              <span
+                                className={`${styles.statusPill} ${getPaymentStatusClassName(
+                                  document.paymentStatus,
+                                )}`}
+                              >
+                                {getBillingStatusLabel(
+                                  document.paymentStatus,
+                                  languageCode,
+                                )}
+                              </span>
+                            </td>
+                            <td data-label={copy.columns.createdAt}>
+                              {formatBillingDateTime(
+                                document.issuedAt ?? document.createdAt,
                                 languageCode,
                               )}
-                            </span>
-                          ) : null}
-                        </div>
-                      </td>
-                      <td data-label={copy.columns.balance}>
-                        {formatBillingCurrency(document.balance, languageCode)}
-                      </td>
-                      <td data-label={copy.columns.status}>
-                        <span
-                          className={`${styles.statusPill} ${getPaymentStatusClassName(
-                            document.paymentStatus,
-                          )}`}
-                        >
-                          {getBillingStatusLabel(
-                            document.paymentStatus,
-                            languageCode,
-                          )}
-                        </span>
-                      </td>
-                      <td data-label={copy.columns.createdAt}>
-                        {formatBillingDateTime(
-                          document.issuedAt ?? document.createdAt,
-                          languageCode,
-                        )}
-                      </td>
-                      <td data-label={copy.columns.actions}>
-                        <button
-                          className={styles.actionButton}
-                          type="button"
-                          onClick={() => setSelectedDocumentId(document.id)}
-                        >
-                          {copy.viewDetail}
-                        </button>
-                      </td>
-                    </tr>
-                  ))
-                ) : (
-                  <tr>
-                    <td colSpan={10}>
-                      <RetailEmptyState
-                        icon={<ReceiptText aria-hidden="true" />}
-                        description={copy.emptyDescription}
-                        title={copy.emptyTitle}
-                      />
-                    </td>
-                  </tr>
-                )}
-              </tbody>
-            </table>
+                            </td>
+                            <td data-label={copy.columns.actions}>
+                              <button
+                                className={styles.actionButton}
+                                type="button"
+                                onClick={() => setSelectedDocumentId(document.id)}
+                              >
+                                {copy.viewDetail}
+                              </button>
+                            </td>
+                          </tr>
+                        ))
+                      ) : (
+                        <tr>
+                          <td colSpan={10}>
+                            <RetailEmptyState
+                              icon={<ReceiptText aria-hidden="true" />}
+                              description={copy.emptyDescription}
+                              title={copy.emptyTitle}
+                            />
+                          </td>
+                        </tr>
+                      )}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            </section>
           </div>
         </div>
-      </section>
+      </div>
 
       <BillingConfigurationDrawer
         businessId={businessId}

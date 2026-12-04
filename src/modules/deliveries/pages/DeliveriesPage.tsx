@@ -663,7 +663,7 @@ export function DeliveriesPage() {
         ) : null}
 
         {creationStep === 'catalog' ? (
-          <main className={styles.creationWorkspace}>
+          <div className={styles.creationWorkspace}>
             <section className={styles.catalogPanel}>
               <div className={styles.categoryTabs}>
                 <button
@@ -751,11 +751,11 @@ export function DeliveriesPage() {
                 <strong>{formatCurrency(subtotal)}</strong>
               </button>
             </aside>
-          </main>
+          </div>
         ) : null}
 
         {creationStep === 'customer' ? (
-          <main className={styles.creationWorkspace}>
+          <div className={styles.creationWorkspace}>
             <section className={styles.selectedProductsPanel}>
               <h3>Productos</h3>
               {renderCartList()}
@@ -843,11 +843,11 @@ export function DeliveriesPage() {
                 Siguiente
               </button>
             </aside>
-          </main>
+          </div>
         ) : null}
 
         {creationStep === 'payment' ? (
-          <main className={styles.creationWorkspace}>
+          <div className={styles.creationWorkspace}>
             <section className={styles.selectedProductsPanel}>
               <h3>Productos</h3>
               {renderCartList()}
@@ -930,11 +930,20 @@ export function DeliveriesPage() {
                 <strong>{formatCurrency(total)}</strong>
               </button>
             </aside>
-          </main>
+          </div>
         ) : null}
       </div>
     )
   }
+
+  const stages = boardColumns.map((column) => ({
+    ...column,
+    orders: orders.filter((order) =>
+      column.value === 'PREPARING'
+        ? order.status === 'PREPARING' || order.status === 'NEW'
+        : order.status === column.value,
+    ),
+  }))
 
   return (
     <div className={styles.page}>
@@ -962,6 +971,18 @@ export function DeliveriesPage() {
         </div>
       ) : null}
 
+      {!deliveryOrdersQuery.isLoading && !deliveryOrdersQuery.isError && (
+        <nav className={styles.boardSummary} aria-label="Resumen de domicilios">
+          {stages.map((stage) => (
+            <a key={stage.value} href={`#delivery-${stage.value}`}>
+              {stage.value === 'PREPARING' ? <PackageCheck aria-hidden="true" /> : <Truck aria-hidden="true" />}
+              <span>{stage.label}</span>
+              <strong>{stage.orders.length}</strong>
+            </a>
+          ))}
+        </nav>
+      )}
+
       <CatalogWebOrdersPanel />
 
       {deliveryOrdersQuery.isError ? (
@@ -973,18 +994,14 @@ export function DeliveriesPage() {
         </div>
       ) : null}
 
-      <main className={styles.board} aria-label="Domicilios activos" aria-busy={deliveryOrdersQuery.isLoading}>
-        {boardColumns.map((column) => {
-          const columnOrders = orders.filter((order) =>
-            column.value === 'PREPARING'
-              ? order.status === 'PREPARING' || order.status === 'NEW'
-              : order.status === column.value,
-          )
+      <section className={styles.board} aria-label="Domicilios activos" aria-busy={deliveryOrdersQuery.isLoading}>
+        {stages.map((column) => {
+          const columnOrders = column.orders
 
           return (
             <section className={styles.column} data-phase={column.value} key={column.value}>
               <div className={styles.columnHeader}>
-                <h3>{column.value === 'PREPARING' ? <PackageCheck aria-hidden="true" /> : <Truck aria-hidden="true" />}{column.label}</h3>
+                <h2 id={`delivery-${column.value}`} tabIndex={-1}>{column.value === 'PREPARING' ? <PackageCheck aria-hidden="true" /> : <Truck aria-hidden="true" />}{column.label}</h2>
                 <strong>{columnOrders.length}</strong>
               </div>
 
@@ -1004,7 +1021,7 @@ export function DeliveriesPage() {
             </section>
           )
         })}
-      </main>
+      </section>
     </div>
   )
 }

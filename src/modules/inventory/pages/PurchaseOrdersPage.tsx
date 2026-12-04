@@ -7,6 +7,8 @@ import { useProductsQuery } from '@/modules/products/hooks/use-products-query'
 import { useSuppliersQuery } from '@/modules/suppliers/hooks/use-suppliers-query'
 import { routePaths } from '@/routes/route-paths'
 import { RetailPageLayout } from '@/shared/components/retail/RetailPageLayout'
+import { WorkspaceBusinessTitle } from '@/shared/components/retail/WorkspaceBusinessTitle'
+import workspaceVisual from '@/shared/components/retail/WorkspaceVisual.module.css'
 import retailStyles from '@/shared/components/retail/RetailUI.module.css'
 import { AppButton } from '@/shared/components/ui/AppButton'
 import { isTeamManagementRole } from '@/shared/constants/user-roles'
@@ -28,10 +30,11 @@ export function PurchaseOrdersPage() {
   return (
     <RetailPageLayout
       bodyClassName={styles.body}
-      title="Abastecimiento"
+      headerClassName={`${workspaceVisual.hero} ${workspaceVisual.catalogHeader} ${styles.pageHeader}`}
+      title={<WorkspaceBusinessTitle>Abastecimiento</WorkspaceBusinessTitle>}
       meta={<span>Gestiona pedidos y recepciones.</span>}
       actions={(
-        <Link className={`${retailStyles.buttonOutline} ${styles.backButton}`} to={routePaths.inventory}>
+        <Link className={`${retailStyles.buttonOutline} ${workspaceVisual.catalogAction} ${styles.backButton}`} to={routePaths.inventory}>
           <ArrowLeft aria-hidden="true" />
           Volver a inventario
         </Link>

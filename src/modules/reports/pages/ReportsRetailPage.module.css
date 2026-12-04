@@ -348,7 +348,7 @@
   }
 
   .headerTabs {
-    justify-content: space-between;
+    justify-content: flex-start;
     width: 100%;
   }
 
@@ -397,3 +397,93 @@
 .headerTabActive::after { content: none; }
 .trendBadge[data-direction='down'] { background: #fce8e3; color: #a2382c; }
 .trendBadge[data-direction='flat'] { background: #e9eff6; color: #465e7b; }
+
+.selectedRange {
+  align-self: center;
+  margin: 0;
+  color: var(--ui-text-secondary);
+  font-size: 0.85rem;
+  font-weight: 650;
+}
+
+.retry {
+  justify-self: start;
+}
+
+.loadingBars {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.75rem;
+}
+
+.loadingBars span {
+  min-height: 5rem;
+  border-radius: var(--ui-radius-md);
+  background: linear-gradient(110deg, var(--ui-surface-muted) 35%, var(--ui-primary-soft) 48%, var(--ui-surface-muted) 61%);
+  background-size: 225% 100%;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .loadingBars span {
+    animation: report-shimmer 1.3s ease-in-out infinite;
+  }
+}
+
+@keyframes report-shimmer {
+  to { background-position: -225% 0; }
+}
+
+@media (max-width: 700px) {
+  .responsiveTable {
+    display: block;
+    min-width: 0;
+  }
+
+  .responsiveTable thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  .responsiveTable tbody {
+    display: grid;
+    gap: 0.6rem;
+    padding: 0.7rem;
+  }
+
+  .responsiveTable tbody tr {
+    display: grid;
+    border: 1px solid var(--ui-border);
+    border-radius: var(--ui-radius-md);
+  }
+
+  .responsiveTable tbody tr > td {
+    min-width: 0;
+    padding: 0.65rem;
+    overflow-wrap: anywhere;
+  }
+
+  .responsiveTable tbody tr > td:first-child {
+    border-top: 0;
+  }
+
+  .responsiveTable td[data-label] {
+    display: grid;
+    gap: 0.3rem;
+  }
+
+  .responsiveTable td[data-label]::before {
+    content: attr(data-label);
+    color: var(--ui-text-secondary);
+    font-size: 0.78rem;
+    font-weight: 700;
+  }
+
+  .responsiveTable .productCell,
+  .responsiveTable .amountWithTrend {
+    min-width: 0;
+    flex-wrap: wrap;
+  }
+}

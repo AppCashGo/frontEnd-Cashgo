@@ -1,11 +1,9 @@
-import type { PropsWithChildren } from 'react'
+import type { ComponentPropsWithoutRef } from 'react'
 import { joinClassNames } from '@/shared/utils/join-class-names'
 import styles from './SurfaceCard.module.css'
 
-type SurfaceCardProps = PropsWithChildren<{
-  className?: string
-}>
+type SurfaceCardProps = ComponentPropsWithoutRef<'section'>
 
-export function SurfaceCard({ className, children }: SurfaceCardProps) {
-  return <section className={joinClassNames(styles.card, className)}>{children}</section>
+export function SurfaceCard({ className, children, ...props }: SurfaceCardProps) {
+  return <section className={joinClassNames(styles.card, className)} {...props}>{children}</section>
 }

@@ -235,12 +235,12 @@ export function ExpenseFormPanel({
         </label>
 
         <label className={styles.field}>
-          <span className={styles.label}>Concepto / notas</span>
+          <span className={styles.label}>Concepto del gasto</span>
           <textarea
             aria-invalid={Boolean(errors.concept)}
             className={styles.textarea}
             placeholder="Ej. Compra de papelería para la oficina..."
-            rows={3}
+            rows={2}
             {...register('concept')}
           />
           {errors.concept ? (
@@ -248,11 +248,21 @@ export function ExpenseFormPanel({
           ) : null}
         </label>
 
-        <input type="hidden" {...register('notes')} />
+        <label className={styles.field}>
+          <span className={styles.label}>Notas (opcional)</span>
+          <textarea
+            aria-invalid={Boolean(errors.notes)}
+            className={styles.textarea}
+            placeholder="Agrega una referencia o información del pago"
+            rows={2}
+            {...register('notes')}
+          />
+          {errors.notes && <span className={styles.errorMessage}>{errors.notes.message}</span>}
+        </label>
 
         <label className={styles.field}>
           <span className={styles.label}>Categoría</span>
-          <SearchableSelect className={styles.select} {...register('categoryId')}>
+          <SearchableSelect aria-label="Categoría" className={styles.select} {...register('categoryId')}>
             <option value="">Selecciona una categoría</option>
             {categories.map((category) => (
               <option key={category.id} value={category.id}>

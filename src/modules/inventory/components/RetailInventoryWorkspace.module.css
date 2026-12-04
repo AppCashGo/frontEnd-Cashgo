@@ -2601,3 +2601,83 @@
   color: #8b4d15;
   font-size: 0.78rem;
 }
+
+.inventoryActions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: .5rem;
+  min-width: 0;
+}
+
+@container retail-page (max-width: 47.5rem) {
+  .inventoryActions {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .inventoryActions > button, .inventoryActions .dropdownGroup {
+    width: 100%;
+    min-width: 0;
+  }
+
+  .inventoryActions button span {
+    white-space: normal;
+  }
+}
+
+.stockWorkspace {
+  display: grid;
+  align-items: start;
+  gap: .9rem;
+  min-width: 0;
+}
+
+.inventoryInsights {
+  display: grid;
+  gap: .65rem;
+  min-width: 0;
+}
+
+.inventoryInsights > h2,
+.stockHeading h2 {
+  margin: 0;
+  font-size: 1rem;
+  font-weight: 850;
+}
+
+.stockHeading {
+  display: flex;
+  align-items: center;
+  gap: .55rem;
+  padding: .85rem 1rem;
+  border-bottom: 1px solid var(--ui-border);
+  background: var(--ui-surface-subtle);
+}
+
+.stockHeading svg { width: 1.05rem; height: 1.05rem; color: var(--ui-accent); }
+
+.stockNavigation {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .45rem;
+}
+
+.stockNavigation a {
+  display: inline-flex;
+  align-items: center;
+  gap: .45rem;
+  min-height: 2.55rem;
+  padding: .4rem .75rem;
+  border: 1px solid var(--ui-border);
+  border-radius: var(--ui-radius-sm);
+  background: var(--ui-surface);
+  color: var(--ui-primary-strong);
+  text-decoration: none;
+  font-size: .8rem;
+  font-weight: 750;
+}
+
+.stockNavigation a:hover { background: var(--ui-primary-soft); }
+.stockNavigation svg { width: .95rem; height: .95rem; }
+.inventoryJumpTarget, .stockHeading h2 { scroll-margin-top: 4.5rem; }

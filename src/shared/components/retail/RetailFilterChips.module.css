@@ -1,0 +1,30 @@
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .45rem;
+  min-width: 0;
+}
+
+.chips button {
+  display: inline-flex;
+  align-items: center;
+  gap: .35rem;
+  max-width: 100%;
+  min-height: 2.35rem;
+  padding: .3rem .6rem;
+  border: 1px solid var(--ui-border);
+  border-radius: var(--ui-radius-pill);
+  background: var(--ui-primary-soft);
+  color: var(--ui-primary-strong);
+  font: inherit;
+  font-size: .8rem;
+  font-weight: 750;
+  text-align: left;
+  cursor: pointer;
+}
+
+.chips button span { min-width: 0; overflow-wrap: anywhere; }
+.chips svg { width: .9rem; height: .9rem; flex: 0 0 auto; }
+.chips button:hover { border-color: var(--ui-primary); }
+.chips .clear { background: var(--ui-surface); }

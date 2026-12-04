@@ -187,3 +187,16 @@
   .table td:first-child { grid-column: auto; }
   .pagination>div>span { font-size: .78rem; }
 }
+
+.catalogHeader {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: .4rem .9rem;
+  padding: .9rem 1.1rem 0;
+}
+
+.catalogHeader h2 { margin: 0; font-size: 1.05rem; }
+.catalogHeader > span { color: var(--ui-text-secondary); font-size: .83rem; }
+.filterChips { padding: .55rem 1.1rem; border-bottom: 1px solid var(--ui-border); }

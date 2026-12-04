@@ -6,6 +6,7 @@ import {
   ChevronRight,
   CheckCircle2,
   Minus,
+  Package,
   PackagePlus,
   Plus,
   Printer,
@@ -13,7 +14,7 @@ import {
   Trash2,
   X,
 } from "lucide-react";
-import { useDeferredValue, useEffect, useMemo, useState } from "react";
+import { useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import { useFieldArray, useForm } from "react-hook-form";
 import { useNavigate } from "react-router-dom";
 import { CashRegisterRetailDrawer } from "@/modules/cash-register/components/CashRegisterRetailDrawer";
@@ -379,6 +380,10 @@ export function QuotationFormWorkspace({
   const [step, setStep] = useState<QuotationStep>(
     initialMode === "free" ? "details" : "catalog",
   );
+  const searchRef = useRef<HTMLInputElement>(null);
+  const cartHeadingRef = useRef<HTMLHeadingElement>(null);
+  const detailsHeadingRef = useRef<HTMLHeadingElement>(null);
+  const focusAfterStepChange = useRef(false);
   const [searchValue, setSearchValue] = useState("");
   const [activeCategoryId, setActiveCategoryId] = useState(allCategoriesId);
   const [selectedExpiration, setSelectedExpiration] =
@@ -552,6 +557,18 @@ export function QuotationFormWorkspace({
     setDiscountAmount(0);
   }
 
+  function focusQuoteSection(element: HTMLElement | null) {
+    element?.focus({ preventScroll: true });
+    element?.scrollIntoView({ block: "start" });
+  }
+
+  useEffect(() => {
+    if (!focusAfterStepChange.current) return;
+
+    focusAfterStepChange.current = false;
+    focusQuoteSection(step === "details" ? detailsHeadingRef.current : cartHeadingRef.current);
+  }, [step]);
+
   function handleGoToDetails() {
     if (watchedItems.length === 0) {
       setError("items", {
@@ -561,10 +578,12 @@ export function QuotationFormWorkspace({
     }
 
     clearErrors("items");
+    focusAfterStepChange.current = true;
     setStep("details");
   }
 
   function handleBackToCart() {
+    focusAfterStepChange.current = true;
     setStep("catalog");
   }
 
@@ -794,7 +813,7 @@ export function QuotationFormWorkspace({
           />
         ) : (
           <span className={styles.productImage} aria-hidden="true">
-            t.
+            <Package size={27} />
           </span>
         )}
         <strong>{formatQuotationCurrency(product.price, languageCode)}</strong>
@@ -870,6 +889,7 @@ export function QuotationFormWorkspace({
 
         <div className={styles.cartControls}>
           <button
+            aria-label={languageCode === "en" ? "Decrease quantity" : "Disminuir cantidad"}
             className={styles.quantityButton}
             type="button"
             onClick={() =>
@@ -879,6 +899,7 @@ export function QuotationFormWorkspace({
             <Minus size={16} strokeWidth={2.4} />
           </button>
           <input
+            aria-label={languageCode === "en" ? "Quantity" : "Cantidad"}
             className={styles.quantityInput}
             min={1}
             type="number"
@@ -887,6 +908,7 @@ export function QuotationFormWorkspace({
             })}
           />
           <button
+            aria-label={languageCode === "en" ? "Increase quantity" : "Aumentar cantidad"}
             className={styles.quantityButton}
             type="button"
             onClick={() =>
@@ -896,6 +918,7 @@ export function QuotationFormWorkspace({
             <Plus size={16} strokeWidth={2.4} />
           </button>
           <input
+            aria-label={copy.unitPriceSummary}
             className={styles.priceInput}
             min={0}
             step="0.01"
@@ -983,27 +1006,38 @@ export function QuotationFormWorkspace({
       noValidate
       onSubmit={submitQuotation}
     >
-        <section className={styles.catalogArea}>
+        <section className={styles.catalogArea} data-collapsed={mode === "products" && step === "details"}>
           {mode === "products" ? (
             <>
               <div className={styles.catalogToolbar}>
-                <button className={styles.iconButton} type="button">
-                  <PackagePlus size={18} strokeWidth={2.4} />
-                </button>
                 <label className={styles.searchField}>
                   <Search size={18} strokeWidth={2.4} />
                   <input
+                    aria-label={copy.searchProducts}
                     placeholder={copy.searchProducts}
+                    ref={searchRef}
                     type="search"
                     value={searchValue}
                     onChange={(event) => setSearchValue(event.target.value)}
                   />
                 </label>
+                {step === "catalog" && selectedLineCount > 0 ? (
+                  <button
+                    className={styles.catalogCartShortcut}
+                    type="button"
+                    onClick={() => focusQuoteSection(cartHeadingRef.current)}
+                  >
+                    <PackagePlus aria-hidden="true" size={17} />
+                    <span>{languageCode === "en" ? "View cart" : "Ver carrito"} ({selectedLineCount})</span>
+                    <strong>{formatQuotationCurrency(displayTotals.total, languageCode)}</strong>
+                  </button>
+                ) : null}
               </div>
 
-              <div className={styles.categoryStrip} aria-label="Categorías">
+              <div className={styles.categoryStrip} role="group" aria-label={languageCode === "en" ? "Categories" : "Categorías"}>
                 {categoryChips.map((category) => (
                   <button
+                    aria-pressed={activeCategoryId === category.id}
                     key={category.id}
                     className={joinClassNames(
                       styles.categoryChip,
@@ -1035,6 +1069,19 @@ export function QuotationFormWorkspace({
                 <div className={styles.emptyProducts}>
                   <strong>{copy.noProductsTitle}</strong>
                   <span>{copy.noProductsDescription}</span>
+                  {searchValue || activeCategoryId !== allCategoriesId ? (
+                    <button
+                      className={styles.resetCatalog}
+                      type="button"
+                      onClick={() => {
+                        setSearchValue("");
+                        setActiveCategoryId(allCategoriesId);
+                        searchRef.current?.focus();
+                      }}
+                    >
+                      {languageCode === "en" ? "Clear filters" : "Limpiar filtros"}
+                    </button>
+                  ) : null}
                 </div>
               ) : null}
             </>
@@ -1051,7 +1098,7 @@ export function QuotationFormWorkspace({
           {step === "catalog" ? (
             <>
               <div className={styles.sideHeader}>
-                <h3>{copy.cartTitle}</h3>
+                <h3 className={styles.stepHeading} ref={cartHeadingRef} tabIndex={-1}>{copy.cartTitle}</h3>
                 {watchedItems.length > 0 ? (
                   <button type="button" onClick={handleClearBasket}>
                     {copy.clearBasket}
@@ -1069,7 +1116,7 @@ export function QuotationFormWorkspace({
                   watchedItems.map((_, index) => renderCartItem(index, "compact"))
                 )}
                 {errors.items?.message ? (
-                  <p className={styles.errorMessage}>{errors.items.message}</p>
+                  <p className={styles.errorMessage} role="alert">{errors.items.message}</p>
                 ) : null}
               </div>
               <div className={styles.sideFooter}>
@@ -1078,8 +1125,8 @@ export function QuotationFormWorkspace({
                   type="button"
                   onClick={handleGoToDetails}
                 >
-                  <span>{selectedLineCount}</span>
-                  {copy.continueAction}
+                  <span className={styles.lineCount}>{selectedLineCount}</span>
+                  <span className={styles.footerLabel}>{copy.continueAction}</span>
                   <strong>
                     {formatQuotationCurrency(displayTotals.total, languageCode)}
                   </strong>
@@ -1104,6 +1151,11 @@ export function QuotationFormWorkspace({
                 )}
               </div>
               <div className={styles.sideContent}>
+                {mode === "products" ? (
+                  <h3 className={styles.stepHeading} ref={detailsHeadingRef} tabIndex={-1}>
+                    {languageCode === "en" ? "Quote details" : "Datos de la cotización"}
+                  </h3>
+                ) : null}
                 <label className={styles.field}>
                   <span>
                     {copy.quotationDateLabel}
@@ -1130,6 +1182,7 @@ export function QuotationFormWorkspace({
                       ] as const
                     ).map(([value, label]) => (
                       <button
+                        aria-pressed={selectedExpiration === value}
                         key={value}
                         className={joinClassNames(
                           styles.expirationButton,
@@ -1164,7 +1217,10 @@ export function QuotationFormWorkspace({
                     </button>
                   </span>
                   <SearchableSelect
+                    aria-label={copy.customerLabel}
+                    aria-invalid={Boolean(errors.customerId)}
                     className={styles.input}
+                    required
                     {...register("customerId", {
                       onChange: () => clearErrors("customerId"),
                     })}
@@ -1312,10 +1368,6 @@ export function QuotationFormWorkspace({
                   </button>
                 )}
 
-                {mode === "free"
-                  ? fields.map((_, index) => renderCartItem(index, "editable"))
-                  : null}
-
                 <label className={styles.field}>
                   <span>{copy.conceptLabel}</span>
                   <textarea
@@ -1350,6 +1402,7 @@ export function QuotationFormWorkspace({
               </div>
               <div className={styles.sideFooter}>
                 <button
+                  aria-label={copy.printReceipt}
                   className={styles.printButton}
                   type="button"
                   onClick={handlePrintDraftQuotation}
@@ -1362,12 +1415,10 @@ export function QuotationFormWorkspace({
                   form={formId}
                   type="submit"
                 >
-                  <span>{selectedLineCount}</span>
-                  {isSubmitting
-                    ? copy.updating
-                    : quotation
-                      ? copy.updateAction
-                      : copy.createQuotationAction}
+                  <span className={styles.lineCount}>{selectedLineCount}</span>
+                  <span className={styles.footerLabel}>
+                    {isSubmitting ? copy.updating : quotation ? copy.updateAction : copy.createQuotationAction}
+                  </span>
                   <strong>
                     {formatQuotationCurrency(displayTotals.total, languageCode)}
                   </strong>

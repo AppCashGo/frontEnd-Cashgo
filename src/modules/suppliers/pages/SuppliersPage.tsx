@@ -386,6 +386,10 @@ export function SuppliersPage() {
           }
         >
           <section className={styles.retailWorkspace}>
+            <nav className={workspaceVisual.sectionLinks} aria-label="Áreas de proveedores">
+              <a href="#supplier-search">Buscar proveedores</a>
+              <a href="#supplier-directory">Ver directorio</a>
+            </nav>
             <section className={styles.retailMetricsGrid} aria-label="Resumen de abastecimiento">
               {([
                 { icon: UsersRound, label: 'Proveedores', value: suppliers.length.toString(), tone: 'team' },
@@ -409,6 +413,7 @@ export function SuppliersPage() {
                 <Search aria-hidden="true" size={20} />
                 <input
                   aria-label="Buscar proveedores"
+                  id="supplier-search"
                   placeholder="Nombre, celular o correo"
                   type="search"
                   value={searchValue}
@@ -441,6 +446,7 @@ export function SuppliersPage() {
             </div>
 
             <RetailTableShell
+              id="supplier-directory"
               isRefreshing={suppliersQuery.isFetching && !suppliersQuery.isLoading}
               title={`Proveedores registrados · ${visibleSuppliers.length}`}
             >

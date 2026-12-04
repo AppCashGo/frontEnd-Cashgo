@@ -12,6 +12,7 @@ import { getProductStockStatus } from '@/modules/products/utils/product-stock-st
 import { getProductUnitStockLabel } from '@/modules/products/utils/product-unit-options'
 import { SalesProductPhoto } from '@/modules/sales/components/SalesVisuals'
 import { useBusinessSettingsQuery } from '@/modules/settings/hooks/use-settings-query'
+import { RetailFilterChips } from '@/shared/components/retail/RetailFilterChips'
 import { RetailPageLayout } from '@/shared/components/retail/RetailPageLayout'
 import { WorkspaceBusinessTitle } from '@/shared/components/retail/WorkspaceBusinessTitle'
 import workspaceVisual from '@/shared/components/retail/WorkspaceVisual.module.css'
@@ -99,6 +100,18 @@ export function ProductsPage() {
     if (page > pageCount) setPage(pageCount)
   }, [page, pageCount])
 
+  const activeFilters = [
+    ...(searchValue.trim() ? [{ id: 'search', label: searchValue.trim(), onRemove: () => setSearchValue('') }] : []),
+    ...(categoryId !== 'ALL' ? [{ id: 'category', label: categoryById.get(categoryId) ?? 'Categoría', onRemove: () => setCategoryId('ALL') }] : []),
+    ...(stockFilter !== 'ALL' ? [{ id: 'stock', label: stockLabels[stockFilter], onRemove: () => setStockFilter('ALL') }] : []),
+  ]
+
+  function clearFilters() {
+    setSearchValue('')
+    setCategoryId('ALL')
+    setStockFilter('ALL')
+  }
+
   function updateWorkspaceParams(next: Record<string, string | null>) {
     const params = new URLSearchParams(searchParams)
     Object.entries(next).forEach(([key, value]) => value ? params.set(key, value) : params.delete(key))
@@ -151,7 +164,13 @@ export function ProductsPage() {
           <article className={styles.metricCard}><span className={styles.metricIcon}><BadgeDollarSign aria-hidden="true" /></span><div><span>Valor del stock a precio de venta</span><strong>{formatCurrency(totalSaleValue)}</strong></div></article>
         </section>
 
-        <section className={styles.catalogCard}>
+        <section className={styles.catalogCard} aria-labelledby="catalog-title">
+          <div className={styles.catalogHeader}>
+            <h2 id="catalog-title">Catálogo de productos</h2>
+            {productsQuery.isSuccess && (
+              <span role="status">{filteredProducts.length} de {products.length} productos</span>
+            )}
+          </div>
           <div className={styles.filters}>
             <label className={styles.searchField}>
               <Search aria-hidden="true" size={21} /><span className={styles.srOnly}>Buscar producto</span>
@@ -175,6 +194,12 @@ export function ProductsPage() {
             </label>
           </div>
 
+          {activeFilters.length > 0 && (
+            <div className={styles.filterChips}>
+              <RetailFilterChips filters={activeFilters} onClear={clearFilters} />
+            </div>
+          )}
+
           {deleteMutation.isError ? (
             <p className={styles.deleteError} role="alert">
               {getErrorMessage(deleteMutation.error, 'No se pudo eliminar el producto.')}
@@ -184,18 +209,26 @@ export function ProductsPage() {
           {productsQuery.isLoading ? <PageLoadingState brand="business" layout="inline" title="Cargando productos…" /> : productsQuery.isError ? (
             <div className={styles.state} role="alert"><strong>No pudimos cargar los productos.</strong><span>{getErrorMessage(productsQuery.error, 'Intenta nuevamente.')}</span><button className={retailStyles.buttonOutline} type="button" onClick={() => void productsQuery.refetch()}>Reintentar</button></div>
           ) : paginatedProducts.length === 0 ? (
-            <div className={styles.state}><strong>No encontramos productos</strong><span>Ajusta los filtros o crea un producto nuevo.</span><button className={retailStyles.buttonDark} type="button" onClick={() => updateWorkspaceParams({ mode: 'create', tab: 'basic' })}>Crear producto</button></div>
+            <div className={styles.state}>
+              <strong>{activeFilters.length ? 'No encontramos productos' : 'El catálogo está vacío'}</strong>
+              <span>{activeFilters.length ? 'Cambia la búsqueda o elimina los filtros para ver más productos.' : 'Crea el primer producto o carga el catálogo desde un archivo.'}</span>
+              {activeFilters.length ? (
+                <button className={retailStyles.buttonOutline} type="button" onClick={clearFilters}>Restablecer catálogo</button>
+              ) : (
+                <button className={retailStyles.buttonDark} type="button" onClick={() => updateWorkspaceParams({ mode: 'create', tab: 'basic' })}>Crear producto</button>
+              )}
+            </div>
           ) : (
             <div className={styles.tableScroller}>
-              <table className={styles.table}>
-                <thead><tr><th>Producto</th><th>SKU</th><th>Costo</th><th>Precio de venta</th><th>Stock</th><th>Estado</th><th>Acciones</th></tr></thead>
-                <tbody>{paginatedProducts.map((product) => {
+              <table aria-labelledby="catalog-title" className={styles.table} role="table">
+                <thead role="rowgroup"><tr role="row"><th scope="col" role="columnheader">Producto</th><th scope="col" role="columnheader">SKU</th><th scope="col" role="columnheader">Costo</th><th scope="col" role="columnheader">Precio de venta</th><th scope="col" role="columnheader">Stock</th><th scope="col" role="columnheader">Estado</th><th scope="col" role="columnheader">Acciones</th></tr></thead>
+                <tbody role="rowgroup">{paginatedProducts.map((product) => {
                   const status = getProductStockStatus(product, defaultStockThreshold)
                   const canTrackStock = product.inventoryBehavior !== 'MADE_TO_ORDER' &&
                     product.productType !== 'VARIANT_PARENT'
                   const openEditor = () => updateWorkspaceParams({ productId: product.id, mode: null, tab: 'basic' })
-                  return <tr key={product.id}>
-                    <td data-label="Producto">
+                  return <tr key={product.id} role="row">
+                    <td role="cell" data-label="Producto">
                       <button className={styles.productCell} type="button" onClick={openEditor}>
                         <SalesProductPhoto
                           compact
@@ -207,18 +240,18 @@ export function ProductsPage() {
                         </span>
                       </button>
                     </td>
-                    <td data-label="SKU" className={styles.sku}>{product.sku ?? '—'}</td>
-                    <td data-label="Costo">{formatCurrency(product.cost)}</td>
-                    <td data-label="Precio de venta" className={styles.price}>{formatCurrency(product.price)}</td>
-                    <td data-label="Stock">
+                    <td role="cell" data-label="SKU" className={styles.sku}>{product.sku ?? '—'}</td>
+                    <td role="cell" data-label="Costo">{formatCurrency(product.cost)}</td>
+                    <td role="cell" data-label="Precio de venta" className={styles.price}>{formatCurrency(product.price)}</td>
+                    <td role="cell" data-label="Stock">
                       {canTrackStock ? (
                         <span className={styles.stockQty}>
                           <strong>{product.stock}</strong> {getProductUnitStockLabel(product.unit, product.stock)}
                         </span>
                       ) : <span>—</span>}
                     </td>
-                    <td data-label="Estado"><span className={styles.status} data-status={status}>{stockLabels[status]}</span></td>
-                    <td data-label="Acciones" className={styles.actionCell}>
+                    <td role="cell" data-label="Estado"><span className={styles.status} data-status={status}>{stockLabels[status]}</span></td>
+                    <td role="cell" data-label="Acciones" className={styles.actionCell}>
                       <div className={styles.rowActions}>
                         <button aria-label={`Editar ${product.name}`} type="button" onClick={openEditor}>
                           <Pencil aria-hidden="true" /> Editar
@@ -241,10 +274,20 @@ export function ProductsPage() {
             </div>
           )}
 
-          <footer className={styles.pagination}>
-            <span>Mostrando {firstVisible}-{lastVisible} de {filteredProducts.length.toLocaleString('es-CO')}</span>
-            <div><button aria-label="Página anterior" disabled={page <= 1} type="button" onClick={() => setPage((current) => Math.max(1, current - 1))}><ChevronLeft aria-hidden="true" size={18} /></button><span>Página {page} de {pageCount}</span><button aria-label="Página siguiente" disabled={page >= pageCount} type="button" onClick={() => setPage((current) => Math.min(pageCount, current + 1))}><ChevronRight aria-hidden="true" size={18} /></button></div>
-          </footer>
+          {filteredProducts.length > 0 && (
+            <footer className={styles.pagination}>
+              <span>Mostrando {firstVisible}-{lastVisible} de {filteredProducts.length.toLocaleString('es-CO')}</span>
+              <div>
+                <button aria-label="Página anterior" disabled={page <= 1} type="button" onClick={() => setPage((current) => Math.max(1, current - 1))}>
+                  <ChevronLeft aria-hidden="true" size={18} />
+                </button>
+                <span>Página {page} de {pageCount}</span>
+                <button aria-label="Página siguiente" disabled={page >= pageCount} type="button" onClick={() => setPage((current) => Math.min(pageCount, current + 1))}>
+                  <ChevronRight aria-hidden="true" size={18} />
+                </button>
+              </div>
+            </footer>
+          )}
         </section>
       </RetailPageLayout>
 

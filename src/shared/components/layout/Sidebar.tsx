@@ -23,6 +23,7 @@ import {
 } from "@/routes/module-navigation-routes";
 import { routePaths, routeSegments } from "@/routes/route-paths";
 import { preloadAppRoute } from "@/routes/route-page-loaders";
+import { useDialogFocus } from "@/shared/hooks/use-dialog-focus";
 import { useBusinessNavigationPreset } from "@/shared/hooks/use-business-navigation-preset";
 import { useTranslationsQuery } from "@/shared/hooks/use-translations-query";
 import { useAppTranslation } from "@/shared/i18n/use-app-translation";
@@ -135,6 +136,7 @@ export function Sidebar({
   isMobileOpen,
   onCloseMobile,
 }: SidebarProps) {
+  const mobileNavigation = useDialogFocus<HTMLElement>(isMobileOpen, onCloseMobile);
   const [isSupportOpen, setIsSupportOpen] = useState(true);
   const [isCreateBusinessOpen, setCreateBusinessOpen] = useState(false);
   const [isBusinessMenuOpen, setBusinessMenuOpen] = useState(false);
@@ -356,6 +358,12 @@ export function Sidebar({
     <>
       <aside
         id="app-sidebar"
+        aria-label={isMobileOpen ? dictionary.layout.header.menu : undefined}
+        aria-modal={isMobileOpen || undefined}
+        role={isMobileOpen ? "dialog" : undefined}
+        ref={mobileNavigation.panelRef}
+        tabIndex={isMobileOpen ? -1 : undefined}
+        onKeyDown={mobileNavigation.onKeyDown}
         className={joinClassNames(
           styles.sidebar,
           navigationPreset === "retail" && styles.sidebarRetail,

@@ -17,10 +17,12 @@ export type CashRegisterTransferHistoryItem = {
 
 type CashRegisterTransferHistoryTableProps = {
   items: CashRegisterTransferHistoryItem[];
+  onDetail?: (item: CashRegisterTransferHistoryItem) => void;
 };
 
 export function CashRegisterTransferHistoryTable({
   items,
+  onDetail,
 }: CashRegisterTransferHistoryTableProps) {
   if (items.length === 0) {
     return (
@@ -50,6 +52,7 @@ export function CashRegisterTransferHistoryTable({
             <th>Responsable</th>
             <th>Fecha y hora</th>
             <th>Nota</th>
+            {onDetail && <th>Acciones</th>}
           </tr>
         </thead>
         <tbody>
@@ -91,6 +94,7 @@ export function CashRegisterTransferHistoryTable({
               <td data-label="Nota">
                 <span className={styles.notes}>{item.notes || "Sin nota"}</span>
               </td>
+              {onDetail && <td data-label="Acciones"><button className={styles.detailButton} type="button" onClick={() => onDetail(item)}>Ver detalle</button></td>}
             </tr>
           ))}
         </tbody>

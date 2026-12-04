@@ -94,14 +94,13 @@
   top: 0;
   z-index: 2;
   display: grid;
-  grid-template-columns: 2.35rem minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr);
   align-items: center;
   gap: 0.55rem;
   padding-top: 0.3rem;
   background: #ffffff;
 }
 
-.iconButton,
 .printButton,
 .quantityButton,
 .deleteButton,
@@ -114,11 +113,6 @@
   background: #ffffff;
   color: #1f2937;
   cursor: pointer;
-}
-
-.iconButton {
-  width: 2.35rem;
-  height: 2.35rem;
 }
 
 .searchField {
@@ -373,8 +367,13 @@
   color: #ffffff;
   font-size: 0.9rem;
   font-weight: 900;
-  white-space: nowrap;
+  text-align: start;
   cursor: pointer;
+}
+
+.footerLabel {
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .primaryFooterButton:disabled {
@@ -383,7 +382,7 @@
   cursor: not-allowed;
 }
 
-.primaryFooterButton span {
+.lineCount {
   min-width: 1.65rem;
   height: 1.65rem;
   display: inline-flex;
@@ -852,6 +851,18 @@
     padding-right: 0.85rem;
   }
 
+  .primaryFooterButton {
+    min-height: 3rem;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    gap: 0.38rem;
+    padding: 0.45rem 0.55rem;
+    font-size: 0.81rem;
+  }
+
+  .primaryFooterButton > svg {
+    display: none;
+  }
+
   .productGrid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
@@ -880,4 +891,57 @@
   .customerCreateActions {
     flex-direction: column-reverse;
   }
+}
+
+.catalogCartShortcut {
+  display: none;
+}
+
+.categoryChipActive,
+.productCardSelected {
+  border-color: var(--ui-primary);
+  background: var(--ui-primary-soft);
+  color: var(--ui-primary-strong);
+}
+
+.resetCatalog,
+.catalogCartShortcut {
+  border: 1px solid var(--ui-border);
+  border-radius: var(--ui-radius-md);
+  background: var(--ui-surface);
+  color: var(--ui-primary-strong);
+  padding: 0.65rem 0.8rem;
+  font-weight: 750;
+  cursor: pointer;
+}
+
+.stepHeading {
+  margin: 0;
+  font-size: 1rem;
+  scroll-margin-top: 4.5rem;
+}
+
+@media (max-width: 980px) {
+  .catalogArea[data-collapsed='true'] {
+    display: none;
+  }
+
+  .catalogCartShortcut {
+    display: flex;
+    align-items: center;
+    justify-content: flex-start;
+    width: 100%;
+    min-height: 2.75rem;
+    gap: 0.55rem;
+  }
+
+  .catalogCartShortcut svg {
+    flex: 0 0 auto;
+  }
+
+  .catalogCartShortcut strong {
+    margin-inline-start: auto;
+    white-space: nowrap;
+  }
+
 }

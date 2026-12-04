@@ -1,7 +1,7 @@
 import { SearchableSelect } from "@/shared/components/ui/SearchableSelect";
 import { FormValidationAlert } from "@/shared/components/ui/FormValidationAlert";
 import type { ComponentProps, ReactNode } from 'react'
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import {
   ArrowDownUp,
@@ -11,6 +11,8 @@ import {
   CheckCircle,
   Camera,
   CreditCard,
+  Ellipsis,
+  LayoutGrid,
   History,
   Layers3,
   PackagePlus,
@@ -20,7 +22,6 @@ import {
   ScanBarcode,
   Search,
   ShoppingCart,
-  Star,
   Store,
   Trash2,
   Wallet,
@@ -96,7 +97,6 @@ import retailStyles from '@/shared/components/retail/RetailUI.module.css'
 import { RetailEmptyState } from '@/shared/components/retail/RetailEmptyState'
 import { RetailPageLayout } from '@/shared/components/retail/RetailPageLayout'
 import { ModalShell } from '@/shared/components/ui/ModalShell'
-import { PageLoadingState } from '@/shared/components/states/PageLoadingState'
 import saleConfirmedMotion from '@/shared/assets/animations/cashgo-sale-confirmed.webp'
 import saleConfirmedStill from '@/shared/assets/animations/cashgo-sale-confirmed-still.webp'
 import { AppButton } from '@/shared/components/ui/AppButton'
@@ -119,7 +119,10 @@ import {
 } from '@/shared/payments/payment-methods'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { isTeamManagementRole } from '@/shared/constants/user-roles'
+import { PosAmount } from './PosAmount'
+import { PosCatalogLoading, PosCatalogTile } from './PosCatalogTile'
 import styles from './RetailSalesWorkspace.module.css'
+import pos from './PointOfSaleLayout.module.css'
 
 type RetailStep = 'CATALOG' | 'PAYMENT'
 type PendingCashIntent =
@@ -702,23 +705,6 @@ function mapRetailPaymentOptionToExpenseMethod(
   return option
 }
 
-function getStockToneClass(product: Product) {
-  const availableQuantity = getProductSaleAvailability(product)
-  if (availableQuantity === null) return ''
-
-  const threshold = Math.max(product.minStock, 5)
-
-  if (availableQuantity === 0) {
-    return styles.stockPillOut
-  }
-
-  if (availableQuantity <= threshold) {
-    return styles.stockPillLow
-  }
-
-  return ''
-}
-
 function calculateCartFinancials(
   cartItems: Array<{
     product: Product
@@ -895,7 +881,7 @@ function ChangeCalculatorModal({
       ariaLabel="Calcula el cambio de tu venta"
       closeButtonClassName={styles.changeModalClose}
       closeLabel="Cerrar"
-      panelClassName={styles.changeModalCard}
+      panelClassName={`${styles.changeModalCard} ${pos.modalEnter}`}
       onClose={onClose}
     >
       <div className={styles.changeModalHeader}>
@@ -910,7 +896,7 @@ function ChangeCalculatorModal({
           <div>
             <span className={styles.changeSaleCardLabel}>VALOR DE LA VENTA</span>
             <strong className={styles.changeSaleCardAmount}>
-              {formatCurrency(saleTotal)}
+              <PosAmount value={saleTotal} />
             </strong>
           </div>
           <span className={styles.changeSaleIcon}>
@@ -945,7 +931,7 @@ function ChangeCalculatorModal({
 
         <div className={styles.changeReturnCard}>
           <span>VALOR A DEVOLVER</span>
-          <strong>{formatCurrency(changeTotal)}</strong>
+          <strong><PosAmount value={changeTotal} /></strong>
         </div>
 
         <div className={styles.changeQuickAmounts}>
@@ -1090,7 +1076,7 @@ function SaleSuccessModal({ sale, invoiceProgress, onClose, onCorrectSale }: Sal
       ariaLabel="Venta creada con éxito"
       closeButtonClassName={styles.saleSuccessCloseButton}
       closeLabel="Cerrar"
-      panelClassName={styles.saleSuccessModal}
+      panelClassName={`${styles.saleSuccessModal} ${pos.modalEnter}`}
       onClose={onClose}
     >
       <SaleCompletionActions
@@ -1124,6 +1110,34 @@ function SaleSuccessModal({ sale, invoiceProgress, onClose, onCorrectSale }: Sal
   )
 }
 
+function animateCartRemoval(trigger: HTMLButtonElement) {
+  const line = trigger.closest<HTMLElement>('article')
+  if (!line || !line.animate || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return
+
+  const { top, left, width, height } = line.getBoundingClientRect()
+  const preview = line.cloneNode(true) as HTMLElement
+  preview.inert = true
+  preview.setAttribute('aria-hidden', 'true')
+  Object.assign(preview.style, {
+    position: 'fixed',
+    top: `${top}px`,
+    left: `${left}px`,
+    width: `${width}px`,
+    height: `${height}px`,
+    boxSizing: 'border-box',
+    pointerEvents: 'none',
+    zIndex: '15',
+    animation: 'none',
+  })
+  document.body.append(preview)
+  const animation = preview.animate(
+    [{ opacity: 1 }, { opacity: 0, transform: 'translateX(12px)' }],
+    { duration: 145, easing: 'ease-out', fill: 'forwards' },
+  )
+  const removePreview = () => preview.remove()
+  void animation.finished.then(removePreview, removePreview)
+}
+
 export function RetailSalesWorkspace() {
   const navigate = useNavigate()
   const authUser = useAuthSessionStore((state) => state.user)
@@ -1154,6 +1168,10 @@ export function RetailSalesWorkspace() {
     useState<CatalogProductEntry | null>(null)
   const [saleStep, setSaleStep] = useState<RetailStep>('CATALOG')
   const paymentHeadingRef = useRef<HTMLHeadingElement>(null)
+  const cartHeadingRef = useRef<HTMLHeadingElement>(null)
+  const searchRef = useRef<HTMLInputElement>(null)
+  const operationsRef = useRef<HTMLDetailsElement>(null)
+  const [mobileCartOpen, setMobileCartOpen] = useState(false)
 
   useEffect(() => {
     if (saleStep === 'PAYMENT') {
@@ -1189,8 +1207,6 @@ export function RetailSalesWorkspace() {
   const [isHoldSaleModalOpen, setHoldSaleModalOpen] = useState(false)
   const [activeHeldSaleId, setActiveHeldSaleId] = useState<string | null>(null)
   const [isQuickExpenseDrawerOpen, setQuickExpenseDrawerOpen] = useState(false)
-  const catalogSectionRef = useRef<HTMLElement | null>(null)
-  const checkoutSectionRef = useRef<HTMLElement | null>(null)
   const [isCashRegisterDrawerOpen, setCashRegisterDrawerOpen] = useState(false)
   const [cashRegisterDrawerMode, setCashRegisterDrawerMode] =
     useState<CashRegisterDrawerMode>('manage')
@@ -1209,10 +1225,7 @@ export function RetailSalesWorkspace() {
     createDefaultQuickExpenseState,
   )
   const [offlineConfirmation, setOfflineConfirmation] = useState<string | null>(null)
-  const deferredSearchValue = useMemo(
-    () => searchValue.trim().toLowerCase(),
-    [searchValue],
-  )
+  const deferredSearchValue = useDeferredValue(searchValue.trim().toLowerCase())
 
   const productsQuery = useProductsQuery()
   const updateFavoriteMutation = useUpdateProductFavoriteMutation()
@@ -1337,6 +1350,13 @@ export function RetailSalesWorkspace() {
     persistenceKey: cartPersistenceKey,
   })
 
+  const hasBlockingOverlay = Boolean(
+    isBarcodeScannerOpen || selectedVariantEntry || isCashRegisterDrawerOpen ||
+    isSalesHistoryOpen || isHeldSalesOpen || isHoldSaleModalOpen || isSortDrawerOpen ||
+    quickCustomerTarget || isQuickSaleDrawerOpen || isQuickExpenseDrawerOpen ||
+    isChangeModalOpen || completedSale,
+  )
+
   const handleBarcodeScan = useCallback(
     (rawBarcode: string) => {
       const barcode = normalizeBarcode(rawBarcode)
@@ -1391,7 +1411,7 @@ export function RetailSalesWorkspace() {
   )
 
   useHardwareBarcodeScanner({
-    enabled: saleStep === 'CATALOG' && !isBarcodeScannerOpen,
+    enabled: saleStep === 'CATALOG' && !productsQuery.isLoading && !hasBlockingOverlay,
     onScan: handleBarcodeScan,
   })
 
@@ -1705,6 +1725,7 @@ export function RetailSalesWorkspace() {
         : null)
 
   function resetPaymentStep() {
+    setMobileCartOpen(false)
     checkoutInvoice.select(false)
     setSelectedCustomerId('')
     setSettlement('PAID')
@@ -2615,12 +2636,15 @@ export function RetailSalesWorkspace() {
     setSalesHistoryOpen(true)
   }
 
-  function scrollToCatalog() {
-    catalogSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+  function showCatalog() {
+    setMobileCartOpen(false)
+    setSaleStep('CATALOG')
+    window.requestAnimationFrame(() => searchRef.current?.focus())
   }
 
-  function scrollToCheckout() {
-    checkoutSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+  function showCart() {
+    setMobileCartOpen(true)
+    window.requestAnimationFrame(() => cartHeadingRef.current?.focus())
   }
 
   function beginCashSessionFlow(intent: Exclude<PendingCashIntent, null>) {
@@ -2666,22 +2690,41 @@ export function RetailSalesWorkspace() {
     }
   }
 
-  if (productsQuery.isLoading) {
-    return <PageLoadingState brand="business" layout="workspace" title="Cargando ventas…" />
-  }
+  const canOpenPayment = cartItems.length > 0
+
+  useEffect(() => {
+    if (hasBlockingOverlay) return
+    function handleShortcut(event: KeyboardEvent) {
+      if (event.defaultPrevented || event.repeat || event.isComposing ||
+          event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return
+      if (event.key === 'F2') {
+        event.preventDefault()
+        setSaleStep('CATALOG')
+        setMobileCartOpen(false)
+        window.requestAnimationFrame(() => searchRef.current?.focus())
+      } else if (event.key === 'F4' && saleStep === 'CATALOG' && canOpenPayment) {
+        event.preventDefault()
+        setSaleStep('PAYMENT')
+      }
+    }
+    window.addEventListener('keydown', handleShortcut)
+    return () => window.removeEventListener('keydown', handleShortcut)
+  }, [hasBlockingOverlay, saleStep, canOpenPayment])
 
   return (
     <>
       <RetailPageLayout
-        bodyClassName={styles.salesBody}
+        className={pos.surface}
+        bodyClassName={`${styles.salesBody} ${pos.body}`}
         bodyVariant="flush"
-        headerClassName={styles.posHeader}
+        headerClassName={`${styles.posHeader} ${pos.header}`}
         title={
           <span className={styles.posTitle}>
             <SalesBusinessMark logoUrl={activeBusiness?.logoUrl ?? authUser?.logoUrl} />
-            Nueva venta
+            Punto de venta
           </span>
         }
+        meta={activeBusiness?.businessName}
         actions={
           <>
             {currentCashRegister ? (
@@ -2709,40 +2752,44 @@ export function RetailSalesWorkspace() {
                 Abrir caja
               </button>
             )}
-            <span className={styles.headerActionDivider} aria-hidden="true" />
             <button
-              className={styles.heldSalesButton}
+              className={`${styles.heldSalesButton} ${pos.headerAction}`}
               type="button"
               onClick={() => setHeldSalesOpen(true)}
             >
-              <Pause aria-hidden="true" /> Cuentas en espera
+              <Pause aria-hidden="true" /> En espera
               <span>{heldSales.length}</span>
             </button>
-            <button
-              className={styles.quickSaleButton}
-              type="button"
-              onClick={openSalesHistory}
+            <details
+              className={pos.operations}
+              ref={operationsRef}
+              onBlur={(event) => {
+                if (!event.currentTarget.contains(event.relatedTarget)) event.currentTarget.open = false
+              }}
+              onKeyDown={(event) => {
+                if (event.key !== 'Escape' || !event.currentTarget.open) return
+                event.stopPropagation()
+                event.currentTarget.open = false
+                event.currentTarget.querySelector('summary')?.focus()
+              }}
             >
-              <History aria-hidden="true" /> Historial de ventas
-            </button>
-            <button
-              className={styles.quickSaleButton}
-              type="button"
-              onClick={handleOpenQuickSaleDrawer}
-            >
-              <Plus aria-hidden="true" /> Nueva venta libre
-            </button>
-            <button
-              className={styles.quickExpenseButton}
-              type="button"
-              onClick={handleOpenQuickExpenseDrawer}
-            >
-              <ReceiptText aria-hidden="true" /> Nuevo gasto
-            </button>
+              <summary title="Más operaciones"><Ellipsis aria-hidden="true" /><span>Operaciones</span></summary>
+              <div className={pos.operationsMenu}>
+                <button type="button" onClick={() => { operationsRef.current?.removeAttribute('open'); openSalesHistory() }}>
+                  <History aria-hidden="true" /> Historial de ventas
+                </button>
+                <button type="button" onClick={() => { operationsRef.current?.removeAttribute('open'); handleOpenQuickSaleDrawer() }}>
+                  <Plus aria-hidden="true" /> Nueva venta libre
+                </button>
+                <button type="button" onClick={() => { operationsRef.current?.removeAttribute('open'); handleOpenQuickExpenseDrawer() }}>
+                  <ReceiptText aria-hidden="true" /> Nuevo gasto
+                </button>
+              </div>
+            </details>
           </>
         }
       >
-        <div className={styles.salesNotices}>
+        <div className={`${styles.salesNotices} ${pos.notices}`}>
           <OfflineSalesQueuePanel
             isOnline={isOnline}
             isSyncing={offlineSales.isSyncing}
@@ -2764,41 +2811,66 @@ export function RetailSalesWorkspace() {
           ) : null}
         </div>
 
+        {saleStep === 'CATALOG' && (
+          <nav aria-label="Puesto de venta" className={pos.mobileNav}>
+            <button type="button" aria-pressed={!mobileCartOpen} onClick={showCatalog}>
+              <LayoutGrid aria-hidden="true" /> Catálogo
+            </button>
+            <button type="button" aria-pressed={mobileCartOpen} onClick={showCart}>
+              <ShoppingCart aria-hidden="true" /> Canasta <span>{totalItems}</span>
+            </button>
+          </nav>
+        )}
         <div
-          className={
-            saleStep === 'PAYMENT'
-              ? `${styles.workspace} ${styles.workspacePayment}`
-              : styles.workspace
-          }
+          className={`${styles.workspace} ${pos.desk}`}
+          data-step={saleStep.toLowerCase()}
+          data-mobile-cart={mobileCartOpen || undefined}
         >
-          <section className={styles.catalogColumn} ref={catalogSectionRef}>
-            <div className={styles.toolbar}>
-              <button
-                className={styles.iconButton}
-                type="button"
-                aria-label="Ordenar inventario"
-                onClick={() => setSortDrawerOpen(true)}
-              >
-                <ArrowDownUp aria-hidden="true" />
+          {saleStep === 'CATALOG' && (
+          <section aria-labelledby="pos-catalog-heading" className={`${styles.catalogColumn} ${pos.catalog}`}>
+            <div className={pos.catalogHeading}>
+              <div><h2 id="pos-catalog-heading">Catálogo</h2><p>{catalogEntries.length} {catalogEntries.length === 1 ? 'producto' : 'productos'}</p></div>
+              <button className={pos.addProduct} type="button" onClick={() => handleGoToCreateProduct()}>
+                <PackagePlus aria-hidden="true" /> Crear producto
               </button>
+            </div>
+            <div className={`${styles.toolbar} ${pos.searchBar}`}>
               <label className={retailStyles.searchField} htmlFor="retail-sale-search">
                 <Search aria-hidden="true" className={styles.catalogSearchIcon} />
                 <input
+                  aria-keyshortcuts="F2"
                   aria-label="Buscar o escanear código"
                   className={retailStyles.input}
                   data-barcode-scanner="true"
                   id="retail-sale-search"
-                  placeholder="Buscar o escanear código"
+                  placeholder="Producto, SKU o código"
+                  ref={searchRef}
                   type="search"
                   value={searchValue}
                   onChange={(event) => setSearchValue(event.target.value)}
                   onKeyDown={(event) => {
-                    if (event.key !== 'Enter') return
-                    const exactBarcode = normalizeBarcode(searchValue)
-                    if (exactBarcode) handleBarcodeScan(exactBarcode)
+                    if (event.key !== 'Enter' || event.defaultPrevented || event.nativeEvent.isComposing) return
+                    const query = searchValue.trim()
+                    if (!query) return
+                    const barcode = normalizeBarcode(query)
+                    if (products.some((product) => normalizeBarcode(product.barcode ?? '') === barcode) ||
+                        /^\d{4,}$/.test(barcode)) {
+                      handleBarcodeScan(barcode)
+                    } else if (deferredSearchValue === query.toLowerCase() && catalogEntries.length === 1) {
+                      const [entry] = catalogEntries
+                      if (entry.products.length > 1) setSelectedVariantEntry(entry)
+                      else if (canSellProductQuantity(entry.representative,
+                        (cartQuantitiesByProductId.get(entry.representative.id) ?? 0) + 1,
+                        allowSaleWithoutStock)) addProduct(entry.representative)
+                    }
                   }}
                 />
+                <kbd className={pos.shortcut} aria-hidden="true">F2</kbd>
               </label>
+              <button className={styles.iconButton} type="button" aria-label="Ordenar inventario"
+                onClick={() => setSortDrawerOpen(true)}>
+                <ArrowDownUp aria-hidden="true" />
+              </button>
               <button
                 aria-label="Escanear código con la cámara"
                 className={styles.cameraScanButton}
@@ -2817,8 +2889,8 @@ export function RetailSalesWorkspace() {
               <div
                 className={
                   barcodeNotice.tone === 'success'
-                    ? styles.barcodeNoticeSuccess
-                    : styles.barcodeNoticeError
+                    ? `${styles.barcodeNoticeSuccess} ${pos.scanNotice}`
+                    : `${styles.barcodeNoticeError} ${pos.scanNotice}`
                 }
                 role={barcodeNotice.tone === 'error' ? 'alert' : 'status'}
               >
@@ -2852,100 +2924,44 @@ export function RetailSalesWorkspace() {
               onFavoritesChange={setFavoritesOnly}
             />
 
-            <div className={styles.productsGrid}>
-              <button
-                className={styles.createCard}
-                type="button"
-                onClick={() => handleGoToCreateProduct()}
-              >
-                <span className={styles.createPlus}><PackagePlus aria-hidden="true" /></span>
-                <span className={styles.createTitle}>Crear producto</span>
-              </button>
-
-              {visibleCatalogEntries.map((entry) => {
-                const product = entry.representative
-                const isVariantGroup = entry.products.length > 1
-                const productQuantity = entry.products.reduce(
-                  (total, entryProduct) =>
-                    total + (cartQuantitiesByProductId.get(entryProduct.id) ?? 0),
-                  0,
-                )
-                const groupImageUrl = product.variantGroup
-                  ? resolveProductImageUrl(product.variantGroup.imageUrls)
-                  : null
-                const productImageUrl =
-                  groupImageUrl ?? resolveProductImageUrl(product.imageUrls)
-                const sellableProducts = entry.products.filter(
-                  (entryProduct) =>
-                    entryProduct.isActive &&
-                    canSellProductQuantity(
-                      entryProduct,
-                      1,
-                      allowSaleWithoutStock,
-                    ),
-                )
-                const canSellProduct = sellableProducts.length > 0
-                const minimumPrice = Math.min(
-                  ...entry.products.map((entryProduct) => entryProduct.price),
-                )
-
-                return (
-                  <article className={styles.productCardShell} key={entry.id}>
-                    <button
-                      className={productQuantity > 0 ? `${styles.productCard} ${styles.productCardSelected}` : styles.productCard}
-                      type="button"
-                      disabled={!canSellProduct}
-                      onClick={() => {
-                        if (isVariantGroup) {
-                          setSelectedVariantEntry(entry)
-                          return
-                        }
-                        addProduct(product)
-                      }}
-                    >
-                      {productQuantity > 0 ? (
-                        <span className={styles.productCounter}>
-                          {productQuantity.toString()}
-                        </span>
-                      ) : null}
-
-                      <SalesProductPhoto src={productImageUrl} />
-
-                      <p className={styles.productPrice}>
-                        {isVariantGroup ? 'Desde ' : ''}{formatCurrency(minimumPrice)}
-                      </p>
-                      <p className={styles.productName}>{entry.name}</p>
-                      <span
-                        className={`${styles.stockPill} ${
-                          isVariantGroup ? styles.stockPillOptions : getStockToneClass(product)
-                        }`}
-                      >
-                        {isVariantGroup ? (
-                          <><Layers3 aria-hidden="true" /> {entry.products.length} opciones</>
-                        ) : getProductAvailabilityLabel(product)}
-                      </span>
-                    </button>
-                    {!isVariantGroup ? (
-                      <button
-                        aria-label={`${product.isFavorite ? 'Quitar' : 'Agregar'} ${product.name} ${product.isFavorite ? 'de' : 'a'} favoritos`}
-                        className={`${styles.favoriteButton} ${product.isFavorite ? styles.favoriteButtonActive : ''}`}
-                        disabled={updateFavoriteMutation.isPending}
-                        title={product.isFavorite ? 'Quitar de favoritos' : 'Agregar a favoritos'}
-                        type="button"
-                        onClick={() =>
-                          updateFavoriteMutation.mutate({
-                            productId: product.id,
-                            isFavorite: !product.isFavorite,
-                          })
-                        }
-                      >
-                        <Star aria-hidden="true" fill={product.isFavorite ? 'currentColor' : 'none'} />
-                      </button>
-                    ) : null}
-                  </article>
-                )
-              })}
-            </div>
+            {productsQuery.isLoading ? <PosCatalogLoading /> : productsQuery.isError && !productsQuery.data ? (
+              <div className={pos.catalogEmpty} role="alert">
+                <RetailEmptyState icon={<Search aria-hidden="true" />} title="No pudimos cargar los productos" />
+                <AppButton variant="secondary" onClick={() => void productsQuery.refetch()}>Reintentar</AppButton>
+              </div>
+            ) : visibleCatalogEntries.length === 0 ? (
+              <div className={pos.catalogEmpty}>
+                <RetailEmptyState icon={<Search aria-hidden="true" />} title="No hay productos para mostrar" />
+                {(searchValue || activeCategoryId || favoritesOnly) && (
+                  <AppButton variant="secondary" onClick={() => {
+                    setSearchValue('')
+                    setActiveCategoryId(null)
+                    setFavoritesOnly(false)
+                    searchRef.current?.focus()
+                  }}>Limpiar filtros</AppButton>
+                )}
+              </div>
+            ) : (
+              <div className={pos.catalogGrid}>
+                {visibleCatalogEntries.map((entry) => (
+                  <PosCatalogTile
+                    key={entry.id}
+                    name={entry.name}
+                    product={entry.representative}
+                    optionCount={entry.products.length}
+                    price={Math.min(...entry.products.map((product) => product.price))}
+                    quantity={entry.products.reduce((count, product) => count + (cartQuantitiesByProductId.get(product.id) ?? 0), 0)}
+                    available={entry.products.some((product) => product.isActive &&
+                      canSellProductQuantity(product, (cartQuantitiesByProductId.get(product.id) ?? 0) + 1, allowSaleWithoutStock))}
+                    updatingFavorite={updateFavoriteMutation.isPending}
+                    onSelect={() => entry.products.length > 1 ? setSelectedVariantEntry(entry) : addProduct(entry.representative)}
+                    onFavorite={() => updateFavoriteMutation.mutate({
+                      productId: entry.representative.id, isFavorite: !entry.representative.isFavorite,
+                    })}
+                  />
+                ))}
+              </div>
+            )}
 
             {hiddenProductCount > 0 ? (
               <div className={styles.productResultsFooter}>
@@ -2967,10 +2983,10 @@ export function RetailSalesWorkspace() {
             ) : null}
 
             <button
-              className={styles.touchCartBar}
+              className={`${styles.touchCartBar} ${pos.touchCart}`}
               disabled={cartItems.length === 0}
               type="button"
-              onClick={scrollToCheckout}
+              onClick={showCart}
             >
               <span className={styles.touchCartIcon}>
                 <ShoppingCart aria-hidden="true" />
@@ -2980,26 +2996,27 @@ export function RetailSalesWorkspace() {
                 <strong>{cartItems.length > 0 ? 'Ver canasta' : 'Canasta vacía'}</strong>
                 <small>{cartItems.length > 0 ? 'Revisar productos y cobrar' : 'Agrega un producto para continuar'}</small>
               </span>
-              <strong>{formatCurrency(totalAmount)}</strong>
+              <strong><PosAmount value={totalAmount} /></strong>
             </button>
           </section>
+          )}
 
-          <aside className={styles.checkoutColumn} ref={checkoutSectionRef}>
+          <aside aria-label="Canasta y cobro" className={`${styles.checkoutColumn} ${pos.checkout}`}>
             {saleStep === 'CATALOG' ? (
-              <section className={styles.checkoutPanel}>
+              <section className={`${styles.checkoutPanel} ${pos.cartPanel}`}>
                 <button
-                  className={styles.touchBackToCatalog}
+                  className={`${styles.touchBackToCatalog} ${pos.backToCatalog}`}
                   type="button"
-                  onClick={scrollToCatalog}
+                  onClick={showCatalog}
                 >
                   <ArrowLeft aria-hidden="true" /> Seguir agregando productos
                 </button>
-                <div className={styles.panelHeader}>
+                <div className={`${styles.panelHeader} ${pos.cartHeader}`}>
                   <div>
-                    <p className={styles.panelTitle}>
+                    <h2 className={styles.panelTitle} ref={cartHeadingRef} tabIndex={-1}>
                       <ShoppingCart aria-hidden="true" />
-                      Canasta <span className={styles.cartCount}>{totalItems}</span>
-                    </p>
+                      Canasta <span className={styles.cartCount} key={totalItems}>{totalItems}</span>
+                    </h2>
                     {activeHeldSale ? (
                       <p className={styles.activeHoldLabel}>
                         Editando {activeHeldSale.code} · {activeHeldSale.label}
@@ -3031,7 +3048,7 @@ export function RetailSalesWorkspace() {
                         )
 
                         return (
-                          <article className={styles.cartItem} key={item.product.id}>
+                          <article className={`${styles.cartItem} ${pos.cartLine}`} key={item.product.id}>
                             <div className={styles.cartItemHead}>
                               <div className={styles.cartItemCopy}>
                                 <SalesProductPhoto
@@ -3042,13 +3059,17 @@ export function RetailSalesWorkspace() {
                                   <p className={styles.cartItemName}>
                                     {item.product.name}
                                   </p>
+                                  <small>{formatCurrency(item.unitPrice)} por unidad</small>
                                 </div>
                               </div>
                               <button
                                 aria-label={`Quitar ${item.product.name} de la canasta`}
                                 className={styles.deleteButton}
                                 type="button"
-                                onClick={() => removeProduct(item.product.id)}
+                                onClick={(event) => {
+                                  animateCartRemoval(event.currentTarget)
+                                  removeProduct(item.product.id)
+                                }}
                               >
                                 <Trash2 aria-hidden="true" />
                               </button>
@@ -3057,11 +3078,13 @@ export function RetailSalesWorkspace() {
                             <div className={styles.cartItemControls}>
                               <div className={styles.quantityControls}>
                                 <button
+                                  aria-label={`Disminuir cantidad de ${item.product.name}`}
                                   className={styles.quantityButton}
                                   type="button"
-                                  onClick={() =>
+                                  onClick={(event) => {
+                                    if (item.quantity <= 1) animateCartRemoval(event.currentTarget)
                                     decreaseProductQuantity(item.product.id)
-                                  }
+                                  }}
                                 >
                                   −
                                 </button>
@@ -3080,6 +3103,7 @@ export function RetailSalesWorkspace() {
                                   }
                                 />
                                 <button
+                                  aria-label={`Aumentar cantidad de ${item.product.name}`}
                                   className={styles.quantityButton}
                                   disabled={
                                     !canSellProductQuantity(
@@ -3098,7 +3122,7 @@ export function RetailSalesWorkspace() {
                               </div>
 
                               <div className={styles.lineTotalBox}>
-                                {formatCurrency(item.lineTotal)}
+                                <PosAmount value={item.lineTotal} />
                               </div>
                             </div>
 
@@ -3110,7 +3134,8 @@ export function RetailSalesWorkspace() {
                   )}
                 </div>
 
-                <div className={`${styles.panelFooter} ${styles.catalogPanelFooter}`}>
+                <div className={`${styles.panelFooter} ${styles.catalogPanelFooter} ${pos.cartFooter}`}>
+                  <div className={pos.cartTotal}><span>Total de la venta</span><strong><PosAmount value={totalAmount} announce /></strong></div>
                   <button
                     className={styles.holdButton}
                     disabled={
@@ -3129,51 +3154,42 @@ export function RetailSalesWorkspace() {
                     disabled={cartItems.length === 0}
                     type="button"
                     onClick={() => setSaleStep('PAYMENT')}
+                    aria-keyshortcuts="F4"
                   >
                     <CreditCard aria-hidden="true" />
-                    <span>Ir al cobro</span><ArrowRight aria-hidden="true" />
+                    <span>Ir al cobro</span><kbd className={pos.shortcut} aria-hidden="true">F4</kbd><ArrowRight aria-hidden="true" />
                   </button>
                 </div>
               </section>
             ) : (
-              <section className={`${styles.checkoutPanel} ${styles.paymentPanel}`}>
-                <div className={styles.panelBody}>
-                  <div className={styles.paymentHeader}>
+              <section aria-labelledby="pos-payment-heading" className={`${styles.checkoutPanel} ${styles.paymentPanel} ${pos.payment}`}>
+                <div className={`${styles.panelBody} ${pos.paymentMain}`}>
+                  <div className={`${styles.paymentHeader} ${pos.paymentHeading}`}>
                     <button
                       aria-label="Volver al carrito"
                       className={styles.backButton}
                       type="button"
-                      onClick={() => setSaleStep('CATALOG')}
+                      onClick={() => {
+                        setSaleStep('CATALOG')
+                        showCart()
+                        window.requestAnimationFrame(() => cartHeadingRef.current?.focus())
+                      }}
                     >
                       <ArrowLeft aria-hidden="true" />
                     </button>
                     <div>
-                      <h2 className={styles.paymentTitle} ref={paymentHeadingRef} tabIndex={-1}>Finalizar venta</h2>
+                      <h2 className={styles.paymentTitle} id="pos-payment-heading" ref={paymentHeadingRef} tabIndex={-1}>Finalizar venta</h2>
                       <p className={styles.paymentSubtitle}>
                         {totalItems} {totalItems === 1 ? 'unidad' : 'unidades'} en la canasta
                       </p>
                     </div>
                   </div>
 
-                  <div className={styles.checkoutTotalPreview}>
-                    <div className={styles.checkoutThumbnails}>
-                      {cartItems.slice(0, 3).map(({ product }) => (
-                        <SalesProductPhoto
-                          compact
-                          key={product.id}
-                          src={resolveProductImageUrl(product.imageUrls) ?? resolveProductImageUrl(product.variantGroup?.imageUrls)}
-                        />
-                      ))}
-                    </div>
-                    <div><span>Total de la venta</span><strong>{formatCurrency(totalAmount)}</strong></div>
-                  </div>
-
-                  <section className={styles.paymentSection}>
+                  <section className={`${styles.paymentSection} ${pos.tenderSection}`}>
                     <div className={styles.paymentSectionHeader}>
                       <span className={styles.paymentStepBadge}><Wallet aria-hidden="true" /></span>
                       <div>
                         <h3>Condición de pago</h3>
-                        <p>Indica si el cliente paga ahora o queda debiendo.</p>
                       </div>
                     </div>
 
@@ -3205,195 +3221,12 @@ export function RetailSalesWorkspace() {
                     </div>
                   </section>
 
-                  <section className={styles.paymentSection}>
-                    <div className={styles.paymentSectionHeader}>
-                      <span className={styles.paymentStepBadge}><ReceiptText aria-hidden="true" /></span>
-                      <div>
-                        <h3>Datos de la venta</h3>
-                        <p>Registra la fecha y el cliente relacionado.</p>
+                  {settlement === 'PAID' && (
+                    <section className={styles.paymentSection}>
+                      <div className={styles.paymentSectionHeader}>
+                        <span className={styles.paymentStepBadge}><CreditCard aria-hidden="true" /></span>
+                        <h3>Medios de pago</h3>
                       </div>
-                    </div>
-
-                    <div className={styles.paymentFieldsGrid}>
-                      <label className={styles.field}>
-                        <span className={styles.fieldLabel}>Fecha de la venta *</span>
-                        <input
-                          className={styles.input}
-                          type="date"
-                          value={saleDate}
-                          onChange={(event) => setSaleDate(event.target.value)}
-                        />
-                      </label>
-
-                      <label className={styles.field}>
-                        <span className={styles.fieldLabel}>
-                          Cliente{settlement === 'CREDIT' ? ' *' : ''}
-                        </span>
-                        <div className={styles.customerSelectRow}>
-                          <SearchableSelect
-                            className={styles.select}
-                            value={selectedCustomerId}
-                            onChange={(event) => {
-                              if (
-                                event.target.value === createCustomerSelectValue
-                              ) {
-                                handleOpenQuickCustomerDrawer('CATALOG')
-                                return
-                              }
-
-                              checkoutInvoice.select(false)
-                              setSelectedCustomerId(event.target.value)
-                            }}
-                          >
-                            <option value="">Selecciona un cliente</option>
-                            <option value={createCustomerSelectValue}>
-                              ＋ Crear cliente nuevo
-                            </option>
-                            {customers.map((customer) => (
-                              <option key={customer.id} value={customer.id}>
-                                {customer.name}
-                              </option>
-                            ))}
-                          </SearchableSelect>
-                          <button
-                            aria-label="Crear cliente sin salir de la venta"
-                            className={styles.addCustomerButton}
-                            title="Crear cliente"
-                            type="button"
-                            onClick={() =>
-                              handleOpenQuickCustomerDrawer('CATALOG')
-                            }
-                          >
-                            +
-                          </button>
-                        </div>
-                      </label>
-                    </div>
-
-                    {settlement === 'CREDIT' ? (
-                      <div className={styles.creditTermsCard}>
-                        <div className={styles.creditTermsSummary}>
-                          <div>
-                            <strong>Condiciones del crédito</strong>
-                            <p>
-                              El vencimiento es opcional. Sin fecha, la cuenta
-                              seguirá pendiente y no se marcará como vencida.
-                            </p>
-                          </div>
-                          <span>
-                            Saldo {formatCurrency(creditPendingBalance)}
-                          </span>
-                        </div>
-                        <CreditInitialPaymentsEditor
-                          payments={creditInitialPayments}
-                          onChange={setCreditInitialPayments}
-                        />
-                        <div className={styles.creditPaymentSummary}>
-                          <div>
-                            <span>Total de la venta</span>
-                            <strong>{formatCurrency(totalAmount)}</strong>
-                          </div>
-                          <div>
-                            <span>Abona ahora</span>
-                            <strong>{formatCurrency(creditInitialPayment)}</strong>
-                          </div>
-                          <div className={styles.creditPaymentPendingRow}>
-                            <span>Queda debiendo</span>
-                            <strong>{formatCurrency(creditPendingBalance)}</strong>
-                          </div>
-                        </div>
-                        <label className={styles.field}>
-                          <span className={styles.fieldLabel}>
-                            Fecha acordada de pago <em>Opcional</em>
-                          </span>
-                          <input
-                            aria-describedby="credit-due-date-help"
-                            className={styles.input}
-                            min={saleDate}
-                            type="date"
-                            value={creditDueDate}
-                            onChange={(event) =>
-                              setCreditDueDate(event.target.value)
-                            }
-                          />
-                          <span
-                            className={styles.fieldHint}
-                            id="credit-due-date-help"
-                          >
-                            Selecciona únicamente una fecha realmente acordada con
-                            el cliente.
-                          </span>
-                        </label>
-                      </div>
-                    ) : null}
-                  </section>
-
-                  <section className={styles.paymentSection}>
-                    <div className={styles.paymentSectionHeader}>
-                      <span className={styles.paymentStepBadge}><CreditCard aria-hidden="true" /></span>
-                      <div>
-                        <h3>
-                          {settlement === 'PAID'
-                            ? 'Cobro y comprobante'
-                            : 'Ajustes y comprobante'}
-                        </h3>
-                        <p>
-                          {settlement === 'PAID'
-                            ? 'Configura los medios de pago y los datos adicionales.'
-                            : 'Agrega descuentos o notas antes de guardar.'}
-                        </p>
-                      </div>
-                    </div>
-
-                  {!discountOpen ? (
-                    <button
-                      className={styles.linkButton}
-                      type="button"
-                      onClick={() => setDiscountOpen(true)}
-                    >
-                      <span aria-hidden="true">%</span>
-                      <span>Agregar un descuento</span>
-                    </button>
-                  ) : (
-                    <div className={styles.discountCard}>
-                      <div className={styles.discountHeader}>
-                        <strong>Descuento</strong>
-                        <button
-                          className={styles.discountClose}
-                          type="button"
-                          onClick={() => setDiscountOpen(false)}
-                        >
-                          ×
-                        </button>
-                      </div>
-                      <div className={styles.discountFields}>
-                        <input
-                          className={styles.input}
-                          inputMode="decimal"
-                          placeholder="0 %"
-                          type="text"
-                          value={discountPercentInput}
-                          onChange={(event) =>
-                            handleDiscountPercentChange(event.target.value)
-                          }
-                        />
-                        <span className={styles.discountEqual}>=</span>
-                        <input
-                          className={styles.input}
-                          inputMode="decimal"
-                          placeholder="0"
-                          type="text"
-                          value={discountAmountInput}
-                          onChange={(event) =>
-                            handleDiscountAmountChange(event.target.value)
-                          }
-                        />
-                      </div>
-                    </div>
-                  )}
-
-                  {settlement === 'PAID' ? (
-                    <>
                       <div className={styles.fieldGroup}>
                         <p className={styles.helperTitle}>
                           Número de pagos
@@ -3503,30 +3336,225 @@ export function RetailSalesWorkspace() {
                           />
                         </div>
                       )}
-                    </>
-                  ) : null}
+                    </section>
+                  )}
 
-                  <label className={styles.field}>
-                    <span className={styles.fieldLabel}>Nota del comprobante</span>
-                    <textarea
-                      className={styles.textarea}
-                      placeholder="Agregar nota..."
-                      rows={4}
-                      value={receiptNote}
-                      onChange={(event) => setReceiptNote(event.target.value)}
-                    />
-                  </label>
-                  <CheckoutInvoiceOption
-                    checked={checkoutInvoice.selected}
-                    sandbox={checkoutInvoice.mode === 'sandbox'}
-                    isSubmitting={createSaleMutation.isPending}
-                    reason={checkoutInvoiceIssue}
-                    onChange={checkoutInvoice.select}
-                  />
-                  </section>
+                  <div className={pos.paymentMeta}>
+                    <section className={styles.paymentSection}>
+                      <div className={styles.paymentSectionHeader}>
+                        <span className={styles.paymentStepBadge}><ReceiptText aria-hidden="true" /></span>
+                        <div>
+                          <h3>Datos de la venta</h3>
+                        </div>
+                      </div>
+
+                      <div className={styles.paymentFieldsGrid}>
+                        <label className={styles.field}>
+                          <span className={styles.fieldLabel}>Fecha de la venta *</span>
+                          <input
+                            className={styles.input}
+                            type="date"
+                            value={saleDate}
+                            onChange={(event) => setSaleDate(event.target.value)}
+                          />
+                        </label>
+
+                        <div className={styles.field}>
+                          <span className={styles.fieldLabel}>
+                            Cliente{settlement === 'CREDIT' ? ' *' : ''}
+                          </span>
+                          <div className={styles.customerSelectRow}>
+                            <SearchableSelect
+                              aria-label="Cliente"
+                              required={settlement === 'CREDIT'}
+                              className={styles.select}
+                              value={selectedCustomerId}
+                              onChange={(event) => {
+                                if (
+                                  event.target.value === createCustomerSelectValue
+                                ) {
+                                  handleOpenQuickCustomerDrawer('CATALOG')
+                                  return
+                                }
+
+                                checkoutInvoice.select(false)
+                                setSelectedCustomerId(event.target.value)
+                              }}
+                            >
+                              <option value="">Selecciona un cliente</option>
+                              <option value={createCustomerSelectValue}>
+                                ＋ Crear cliente nuevo
+                              </option>
+                              {customers.map((customer) => (
+                                <option key={customer.id} value={customer.id}>
+                                  {customer.name}
+                                </option>
+                              ))}
+                            </SearchableSelect>
+                            <button
+                              aria-label="Crear cliente sin salir de la venta"
+                              className={styles.addCustomerButton}
+                              title="Crear cliente"
+                              type="button"
+                              onClick={() =>
+                                handleOpenQuickCustomerDrawer('CATALOG')
+                              }
+                            >
+                              +
+                            </button>
+                          </div>
+                        </div>
+                      </div>
+
+                      {settlement === 'CREDIT' ? (
+                        <div className={styles.creditTermsCard}>
+                          <div className={styles.creditTermsSummary}>
+                            <div>
+                              <strong>Condiciones del crédito</strong>
+                              <p>
+                                El vencimiento es opcional. Sin fecha, la cuenta
+                                seguirá pendiente y no se marcará como vencida.
+                              </p>
+                            </div>
+                            <span>
+                              Saldo {formatCurrency(creditPendingBalance)}
+                            </span>
+                          </div>
+                          <CreditInitialPaymentsEditor
+                            payments={creditInitialPayments}
+                            onChange={setCreditInitialPayments}
+                          />
+                          <div className={styles.creditPaymentSummary}>
+                            <div>
+                              <span>Total de la venta</span>
+                              <strong>{formatCurrency(totalAmount)}</strong>
+                            </div>
+                            <div>
+                              <span>Abona ahora</span>
+                              <strong>{formatCurrency(creditInitialPayment)}</strong>
+                            </div>
+                            <div className={styles.creditPaymentPendingRow}>
+                              <span>Queda debiendo</span>
+                              <strong>{formatCurrency(creditPendingBalance)}</strong>
+                            </div>
+                          </div>
+                          <label className={styles.field}>
+                            <span className={styles.fieldLabel}>
+                              Fecha acordada de pago <em>Opcional</em>
+                            </span>
+                            <input
+                              aria-describedby="credit-due-date-help"
+                              className={styles.input}
+                              min={saleDate}
+                              type="date"
+                              value={creditDueDate}
+                              onChange={(event) =>
+                                setCreditDueDate(event.target.value)
+                              }
+                            />
+                            <span
+                              className={styles.fieldHint}
+                              id="credit-due-date-help"
+                            >
+                              Selecciona únicamente una fecha realmente acordada con
+                              el cliente.
+                            </span>
+                          </label>
+                        </div>
+                      ) : null}
+                    </section>
+
+                    <section className={styles.paymentSection}>
+                      <div className={styles.paymentSectionHeader}>
+                        <span className={styles.paymentStepBadge}><ReceiptText aria-hidden="true" /></span>
+                        <h3>Descuento y comprobante</h3>
+                      </div>
+                      {!discountOpen ? (
+                        <button
+                          className={styles.linkButton}
+                          type="button"
+                          onClick={() => setDiscountOpen(true)}
+                        >
+                          <span aria-hidden="true">%</span>
+                          <span>Agregar un descuento</span>
+                        </button>
+                      ) : (
+                        <div className={styles.discountCard}>
+                          <div className={styles.discountHeader}>
+                            <strong>Descuento</strong>
+                            <button
+                              aria-label="Quitar descuento"
+                              className={styles.discountClose}
+                              type="button"
+                              onClick={() => setDiscountOpen(false)}
+                            >
+                              ×
+                            </button>
+                          </div>
+                          <div className={styles.discountFields}>
+                            <input
+                              aria-label="Porcentaje de descuento"
+                              className={styles.input}
+                              inputMode="decimal"
+                              placeholder="0 %"
+                              type="text"
+                              value={discountPercentInput}
+                              onChange={(event) =>
+                                handleDiscountPercentChange(event.target.value)
+                              }
+                            />
+                            <span className={styles.discountEqual}>=</span>
+                            <input
+                              aria-label="Valor del descuento"
+                              className={styles.input}
+                              inputMode="decimal"
+                              placeholder="0"
+                              type="text"
+                              value={discountAmountInput}
+                              onChange={(event) =>
+                                handleDiscountAmountChange(event.target.value)
+                              }
+                            />
+                          </div>
+                        </div>
+                      )}
+
+                      <CheckoutInvoiceOption
+                        checked={checkoutInvoice.selected}
+                        sandbox={checkoutInvoice.mode === 'sandbox'}
+                        isSubmitting={createSaleMutation.isPending}
+                        reason={checkoutInvoiceIssue}
+                        onChange={checkoutInvoice.select}
+                      />
+
+                      <label className={styles.field}>
+                        <span className={styles.fieldLabel}>Nota del comprobante</span>
+                        <textarea
+                          className={styles.textarea}
+                          placeholder="Agregar nota..."
+                          rows={2}
+                          value={receiptNote}
+                          onChange={(event) => setReceiptNote(event.target.value)}
+                        />
+                      </label>
+                    </section>
+                  </div>
                 </div>
 
-                <div className={styles.panelFooter}>
+                <div className={`${styles.panelFooter} ${pos.paymentSummary}`}>
+                  <div className={pos.summaryHero}>
+                    <span>{settlement === 'CREDIT' ? 'Total de la venta a crédito' : 'Total a cobrar'}</span>
+                    <strong><PosAmount value={totalAmount} announce /></strong>
+                    <small>{totalItems} {totalItems === 1 ? 'unidad' : 'unidades'}</small>
+                  </div>
+                  <ul aria-label="Productos en esta venta" className={pos.summaryProducts}>
+                    {cartItems.map((item) => (
+                      <li key={item.product.id}>
+                        <span title={item.product.name}>{item.quantity} × {item.product.name}</span>
+                        <strong><PosAmount value={item.lineTotal} /></strong>
+                      </li>
+                    ))}
+                  </ul>
                   <div className={styles.paymentDetailCard}>
                     <button
                       className={styles.paymentDetailHeader}
@@ -3610,7 +3638,7 @@ export function RetailSalesWorkspace() {
                     ) : null}
                   </div>
 
-                  <div className={styles.paymentFooterActions}>
+                  <div className={`${styles.paymentFooterActions} ${pos.paymentActions}`}>
                     <button
                       aria-label="Imprimir prefactura"
                       className={styles.footerUtilityButton}
@@ -3631,13 +3659,12 @@ export function RetailSalesWorkspace() {
                       type="button"
                       onClick={handleCatalogSaleSubmit}
                     >
-                      <span className={styles.continueBadge}>{totalItems.toString()}</span>
                       <span className={styles.continueText}>
                         {createSaleMutation.isPending
                           ? 'Registrando…'
                           : 'Crear venta'}
                       </span>
-                      <strong>{formatCurrency(totalAmount)}</strong>
+                      <strong><PosAmount value={totalAmount} /></strong>
                     </button>
                   </div>
                 </div>

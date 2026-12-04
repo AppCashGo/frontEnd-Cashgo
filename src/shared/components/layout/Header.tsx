@@ -1,10 +1,10 @@
+import { ChevronRight, Store } from "lucide-react";
 import { AppIcon } from "@/shared/components/icons/AppIcon";
 import { useAppUiStore } from "@/shared/hooks/use-app-ui-store";
 import { useAppTranslation } from "@/shared/i18n/use-app-translation";
-import { joinClassNames } from "@/shared/utils/join-class-names";
 import styles from "./Header.module.css";
 
-export function Header() {
+export function Header({ businessName, currentPage }: { businessName?: string | null; currentPage?: string }) {
   const { dictionary } = useAppTranslation();
   const {
     isMobileSidebarOpen,
@@ -34,10 +34,7 @@ export function Header() {
         aria-controls="app-sidebar"
         aria-expanded={!isSidebarCollapsed}
         aria-label={sidebarToggleLabel}
-        className={joinClassNames(
-          styles.desktopSidebarButton,
-          !isSidebarCollapsed && styles.desktopSidebarButtonExpanded,
-        )}
+        className={styles.desktopSidebarButton}
         type="button"
         onClick={toggleSidebarCollapse}
       >
@@ -46,6 +43,16 @@ export function Header() {
           name={isSidebarCollapsed ? "panelOpen" : "panelClose"}
         />
       </button>
+      <div className={styles.location}>
+        {businessName && (
+          <span className={styles.business}>
+            <Store aria-hidden="true" />
+            <span>{businessName}</span>
+          </span>
+        )}
+        {businessName && currentPage && <ChevronRight aria-hidden="true" className={styles.separator} />}
+        {currentPage && <strong className={styles.currentPage}>{currentPage}</strong>}
+      </div>
     </header>
   );
 }

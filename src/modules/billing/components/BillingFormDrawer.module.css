@@ -465,3 +465,11 @@
   border-radius: 0.55rem;
   background: var(--ui-primary-soft);
 }
+
+.sandboxAttachmentActions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .4rem;
+  min-width: 0;
+}

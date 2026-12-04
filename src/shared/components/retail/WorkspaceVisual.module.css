@@ -14,9 +14,9 @@
   min-width: 0;
   padding: clamp(0.85rem, 2vw, 1.65rem);
   border: 0;
-  border-radius: 1rem;
-  background: radial-gradient(ellipse at 85% 18%, #265283 0%, #172f54 44%, #112541 88%);
-  color: #fff;
+  border-radius: var(--ui-radius-lg);
+  background: var(--ui-workspace-gradient);
+  color: var(--ui-workspace-text);
 }
 
 .hero h1,
@@ -35,7 +35,7 @@
   margin: 0 clamp(1rem, 2vw, 2rem);
   padding: clamp(1rem, 2vw, 1.65rem);
   border-bottom: 0;
-  background: radial-gradient(ellipse at top right, #295788, #112541 73%);
+  background: var(--ui-workspace-gradient);
 }
 
 .catalogHeader .catalogAction {
@@ -93,3 +93,13 @@
     height: 0.9rem;
   }
 }
+
+.sectionLinks { display: flex; flex-wrap: wrap; gap: .45rem; }
+.sectionLinks a {
+  display: inline-flex; align-items: center; min-height: 2.45rem;
+  padding: .35rem .65rem; border: 1px solid var(--ui-border); border-radius: var(--ui-radius-sm);
+  background: var(--ui-surface); color: var(--ui-primary-strong);
+  font-size: .8rem; font-weight: 750; text-decoration: none;
+}
+.sectionLinks a:hover { background: var(--ui-accent-soft); }
+.anchorTarget { scroll-margin-top: 4.4rem; }

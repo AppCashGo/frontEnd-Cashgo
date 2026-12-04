@@ -16,6 +16,8 @@ import { getExpenseCategoryLabel } from '@/modules/expenses/utils/expense-catego
 type ExpensesTableProps = {
   errorMessage: string | null
   expenses: Expense[]
+  isFiltered: boolean
+  onResetFilters: () => void
   isLoading: boolean
   isRefreshing: boolean
   isUpdating: boolean
@@ -41,6 +43,8 @@ function getStatusClass(status: Expense['status']) {
 export function ExpensesTable({
   errorMessage,
   expenses,
+  isFiltered,
+  onResetFilters,
   isLoading,
   isRefreshing,
   isUpdating,
@@ -125,11 +129,13 @@ export function ExpensesTable({
 
       {!isLoading && !errorMessage && expenses.length === 0 ? (
         <div className={styles.feedbackCard}>
-          <p className={styles.feedbackTitle}>Todavía no hay gastos visibles.</p>
+          <p className={styles.feedbackTitle}>{isFiltered ? 'No encontramos gastos con estos filtros.' : 'Todavía no hay gastos registrados.'}</p>
           <p className={styles.feedbackDescription}>
-            Crea el primer gasto para empezar a clasificar egresos y alimentar
-            reportes, caja y flujo de efectivo.
+            {isFiltered ? 'Cambia los filtros para consultar otros registros.' : 'Crea el primer gasto para empezar a registrar tus egresos.'}
           </p>
+          {isFiltered && (
+            <button className={styles.feedbackButton} type="button" onClick={onResetFilters}>Mostrar todos los gastos</button>
+          )}
         </div>
       ) : null}
 

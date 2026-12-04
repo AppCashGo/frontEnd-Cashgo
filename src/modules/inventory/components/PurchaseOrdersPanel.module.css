@@ -3,7 +3,7 @@
 .headingLead { display: flex; align-items: center; gap: .65rem; }
 .headingLead > span, .drawerIcon { display: grid; place-items: center; width: 2.7rem; height: 2.7rem; border-radius: var(--ui-radius-md); background: var(--ui-primary-soft); color: var(--ui-primary); }
 .headingLead svg, .drawerIcon svg { width: 1.25rem; }
-.headingLead h3 { margin: 0; font-size: 1.25rem; }
+.headingLead h2 { margin: 0; font-size: 1.25rem; }
 .heading > button svg { width: 1rem; }
 .metrics { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .55rem; }
 .metrics span { display: grid; grid-template-columns: auto 1fr; gap: .05rem .5rem; align-items: center; padding: .65rem .75rem; border: 1px solid var(--ui-border-subtle); border-radius: var(--ui-radius-md); background: var(--ui-surface-subtle); }
@@ -82,7 +82,31 @@
   .panel { padding: .75rem; }
   .metrics { gap: .35rem; }
   .metrics span { grid-template-columns: minmax(0, 1fr); padding: .45rem .3rem; text-align: center; }
-  .metrics small { line-height: 1.25; overflow-wrap: anywhere; }
+  .metrics small { font-size: .67rem; line-height: 1.25; }
   .metrics svg { display: none; }
   .draftFooter > button { width: 100%; }
 }
+
+.historyHeader, .orderFilters {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: .5rem;
+}
+
+.historyHeader { justify-content: space-between; }
+.historyHeader h3 { margin: 0; font-size: .98rem; }
+.orderFilters button {
+  min-height: 2.4rem;
+  padding: .35rem .55rem;
+  border: 1px solid var(--ui-border);
+  border-radius: var(--ui-radius-sm);
+  background: var(--ui-surface);
+  color: var(--ui-text);
+  font: inherit;
+  font-size: .8rem;
+  font-weight: 750;
+  cursor: pointer;
+}
+.orderFilters button[aria-pressed="true"] { background: var(--ui-primary-soft); color: var(--ui-primary-strong); }
+.orderFilters button span { margin-inline-start: .15rem; font-variant-numeric: tabular-nums; }

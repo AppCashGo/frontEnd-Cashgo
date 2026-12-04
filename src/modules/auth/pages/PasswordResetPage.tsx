@@ -6,7 +6,8 @@ import { completePasswordReset, requestPasswordReset } from "@/modules/auth/serv
 import { useAppTranslation } from "@/shared/i18n/use-app-translation";
 import { getErrorMessage } from "@/shared/utils/get-error-message";
 import styles from "@/modules/auth/components/LoginForm.module.css";
-import layout from "./AuthPage.module.css";
+import { PublicAccessLayout } from "@/shared/components/layout/PublicAccessLayout";
+import { AccessPasswordField } from "@/modules/auth/components/AccessPasswordField";
 
 export const passwordResetPath = "/restablecer-contrasena";
 
@@ -21,6 +22,9 @@ const copy = {
     resetTitle: "Crea una nueva contraseña",
     password: "Nueva contraseña",
     confirmation: "Repite la contraseña",
+    show: "Mostrar",
+    hide: "Ocultar",
+    confirmationName: "confirmación de contraseña",
     save: "Guardar contraseña",
     saving: "Guardando…",
     mismatch: "Las contraseñas deben coincidir.",
@@ -41,6 +45,9 @@ const copy = {
     resetTitle: "Create a new password",
     password: "New password",
     confirmation: "Confirm password",
+    show: "Show",
+    hide: "Hide",
+    confirmationName: "password confirmation",
     save: "Save password",
     saving: "Saving…",
     mismatch: "The passwords must match.",
@@ -91,51 +98,56 @@ export function PasswordResetPage() {
   }
 
   return (
-    <main className={layout.loginLayout}>
-      <div className={styles.shell}>
-        <section className={styles.card}>
-          <header className={styles.header}>
-            <span className={styles.stageIcon}>{token ? <KeyRound aria-hidden="true" /> : <Mail aria-hidden="true" />}</span>
-            <h1 className={styles.title}>{token ? labels.resetTitle : labels.requestTitle}</h1>
-            {!token ? <p className={styles.description}>{labels.requestHint}</p> : null}
-          </header>
-          {!token ? (
-            request.isSuccess ? <p className={styles.noticeBanner} role="status">{labels.check}</p> : (
-              <form className={styles.form} onSubmit={submitRequest}>
-                <label className={styles.field}>
-                  <span className={styles.label}>{labels.email}</span>
-                  <input className={styles.input} autoComplete="email" autoCapitalize="none" type="email"
-                    value={email} required maxLength={191} onChange={(event) => setEmail(event.target.value)} />
-                </label>
-                <button className={styles.primaryButton} type="submit" disabled={request.isPending}>
-                  {request.isPending ? labels.sending : labels.send}
-                </button>
-              </form>
-            )
-          ) : reset.isSuccess ? <p className={styles.noticeBanner} role="status">{labels.success}</p> : validToken ? (
-            <form className={styles.form} onSubmit={submitReset}>
+    <PublicAccessLayout>
+      <section className={styles.card}>
+        <header className={styles.header}>
+          <span className={styles.stageIcon}>{token ? <KeyRound aria-hidden="true" /> : <Mail aria-hidden="true" />}</span>
+          <h1 className={styles.title}>{token ? labels.resetTitle : labels.requestTitle}</h1>
+          {!token ? <p className={styles.description}>{labels.requestHint}</p> : null}
+        </header>
+        {!token ? (
+          request.isSuccess ? <p className={styles.noticeBanner} role="status">{labels.check}</p> : (
+            <form className={styles.form} onSubmit={submitRequest}>
               <label className={styles.field}>
-                <span className={styles.label}>{labels.password}</span>
-                <input className={styles.input} type="password" autoComplete="new-password" required minLength={8}
-                  maxLength={72} value={password} onChange={(event) => { setPassword(event.target.value); setValidation(""); }} />
+                <span className={styles.label}>{labels.email}</span>
+                <input className={styles.input} autoComplete="email" autoCapitalize="none" type="email"
+                  value={email} required maxLength={191} onChange={(event) => setEmail(event.target.value)} />
               </label>
-              <label className={styles.field}>
-                <span className={styles.label}>{labels.confirmation}</span>
-                <input className={styles.input} type="password" autoComplete="new-password" required
-                  maxLength={72} value={confirmation} onChange={(event) => { setConfirmation(event.target.value); setValidation(""); }} />
-              </label>
-              <button className={styles.primaryButton} type="submit" disabled={reset.isPending}>
-                {reset.isPending ? labels.saving : labels.save}
+              <button className={styles.primaryButton} type="submit" disabled={request.isPending}>
+                {request.isPending ? labels.sending : labels.send}
               </button>
             </form>
-          ) : <p className={styles.errorBanner} role="alert">{labels.invalidLink}</p>}
-          {problem || (token && validation) ? (
-            <p className={styles.errorBanner} role="alert">{(token && validation) || getErrorMessage(problem, labels.error)}</p>
-          ) : null}
-          {token && !reset.isSuccess ? <Link className={styles.inlineAction} to={passwordResetPath}>{labels.requestAgain}</Link> : null}
-          <Link className={styles.inlineAction} to="/auth?method=password">{labels.login}</Link>
-        </section>
-      </div>
-    </main>
+          )
+        ) : reset.isSuccess ? <p className={styles.noticeBanner} role="status">{labels.success}</p> : validToken ? (
+          <form className={styles.form} onSubmit={submitReset}>
+            <AccessPasswordField
+              label={labels.password}
+              showLabel={`${labels.show} ${labels.password.toLowerCase()}`}
+              hideLabel={`${labels.hide} ${labels.password.toLowerCase()}`}
+              value={password}
+              minLength={8}
+              disabled={reset.isPending}
+              onChange={(value) => { setPassword(value); setValidation(""); }}
+            />
+            <AccessPasswordField
+              label={labels.confirmation}
+              showLabel={`${labels.show} ${labels.confirmationName}`}
+              hideLabel={`${labels.hide} ${labels.confirmationName}`}
+              value={confirmation}
+              disabled={reset.isPending}
+              onChange={(value) => { setConfirmation(value); setValidation(""); }}
+            />
+            <button className={styles.primaryButton} type="submit" disabled={reset.isPending}>
+              {reset.isPending ? labels.saving : labels.save}
+            </button>
+          </form>
+        ) : <p className={styles.errorBanner} role="alert">{labels.invalidLink}</p>}
+        {problem || (token && validation) ? (
+          <p className={styles.errorBanner} role="alert">{(token && validation) || getErrorMessage(problem, labels.error)}</p>
+        ) : null}
+        {token && !reset.isSuccess ? <Link className={styles.inlineAction} to={passwordResetPath}>{labels.requestAgain}</Link> : null}
+        <Link className={styles.inlineAction} to="/auth?method=password">{labels.login}</Link>
+      </section>
+    </PublicAccessLayout>
   );
 }

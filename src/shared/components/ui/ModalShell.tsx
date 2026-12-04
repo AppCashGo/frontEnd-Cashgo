@@ -1,12 +1,13 @@
 import { X } from "lucide-react";
-import { useEffect } from "react";
 import type { ReactNode } from "react";
+import { useDialogFocus } from "@/shared/hooks/use-dialog-focus";
 import { joinClassNames } from "@/shared/utils/join-class-names";
 import styles from "./ModalShell.module.css";
 
 type ModalShellProps = {
   ariaLabel?: string;
   ariaLabelledBy?: string;
+  ariaDescribedBy?: string;
   children: ReactNode;
   className?: string;
   closeButtonClassName?: string;
@@ -22,6 +23,7 @@ type ModalShellProps = {
 export function ModalShell({
   ariaLabel,
   ariaLabelledBy,
+  ariaDescribedBy,
   children,
   className,
   closeButtonClassName,
@@ -33,27 +35,11 @@ export function ModalShell({
   showCloseButton = true,
   onClose,
 }: ModalShellProps) {
-  useEffect(() => {
-    if (!isOpen) {
-      return undefined;
-    }
+  function requestClose() {
+    if (!isCloseDisabled) onClose();
+  }
 
-    function handleKeyDown(event: KeyboardEvent) {
-      if (event.key === "Escape") {
-        if (isCloseDisabled) {
-          return;
-        }
-
-        onClose();
-      }
-    }
-
-    document.addEventListener("keydown", handleKeyDown);
-
-    return () => {
-      document.removeEventListener("keydown", handleKeyDown);
-    };
-  }, [isCloseDisabled, isOpen, onClose]);
+  const { panelRef, onKeyDown } = useDialogFocus<HTMLElement>(isOpen, requestClose);
 
   if (!isOpen) {
     return null;
@@ -63,14 +49,18 @@ export function ModalShell({
     <div
       className={joinClassNames(styles.backdrop, className)}
       role="presentation"
-      onClick={onClose}
+      onClick={requestClose}
     >
       <section
+        aria-describedby={ariaDescribedBy}
         aria-label={ariaLabel}
         aria-labelledby={ariaLabelledBy}
         aria-modal="true"
         className={joinClassNames(styles.panel, panelClassName)}
+        ref={panelRef}
         role="dialog"
+        tabIndex={-1}
+        onKeyDown={onKeyDown}
         onClick={(event) => event.stopPropagation()}
       >
         {showCloseButton ? (
@@ -79,7 +69,7 @@ export function ModalShell({
             className={joinClassNames(styles.closeButton, closeButtonClassName)}
             disabled={isCloseDisabled}
             type="button"
-            onClick={onClose}
+            onClick={requestClose}
           >
             {closeContent ?? <X aria-hidden="true" size={18} />}
           </button>

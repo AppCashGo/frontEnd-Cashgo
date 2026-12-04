@@ -1,4 +1,5 @@
 import { expect, type APIRequestContext, type Page, test } from "@playwright/test";
+import { strToU8, zipSync } from "fflate";
 
 test.setTimeout(90_000);
 
@@ -401,6 +402,7 @@ async function createSmokeProduct(
   request: APIRequestContext,
   session: BrowserSmokeLoginResponse,
   runId: string,
+  isVisibleInCatalog = false,
 ) {
   return apiPost<SmokeProductRecord>(request, session, "/products", {
     name: `Smoke POS ${runId}`,
@@ -411,7 +413,7 @@ async function createSmokeProduct(
     minStock: 0,
     unit: "UNIT",
     isActive: true,
-    isVisibleInCatalog: false,
+    isVisibleInCatalog,
     taxLabel: "Sin impuesto",
     taxRate: 0,
   });
@@ -458,7 +460,7 @@ test("logs in with the development account and loads the sales workspace", async
   await page.goto("/sales/new");
   await expect(page).toHaveURL(/\/sales\/new$/);
   await expect(
-    page.getByRole("heading", { name: /nueva venta/i }),
+    page.getByRole("heading", { name: /punto de venta|nueva venta/i }),
   ).toBeVisible();
   const categoryFilter = page.getByRole("group", {
     name: "Filtrar productos por categoría",
@@ -466,6 +468,174 @@ test("logs in with the development account and loads the sales workspace", async
   await expect(categoryFilter).toBeVisible();
   expect(await categoryFilter.getByRole("button").count()).toBeLessThanOrEqual(7);
   expect(browserErrors).toEqual([]);
+});
+
+test("adds a scanned product once and keeps checkout inside a tablet viewport", async ({
+  page,
+  request,
+}) => {
+  await loginWithDevelopmentAccount(page, request);
+  await page.setViewportSize({ width: 1024, height: 844 });
+
+  const barcode = "7701234567890";
+  const product = {
+    id: 900001,
+    barcode,
+    name: "Producto de prueba del lector",
+    sku: "SMOKE-LECTOR",
+    price: 1200,
+    cost: 400,
+    stock: 3,
+    minStock: 0,
+    unit: "UNIT",
+    isActive: true,
+    isVisibleInCatalog: true,
+    taxRate: 0,
+  };
+  await page.route("**/api/products", (route) => route.fulfill({ json: [product] }));
+  await page.goto("/sales/new");
+
+  const search = page.getByRole("searchbox", { name: "Buscar o escanear código" });
+  await expect(page.getByRole("button", { name: /^Producto de prueba del lector/ })).toBeVisible();
+  await page.keyboard.press("F2");
+  await expect(search).toBeFocused();
+  await search.pressSequentially(barcode, { delay: 10 });
+  await search.press("Enter");
+  await expect(page.getByText(product.name + " se agregó a la venta.")).toBeVisible();
+
+  const cart = page.getByRole("complementary", { name: "Canasta y cobro" });
+  await expect(cart.getByRole("spinbutton")).toHaveValue("1");
+  await page.keyboard.press("F4");
+  await expect(cart.getByRole("heading", { name: "Finalizar venta" })).toBeFocused();
+  await expect(cart.getByRole("button", { name: /crear venta/i })).toBeInViewport();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(1024);
+});
+
+test("keeps keyboard focus inside the POS drawer and restores focus after closing", async ({
+  page,
+  request,
+}) => {
+  await loginWithDevelopmentAccount(page, request);
+  await page.goto("/sales/new");
+
+  const skip = page.getByRole("button", { name: "Ir al contenido" });
+  await skip.focus();
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("main")).toBeFocused();
+
+  const trigger = page.getByRole("button", { name: "Ordenar inventario" });
+  await trigger.click();
+  const drawer = page.getByRole("dialog", { name: "Ordenar inventario" });
+  await expect(drawer).toBeFocused();
+  const drawerButtons = drawer.getByRole("button");
+  await page.keyboard.press("Shift+Tab");
+  await expect(drawerButtons.last()).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(drawerButtons.first()).toBeFocused();
+  await page.keyboard.press("Escape");
+  const confirmation = page.getByRole("dialog", { name: "¿Descartar los cambios?" });
+  await expect(confirmation).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(confirmation).toBeHidden();
+  await expect(drawerButtons.first()).toBeFocused();
+  await page.keyboard.press("Escape");
+  await confirmation.getByRole("button", { name: "Sí, salir" }).click();
+  await expect(drawer).toBeHidden();
+  await expect(trigger).toBeFocused();
+});
+
+test("clears sales filters without changing the selected period", async ({
+  page,
+  request,
+}) => {
+  await loginWithDevelopmentAccount(page, request);
+  await page.goto("/sales");
+  const week = page.getByRole("button", { name: "Esta semana" });
+  await week.click();
+  const search = page.getByRole("searchbox", { name: "Buscar" });
+  await search.fill("Prueba de filtro");
+  await page.getByRole("button", { name: "Limpiar filtros" }).click();
+  await expect(search).toHaveValue("");
+  await expect(week).toHaveAttribute("aria-pressed", "true");
+});
+
+test("previews an invoice and a credit note inside the Alanube drawer", async ({
+  page,
+  request,
+}) => {
+  await loginWithDevelopmentAccount(page, request);
+  await page.setContent("<h1>Factura de prueba</h1>");
+  const invoicePdf = await page.pdf();
+  await page.setContent("<h1>Nota crédito de prueba</h1>");
+  const notePdf = await page.pdf();
+
+  const saleId = 901234;
+  const number = "SETP901234";
+  const noteNumber = "NC901234";
+  const paths = "**/api/billing/alanube/sandbox/invoices";
+  const xml = strToU8("<Document />");
+  let showInvoicePdf = true;
+
+  await page.route(paths, (route) => route.fulfill({ json: {
+    enabled: true,
+    invoices: [{
+      saleId, number, saleNumber: "SAL-901234", customer: null,
+      status: "ACCEPTED", reference: "fixture", providerCode: null,
+      createdAt: "2026-12-04T10:00:00Z", total: 1200,
+      creditedTotal: 1200, balance: 0, adjustment: "CANCELLED", canRetry: false,
+    }],
+  } }));
+  await page.route(`${paths}/${saleId}/credit-notes`, (route) => route.fulfill({ json: {
+    configured: true, issuanceEnabled: false, canCancel: false, lines: [],
+    notes: [{
+      id: 7, number: noteNumber, kind: "CANCELLATION", reason: "Prueba",
+      status: "ACCEPTED", total: 1200, reference: "note-fixture",
+      providerCode: null, canRetry: false, appliedAt: "2026-12-04T10:00:00Z",
+    }],
+  } }));
+  await page.route(`${paths}/${saleId}/download`, (route) => route.fulfill({
+    contentType: "application/zip",
+    body: Buffer.from(zipSync(showInvoicePdf
+      ? { [`${number}.pdf`]: invoicePdf, [`${number}.xml`]: xml }
+      : { [`${number}.xml`]: xml })),
+  }));
+  await page.route(`${paths}/${saleId}/credit-notes/7/download`, (route) => route.fulfill({
+    contentType: "application/zip",
+    body: Buffer.from(zipSync({ [`${noteNumber}.pdf`]: notePdf, [`${noteNumber}.xml`]: xml })),
+  }));
+
+  await page.goto(`/billing?sandboxSale=${saleId}`);
+  const drawer = page.getByRole("dialog", { name: number });
+  const invoiceButton = drawer.getByRole("button", { name: "Ver factura", exact: true });
+  const goBack = drawer.getByRole("button", { name: "Volver al detalle" });
+
+  await invoiceButton.click();
+  await expect(drawer.getByTitle(`Factura ${number}`)).toHaveAttribute("src", /^blob:/);
+  const attachment = page.waitForEvent("download");
+  await drawer.getByRole("link", { name: "Descargar PDF" }).click();
+  expect((await attachment).suggestedFilename()).toBe(`${number}.pdf`);
+  await goBack.click();
+  await expect(invoiceButton).toBeFocused();
+  await expect(drawer.getByRole("button", { name: "Descargar factura (PDF y XML)" })).toBeVisible();
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  await drawer.getByRole("button", { name: "Notas crédito y devoluciones" }).click();
+  await drawer.getByRole("button", { name: "Ver PDF", exact: true }).click();
+  await expect(drawer.getByTitle(`Nota crédito ${noteNumber}`)).toHaveAttribute("src", /^blob:/);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+  await goBack.click();
+  await expect(drawer.getByRole("button", { name: "Descargar nota crédito (PDF y XML)" })).toBeVisible();
+
+  showInvoicePdf = false;
+  await invoiceButton.click();
+  await expect(drawer.getByRole("alert")).toContainText("No pudimos mostrar este PDF");
+  await goBack.click();
+  await expect(drawer.getByRole("button", { name: "Descargar factura (PDF y XML)" })).toBeVisible();
+  await drawer.getByRole("button", { name: "Cerrar panel" }).click();
+  const billingViews = page.getByRole("group", { name: "Vistas de facturación" });
+  await expect(billingViews.getByRole("button", { name: "Pruebas de Alanube" })).toHaveAttribute("aria-pressed", "true");
+  await billingViews.getByRole("button", { name: "Documentos", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Resumen de facturación" })).toBeVisible();
 });
 
 test("loads the operational sales summary and opens the existing POS", async ({
@@ -518,7 +688,7 @@ test("loads the operational sales summary and opens the existing POS", async ({
   await page.getByRole("button", { name: /registrar venta/i }).click();
   await expect(page).toHaveURL(/\/sales\/new$/);
   await expect(
-    page.getByRole("heading", { name: /nueva venta/i }),
+    page.getByRole("heading", { name: /punto de venta|nueva venta/i }),
   ).toBeVisible();
   expect(browserErrors).toEqual([]);
 });
@@ -535,6 +705,7 @@ test("opens the responsive sales history and returns workspace", async ({
   await expect(
     page.getByRole("button", { name: "Filtrar por categoría" }),
   ).toBeVisible();
+  await page.getByText("Operaciones", { exact: true }).click();
   await page.getByRole("button", { name: "Historial de ventas" }).click();
 
   const drawer = page.getByRole("dialog", { name: "Historial de ventas" });
@@ -560,7 +731,7 @@ test("closes the current cash register from the sales workspace", async ({
   await page.goto("/sales/new");
   await expect(page).toHaveURL(/\/sales\/new$/);
   await expect(
-    page.getByRole("heading", { name: /nueva venta/i }),
+    page.getByRole("heading", { name: /punto de venta|nueva venta/i }),
   ).toBeVisible();
 
   await page.getByRole("button", { name: /caja abierta/i }).click();
@@ -632,7 +803,7 @@ test("opens a cash register from sales and rejects duplicate sessions", async ({
   await page.goto("/sales/new");
   await expect(page).toHaveURL(/\/sales\/new$/);
   await expect(
-    page.getByRole("heading", { name: /nueva venta/i }),
+    page.getByRole("heading", { name: /punto de venta|nueva venta/i }),
   ).toBeVisible();
 
   const openDrawer = page.getByRole("dialog", { name: "Abrir caja" });
@@ -704,7 +875,7 @@ test("creates a POS cash sale, decrements stock and records the movement", async
   const runId = `${Date.now().toString(36)}-${Math.random()
     .toString(36)
     .slice(2, 8)}`;
-  const product = await createSmokeProduct(request, session, runId);
+  const product = await createSmokeProduct(request, session, runId, true);
   const cashRegister = await ensureOpenCashRegister(request, session);
   let createdSale: SmokeSaleRecord | null = null;
 
@@ -712,10 +883,10 @@ test("creates a POS cash sale, decrements stock and records the movement", async
   await page.goto("/sales/new");
   await expect(page).toHaveURL(/\/sales\/new$/);
     await expect(
-      page.getByRole("heading", { name: /nueva venta/i }),
+      page.getByRole("heading", { name: /punto de venta|nueva venta/i }),
     ).toBeVisible();
 
-    await page.getByPlaceholder("Buscar productos").fill(product.name);
+    await page.getByRole("searchbox", { name: "Buscar o escanear código" }).fill(product.name);
 
     const productCard = page
       .getByRole("button")
@@ -725,12 +896,12 @@ test("creates a POS cash sale, decrements stock and records the movement", async
     await expect(productCard).toBeVisible();
     await productCard.click();
 
-    const cartPanel = page.locator("aside").filter({ hasText: "Productos" });
+    const cartPanel = page.getByRole("complementary", { name: "Canasta y cobro" });
     await expect(cartPanel.getByText(product.name)).toBeVisible();
     await expect(
-      page.getByRole("button", { name: /continuar/i }),
+      page.getByRole("button", { name: "Ir al cobro" }),
     ).toBeEnabled();
-    await page.getByRole("button", { name: /continuar/i }).click();
+    await page.getByRole("button", { name: "Ir al cobro" }).click();
 
     await expect(
       page.getByRole("heading", { name: /finalizar venta/i }),
@@ -768,10 +939,10 @@ test("creates a POS cash sale, decrements stock and records the movement", async
 
     const receiptDownloadPromise = page.waitForEvent("download");
     await successDrawer
-      .getByRole("button", { name: "Descargar comprobante" })
+      .getByRole("button", { name: "Descargar", exact: true })
       .click();
     const receiptDownload = await receiptDownloadPromise;
-    expect(receiptDownload.suggestedFilename()).toMatch(/receipt|comprobante|html/i);
+    expect(receiptDownload.suggestedFilename()).toMatch(/\.pdf$/i);
 
     const productsAfterSale = await apiGet<SmokeProductRecord[]>(
       request,
@@ -839,7 +1010,7 @@ test("creates a POS split-payment sale and records each payment method", async (
   const runId = `${Date.now().toString(36)}-${Math.random()
     .toString(36)
     .slice(2, 8)}`;
-  const product = await createSmokeProduct(request, session, runId);
+  const product = await createSmokeProduct(request, session, runId, true);
   const cashRegisterBeforeSale = await ensureOpenCashRegister(request, session);
   const cardTotalBeforeSale = getPaymentSummaryAmount(
     cashRegisterBeforeSale,
@@ -855,10 +1026,10 @@ test("creates a POS split-payment sale and records each payment method", async (
   await page.goto("/sales/new");
   await expect(page).toHaveURL(/\/sales\/new$/);
     await expect(
-      page.getByRole("heading", { name: /nueva venta/i }),
+      page.getByRole("heading", { name: /punto de venta|nueva venta/i }),
     ).toBeVisible();
 
-    await page.getByPlaceholder("Buscar productos").fill(product.name);
+    await page.getByRole("searchbox", { name: "Buscar o escanear código" }).fill(product.name);
 
     const productCard = page
       .getByRole("button")
@@ -869,11 +1040,11 @@ test("creates a POS split-payment sale and records each payment method", async (
     await productCard.click();
 
     await expect(
-      page.getByRole("button", { name: /continuar/i }),
+      page.getByRole("button", { name: "Ir al cobro" }),
     ).toBeEnabled();
-    await page.getByRole("button", { name: /continuar/i }).click();
+    await page.getByRole("button", { name: "Ir al cobro" }).click();
 
-    const paymentPanel = page.locator("aside").filter({ hasText: "Pago" });
+    const paymentPanel = page.getByRole("complementary", { name: "Canasta y cobro" });
     await expect(
       paymentPanel.getByRole("heading", { name: /finalizar venta/i }),
     ).toBeVisible();
@@ -996,7 +1167,7 @@ test("cancels a POS sale from movements and restores stock", async ({
   const runId = `${Date.now().toString(36)}-${Math.random()
     .toString(36)
     .slice(2, 8)}`;
-  const product = await createSmokeProduct(request, session, runId);
+  const product = await createSmokeProduct(request, session, runId, true);
   let createdSale: SmokeSaleRecord | null = null;
   let wasCancelledFromUi = false;
 
@@ -1006,10 +1177,10 @@ test("cancels a POS sale from movements and restores stock", async ({
   await page.goto("/sales/new");
   await expect(page).toHaveURL(/\/sales\/new$/);
     await expect(
-      page.getByRole("heading", { name: /nueva venta/i }),
+      page.getByRole("heading", { name: /punto de venta|nueva venta/i }),
     ).toBeVisible();
 
-    await page.getByPlaceholder("Buscar productos").fill(product.name);
+    await page.getByRole("searchbox", { name: "Buscar o escanear código" }).fill(product.name);
 
     const productCard = page
       .getByRole("button")
@@ -1020,11 +1191,11 @@ test("cancels a POS sale from movements and restores stock", async ({
     await productCard.click();
 
     await expect(
-      page.getByRole("button", { name: /continuar/i }),
+      page.getByRole("button", { name: "Ir al cobro" }),
     ).toBeEnabled();
-    await page.getByRole("button", { name: /continuar/i }).click();
+    await page.getByRole("button", { name: "Ir al cobro" }).click();
 
-    const paymentPanel = page.locator("aside").filter({ hasText: "Pago" });
+    const paymentPanel = page.getByRole("complementary", { name: "Canasta y cobro" });
     await expect(
       paymentPanel.getByRole("heading", { name: /finalizar venta/i }),
     ).toBeVisible();
@@ -1132,7 +1303,7 @@ test("creates a POS credit sale and records the customer receivable", async ({
   const runId = `${Date.now().toString(36)}-${Math.random()
     .toString(36)
     .slice(2, 8)}`;
-  const product = await createSmokeProduct(request, session, runId);
+  const product = await createSmokeProduct(request, session, runId, true);
   const customer = await createSmokeCustomer(request, session, runId);
   let createdSale: SmokeSaleRecord | null = null;
 
@@ -1140,10 +1311,10 @@ test("creates a POS credit sale and records the customer receivable", async ({
   await page.goto("/sales/new");
   await expect(page).toHaveURL(/\/sales\/new$/);
     await expect(
-      page.getByRole("heading", { name: /nueva venta/i }),
+      page.getByRole("heading", { name: /punto de venta|nueva venta/i }),
     ).toBeVisible();
 
-    await page.getByPlaceholder("Buscar productos").fill(product.name);
+    await page.getByRole("searchbox", { name: "Buscar o escanear código" }).fill(product.name);
 
     const productCard = page
       .getByRole("button")
@@ -1153,14 +1324,14 @@ test("creates a POS credit sale and records the customer receivable", async ({
     await expect(productCard).toBeVisible();
     await productCard.click();
 
-    const cartPanel = page.locator("aside").filter({ hasText: "Productos" });
+    const cartPanel = page.getByRole("complementary", { name: "Canasta y cobro" });
     await expect(cartPanel.getByText(product.name)).toBeVisible();
     await expect(
-      page.getByRole("button", { name: /continuar/i }),
+      page.getByRole("button", { name: "Ir al cobro" }),
     ).toBeEnabled();
-    await page.getByRole("button", { name: /continuar/i }).click();
+    await page.getByRole("button", { name: "Ir al cobro" }).click();
 
-    const paymentPanel = page.locator("aside").filter({ hasText: "Pago" });
+    const paymentPanel = page.getByRole("complementary", { name: "Canasta y cobro" });
     await expect(
       paymentPanel.getByRole("heading", { name: /finalizar venta/i }),
     ).toBeVisible();
@@ -2111,6 +2282,77 @@ test("saves print settings used by receipts and documents", async ({
   }
 });
 
+test("shows movements statistics first and separates collections from obligations", async ({ page, request }) => {
+  await loginWithDevelopmentAccount(page, request);
+  const cashRow = {
+    scope: "CASH", createdAt: "2026-12-04T01:00:00Z", paymentMethod: "CASH",
+    paymentMethods: ["CASH"], productNames: [], userName: "Cajero",
+  };
+  await page.route("**/api/movements/overview?*", (route) => route.fulfill({ json: {
+    balance: 45, salesTotal: 150, expensesTotal: 25, receivablesTotal: 100, payablesTotal: 300,
+    transactions: [
+      { ...cashRow, id: "sale-test", kind: "SALE", source: "SALE", direction: "IN", status: "PARTIALLY_PAID", amount: 150, collectedAmount: 50, pendingAmount: 100, concept: "Venta de prueba" },
+      { ...cashRow, id: "abono-test", kind: "DEBT_PAYMENT", source: "DEBT_PAYMENT", direction: "IN", status: "PAID", amount: 20, concept: "Abono de prueba" },
+      { ...cashRow, id: "gasto-test", kind: "EXPENSE", source: "EXPENSE", direction: "OUT", status: "PAID", amount: 25, concept: "Gasto de prueba" },
+      { ...cashRow, id: "obligacion-test", kind: "EXPENSE", source: "EXPENSE", direction: "OUT", status: "PENDING", amount: 300, concept: "Gasto pendiente" },
+      { ...cashRow, scope: "INVENTORY", id: "compra-test", kind: "SUPPLIER_PURCHASE", source: "SUPPLIER_PURCHASE", direction: "IN", status: "ACTIVE", amount: 900, concept: "Mercancía de prueba" },
+    ],
+  } }));
+  await page.goto("/movements");
+  const summary = page.getByRole("region", { name: "Resumen financiero" });
+  const flow = summary.getByRole("heading", { name: "Flujo registrado" });
+  await expect(flow).toBeVisible();
+  const flowPosition = await flow.boundingBox();
+  expect(flowPosition).not.toBeNull();
+
+  for (const [label, value] of [
+    ["Balance del período", "45"], ["Ventas totales", "150"], ["Egresos operativos", "25"],
+    ["Entradas identificadas", "70"], ["Salidas identificadas", "25"], ["Por cobrar", "100"], ["Por pagar", "300"],
+  ]) {
+    const statLabel = summary.getByText(label, { exact: true });
+    await expect(statLabel.locator("..").locator("strong")).toContainText(value);
+    expect((await statLabel.boundingBox())?.y ?? Infinity).toBeLessThan(flowPosition!.y);
+  }
+
+  const netToggle = summary.getByRole("button", { name: "Flujo neto" });
+  await netToggle.click();
+  await expect(netToggle).toHaveAttribute("aria-pressed", "true");
+  await summary.getByText("Ver cifras por día").click();
+  await expect(summary.getByRole("row").last()).toContainText(/3.*dic.*70.*25.*45/);
+
+  const ledger = page.getByRole("region", { name: "Registro de movimientos" });
+  await ledger.getByRole("button", { name: "Egresos", exact: true }).click();
+  await expect(ledger.getByText("Gasto pendiente")).toHaveCount(0);
+  await expect(ledger.getByText("Mercancía de prueba")).toHaveCount(0);
+  await ledger.getByRole("button", { name: /ver detalle/i }).click();
+  await expect(page.getByRole("dialog")).toContainText("Gasto de prueba");
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+
+  const search = ledger.getByRole("searchbox", { name: "Buscar concepto" });
+  await search.fill("concepto inexistente");
+  await expect(ledger.getByText("Gasto de prueba")).toHaveCount(0);
+  await ledger.getByRole("button", { name: /quitar filtro.*concepto inexistente/i }).click();
+  await expect(search).toHaveValue("");
+
+  await summary.getByRole("button", { name: "Comparar período anterior" }).click();
+  await expect(summary.getByRole("status")).toContainText("frente al período anterior");
+  await summary.getByRole("button", { name: "Periodo", exact: true }).click();
+  await page.getByRole("option", { name: "Personalizado", exact: true }).click();
+  await summary.getByLabel("Desde", { exact: true }).fill("2026-12-05");
+  await summary.getByLabel("Hasta", { exact: true }).fill("2026-12-04");
+  await expect(page.getByRole("alert")).toContainText("Selecciona un rango válido");
+  const rangeRequest = page.waitForRequest((request) => {
+    const url = new URL(request.url());
+    return url.pathname.endsWith("/movements/overview")
+      && url.searchParams.get("from") === "2026-12-05"
+      && url.searchParams.get("to") === "2026-12-06";
+  });
+  await summary.getByLabel("Hasta", { exact: true }).fill("2026-12-06");
+  await rangeRequest;
+  await expect(flow).toBeVisible();
+});
+
 test("downloads the movements balance report from the retail drawer", async ({
   page,
   request,
@@ -2122,7 +2364,7 @@ test("downloads the movements balance report from the retail drawer", async ({
   await page.goto("/movements");
   await expect(page).toHaveURL(/\/movements$/);
   await expect(
-    page.getByRole("heading", { name: /movimientos/i }),
+    page.getByRole("heading", { name: "Movimientos", exact: true }),
   ).toBeVisible();
 
   await page.getByRole("button", { name: /descargar reporte/i }).click();
@@ -2156,13 +2398,19 @@ test("renders core retail routes across desktop, tablet and mobile widths", asyn
   ];
   const routes = [
     { path: "/sales", heading: "Ventas" },
-    { path: "/sales/new", heading: "Nueva venta" },
+    { path: "/sales/new", heading: "Punto de venta" },
     { path: "/inventory", heading: "Inventario" },
     { path: "/billing", heading: "Facturación" },
     { path: "/customers", heading: "Clientes" },
     { path: "/movements", heading: "Movimientos" },
     { path: "/settings", heading: "Configuraciones" },
   ];
+
+  const sectionOrder: Record<string, [summary: string, list: string]> = {
+    "/sales": ["Resumen del período", "Historial de ventas"],
+    "/inventory": ["Resumen de existencias", "Existencias de productos"],
+    "/billing": ["Resumen de facturación", "Comprobantes emitidos"],
+  };
 
   for (const viewport of viewports) {
     await page.setViewportSize(viewport);
@@ -2173,6 +2421,15 @@ test("renders core retail routes across desktop, tablet and mobile widths", asyn
       const heading = page.getByRole("heading", { level: 1 });
       await expect(heading).toBeVisible();
       await expect(heading).toContainText(route.heading);
+      const sections = sectionOrder[route.path];
+      if (sections) {
+        const [summaryName, listName] = sections;
+        const summaryHeading = page.getByRole("heading", { name: summaryName, exact: true });
+        const historyHeading = page.getByRole("heading", { name: listName, exact: true });
+        await expect(summaryHeading).toBeVisible();
+        await expect(historyHeading).toBeVisible();
+        expect((await summaryHeading.boundingBox())?.y ?? Infinity).toBeLessThan((await historyHeading.boundingBox())?.y ?? -Infinity);
+      }
       await expect(page.locator("body")).not.toContainText(
         "Unexpected Application Error",
       );
@@ -2251,7 +2508,7 @@ test("preloads a module when the user shows navigation intent", async ({
   await loginWithDevelopmentAccount(page, request);
   await page.goto("/sales/new");
   await expect(
-    page.getByRole("heading", { name: /nueva venta/i }),
+    page.getByRole("heading", { name: /punto de venta|nueva venta/i }),
   ).toBeVisible();
   expect(productModuleRequests).toHaveLength(0);
 
@@ -2272,7 +2529,7 @@ test("logs out from the sidebar and clears the persisted session", async ({
 
   await page.goto("/sales/new");
   await expect(
-    page.getByRole("heading", { name: /nueva venta/i }),
+    page.getByRole("heading", { name: /punto de venta|nueva venta/i }),
   ).toBeVisible();
 
   await page.getByRole("button", { name: /cerrar sesión/i }).click();
@@ -2325,8 +2582,8 @@ test("loads dashboard, reports and movements entry points with seeded data", asy
 
   await page.goto("/dashboard");
   await expect(page).toHaveURL(/\/dashboard$/);
-  await expect(page.getByText("Resumen del negocio")).toBeVisible();
-  await expect(page.getByText("Ventas de hoy")).toBeVisible();
+  await expect(page.getByRole("region", { name: "Resumen del negocio" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Tu negocio hoy" })).toBeVisible();
 
   await page.goto("/reports");
   await expect(page).toHaveURL(/\/reports$/);
@@ -2342,14 +2599,735 @@ test("loads dashboard, reports and movements entry points with seeded data", asy
   await page.goto("/movements");
   await expect(page).toHaveURL(/\/movements$/);
   await expect(
-    page.getByRole("heading", { name: /movimientos/i }),
+    page.getByRole("heading", { level: 1, name: "Movimientos", exact: true }),
   ).toBeVisible();
   await expect(
-    page.getByRole("button", { name: /abrir caja|caja abierta/i }),
+    page.getByRole("button", { name: "Nuevo movimiento", exact: true }),
   ).toBeVisible();
   await expect(
     page.getByRole("button", { name: /descargar reporte/i }),
   ).toBeVisible();
 
   expect(browserErrors).toEqual([]);
+});
+
+test("keeps mobile navigation in focus until dismissed", async ({ page, request }) => {
+  await loginWithDevelopmentAccount(page, request);
+  await page.setViewportSize({ width: 320, height: 640 });
+  await page.goto("/dashboard");
+
+  const menu = page.getByRole("button", { name: "Menú", exact: true });
+  await menu.focus();
+  await page.keyboard.press("Enter");
+
+  const navigation = page.getByRole("dialog", { name: "Menú" });
+  await expect(navigation).toBeFocused();
+  await page.keyboard.press("Shift+Tab");
+  await expect(navigation.locator(":focus")).toHaveCount(1);
+  await page.keyboard.press("Tab");
+  await expect(navigation.locator(":focus")).toHaveCount(1);
+  await page.keyboard.press("Escape");
+
+  await expect(navigation).toBeHidden();
+  await expect(menu).toBeFocused();
+
+  const quickActions = page.getByRole("button", { name: "Accesos rápidos" });
+  const activity = page.getByRole("button", { name: "Abrir centro de actividad" });
+  await expect(activity).toBeHidden();
+  await quickActions.click();
+  await expect(activity).toBeVisible();
+  await activity.focus();
+  await page.keyboard.press("Escape");
+  await expect(activity).toBeHidden();
+  await expect(quickActions).toBeFocused();
+});
+
+test("keeps a narrow searchable select inside the viewport", async ({ page, request }) => {
+  await loginWithDevelopmentAccount(page, request);
+  await page.setViewportSize({ width: 320, height: 480 });
+  await page.goto("/reports");
+  const trigger = page.getByRole("button", { name: "Período" });
+  await trigger.evaluate((button) => {
+    // Exercise a trigger aligned to the viewport edge, as in compact filter bars.
+    button.style.cssText = "position:fixed;right:12px;bottom:12px;width:82px;height:48px;z-index:9900";
+  });
+  await trigger.click();
+  const listbox = page.getByRole("listbox");
+  await expect(listbox).toBeVisible();
+  const box = await listbox.boundingBox();
+  expect(box!.x).toBeGreaterThanOrEqual(0);
+  expect(box!.x + box!.width).toBeLessThanOrEqual(320);
+  expect(box!.y + box!.height).toBeLessThanOrEqual(480);
+  const search = page.getByRole("combobox", { name: "Buscar opciones" });
+  await expect(search).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(listbox).toBeHidden();
+  await expect(trigger).toBeFocused();
+});
+
+test("keeps quotation empty states and listed actions usable at 320px", async ({ page, request }) => {
+  await loginWithDevelopmentAccount(page, request);
+  await page.setViewportSize({ width: 320, height: 640 });
+  let empty = true;
+  await page.route(/\/api\/quotations(?:\?|$)/, (route) => route.fulfill({
+    json: empty ? [] : [{
+      id: "test-quotation", fullNumber: "COT-TEST", status: "DRAFT",
+      concept: "Servicio de prueba", total: 12000, createdAt: "2026-12-03T15:00:00Z",
+      customer: { name: "Cliente de prueba", phone: null },
+    }],
+  }));
+
+  await page.goto("/quotes");
+  const emptyHeading = page.getByText("Todavía no hay cotizaciones registradas.", { exact: true });
+  await expect(emptyHeading).toBeVisible();
+  await emptyHeading.scrollIntoViewIfNeeded();
+  await expect(emptyHeading).toBeInViewport({ ratio: 0.95 });
+  empty = false;
+  await page.reload();
+
+  const row = page.getByRole("row").filter({ hasText: "Cliente de prueba" });
+  const action = row.getByRole("button");
+  await expect(row.getByText("COT-TEST")).toBeVisible();
+  await action.scrollIntoViewIfNeeded();
+  await expect(action).toBeInViewport({ ratio: 1 });
+
+  await page.goto("/quotes/new/free");
+  await expect(page.getByRole("spinbutton", { name: "Cantidad", exact: true })).toHaveCount(1);
+  await page.getByRole("button", { name: "Aumentar cantidad" }).click();
+  await expect(page.getByRole("spinbutton", { name: "Cantidad", exact: true })).toHaveValue("2");
+});
+
+test("keeps the reports header legible and lets users switch report tabs", async ({ page, request }) => {
+  await loginWithDevelopmentAccount(page, request);
+  await page.goto("/reports");
+  const title = page.getByRole("heading", { name: "Estadísticas", exact: true });
+  await expect(title).toBeVisible();
+  const header = page.locator("header").filter({ has: title });
+  await expect(header).toHaveCSS("background-image", /rgb\(18, 45, 59\)/);
+  const tabs = page.getByRole("group", { name: "Estadísticas" });
+  for (const name of ["Gastos", "Empleados", "Ventas"]) {
+    const tab = tabs.getByRole("button", { name, exact: true });
+    await tab.click();
+    await expect(tab).toHaveAttribute("aria-pressed", "true");
+  }
+});
+
+test("keeps the seeded sale detail and its line items readable on mobile", async ({ page, request }) => {
+  const session = await loginWithDevelopmentAccount(page, request);
+  const sales = await apiGet<{ items: Array<{ id: string | number; saleNumber: string }> }>(
+    request, session, "/sales/history",
+  );
+  const sale = sales.items[0];
+  expect(sale).toBeDefined();
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(`/sales/${sale.id}`);
+  const drawer = page.getByRole("dialog", { name: sale.saleNumber });
+  const products = drawer.getByRole("table", { name: "Productos de la venta" });
+  await expect(products).toBeVisible();
+  const tableBounds = await products.boundingBox();
+  expect(tableBounds!.x + tableBounds!.width).toBeLessThanOrEqual(390);
+  await expect(drawer.getByRole("heading", { name: "Resumen" })).toBeVisible();
+});
+
+test("shows and accepts a shared quote with a readable mobile breakdown", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 700 });
+  let accepted = false;
+  const path = "**/api/quotations/public/cotizacion-ui-demo";
+  await page.route(path, (route) => route.fulfill({ json: {
+    id: "quote-demo", fullNumber: "COT-000042", status: accepted ? "ACCEPTED" : "SENT",
+    canRespond: !accepted, isExpired: false, subtotal: 120000, total: 120000, taxTotal: 0, discountTotal: 0,
+    createdAt: "2026-12-04T15:00:00Z", validUntil: "2026-12-12T00:00:00.000Z",
+    items: [{ id: "line", name: "Mantenimiento", quantity: 2, unitPrice: 60000, discount: 0, total: 120000 }],
+    business: { businessName: "Servicios de prueba", logoUrl: null }, customer: { name: "Cliente de prueba" },
+  } }));
+  await page.route(`${path}/accept`, (route) => {
+    expect(route.request().method()).toBe("POST");
+    accepted = true;
+    return route.fulfill({ json: { status: "ACCEPTED" } });
+  });
+  await page.goto("/quote/cotizacion-ui-demo");
+  await expect(page.getByRole("heading", { name: "COT-000042" })).toBeVisible();
+  await expect(page.getByText(/12\/12\/2026/)).toBeVisible();
+  const row = page.getByRole("row").filter({ hasText: "Mantenimiento" });
+  await expect(row).toContainText("120.000");
+  expect((await row.boundingBox())!.width).toBeLessThan(320);
+  await page.getByRole("button", { name: "Aceptar cotización" }).click();
+  await expect(page.getByRole("status")).toContainText("La cotización fue aceptada.");
+  await expect(page.getByRole("button", { name: "Aceptar cotización" })).toHaveCount(0);
+});
+
+test("recovers from an unavailable shared quote request and handles a missing link", async ({ page }) => {
+  let missing = false;
+  await page.route("**/api/quotations/public/cotizacion-ui-error", (route) => route.fulfill({
+    status: missing ? 404 : 503, json: { message: "Prueba" },
+  }));
+  await page.goto("/quote/cotizacion-ui-error");
+  await expect(page.getByRole("heading", { name: "No pudimos cargar la cotización." })).toBeVisible();
+  missing = true;
+  await page.getByRole("button", { name: "Reintentar", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "No encontramos la cotización compartida." })).toBeVisible();
+});
+
+test("verifies recovery and employee activation forms using local fixtures", async ({ page }) => {
+  const token = "a".repeat(64);
+  let recoveryRequests = 0;
+  await page.route("**/api/auth/password-reset/complete", (route) => {
+    recoveryRequests += 1;
+    return route.fulfill({ status: 204 });
+  });
+  await page.route("**/api/employee-invitations/accept", (route) => route.fulfill({
+    json: { email: "empleado@example.test" },
+  }));
+  await page.goto(`/restablecer-contrasena#${token}`);
+  const password = page.getByLabel("Nueva contraseña", { exact: true });
+  await password.fill("Prueba12345");
+  await page.getByRole("button", { name: "Mostrar nueva contraseña" }).click();
+  await expect(password).toHaveAttribute("type", "text");
+  await page.getByLabel("Repite la contraseña", { exact: true }).fill("Prueba98765");
+  await page.getByRole("button", { name: "Guardar contraseña" }).click();
+  await expect(page.getByRole("alert")).toContainText("Las contraseñas deben coincidir.");
+  expect(recoveryRequests).toBe(0);
+  await page.getByLabel("Repite la contraseña", { exact: true }).fill("Prueba12345");
+  await page.getByRole("button", { name: "Guardar contraseña" }).click();
+  await expect(page.getByRole("status")).toContainText("Tu contraseña se actualizó.");
+  expect(recoveryRequests).toBe(1);
+
+  await page.goto("/invitacion-empleado");
+  await expect(page.getByRole("link", { name: "Volver a iniciar sesión" })).toBeVisible();
+  await page.goto(`/invitacion-empleado#${token}`);
+  await page.getByLabel("Contraseña", { exact: true }).fill("Prueba12345");
+  await page.getByLabel("Repite la contraseña", { exact: true }).fill("Prueba12345");
+  await page.getByRole("button", { name: "Crear contraseña y activar acceso" }).click();
+  await expect(page.getByRole("heading", { name: "Tu acceso está listo" })).toBeVisible();
+});
+
+test("completes the owner invitation interface with a mock account", async ({ page }) => {
+  await page.route("**/api/owner-invitations/inspect", (route) => route.fulfill({
+    json: { businessName: "Negocio de prueba", email: "propietario@example.test", needsAccount: true },
+  }));
+  await page.route("**/api/owner-invitations/accept", (route) => route.fulfill({
+    json: { businessName: "Negocio de prueba" },
+  }));
+  await page.goto(`/invitacion-propietario#${"b".repeat(43)}`);
+  await expect(page.getByRole("heading", { name: "Crea tu cuenta de propietario" })).toBeVisible();
+  await page.getByLabel("Nombre completo").fill("Propietario de prueba");
+  await page.getByLabel("Contraseña", { exact: true }).fill("Prueba12345");
+  await page.getByRole("button", { name: "Crear cuenta y aceptar" }).click();
+  await expect(page.getByRole("heading", { name: "¡Ya tienes acceso!" })).toBeFocused();
+  await expect(page.getByRole("link", { name: "Iniciar sesión" })).toBeVisible();
+});
+
+test("filters the complete purchase history and jumps to delivery stages", async ({ page, request }) => {
+  await loginWithDevelopmentAccount(page, request);
+  const orders = Array.from({ length: 8 }, (_, index) => ({
+    id: index + 1, supplierId: 1, supplier: { id: 1, name: "Proveedor de prueba" },
+    status: index < 7 ? "DRAFT" : "RECEIVED", reference: `OC-UI-${index + 1}`, items: [], purchases: [],
+  }));
+  await page.route("**/api/inventory/purchase-orders", (route) => route.fulfill({ json: orders }));
+  await page.goto("/inventory/purchase-orders");
+  const filters = page.getByRole("group", { name: "Filtrar órdenes de compra" });
+  await expect(page.getByText("OC-UI-8", { exact: true })).toHaveCount(0);
+  await page.getByRole("button", { name: "Ver las 8 órdenes" }).click();
+  await expect(page.getByText("OC-UI-8", { exact: true })).toBeVisible();
+  await filters.getByRole("button", { name: "Cerradas" }).click();
+  await expect(page.getByText("OC-UI-8", { exact: true })).toBeVisible();
+  await expect(page.getByText("OC-UI-1", { exact: true })).toHaveCount(0);
+
+  await page.goto("/deliveries");
+  const summary = page.getByRole("navigation", { name: "Resumen de domicilios" });
+  await summary.getByRole("link", { name: /órdenes en reparto/i }).click();
+  await expect(page.getByRole("heading", { name: "Órdenes en reparto" })).toBeFocused();
+});
+
+test("lets a platform admin find a mock business and reach its mobile editor", async ({ page, request }) => {
+  await loginWithDevelopmentAccount(page, request);
+  await page.setViewportSize({ width: 320, height: 700 });
+  await page.route("**/api/platform-admin/access", (route) => route.fulfill({ json: { allowed: true } }));
+  await page.route("**/api/platform-admin/businesses", (route) => route.fulfill({ json: [{
+    id: 9001, businessName: "Comercio de prueba", businessCategory: "minimarket",
+    _count: { memberships: 1 }, platformSettings: null, ownerInvitations: [],
+  }] }));
+  await page.route("**/api/platform-admin/businesses/9001/*", (route) => route.fulfill({ json: [] }));
+  await page.goto("/platform-admin");
+  await page.getByRole("searchbox", { name: "Buscar empresa" }).fill("9001");
+  await page.getByRole("button", { name: /Comercio de prueba/ }).click();
+  const editor = page.getByRole("region", { name: "Ficha comercial de la empresa" });
+  await expect(editor).toBeFocused();
+  await expect(editor.getByRole("heading", { name: "Comercio de prueba" })).toBeVisible();
+});
+
+test("clears product filters from the empty catalog view on mobile", async ({ page, request }) => {
+  await loginWithDevelopmentAccount(page, request);
+  await page.setViewportSize({ width: 320, height: 700 });
+  await page.goto("/products");
+  const catalog = page.getByRole("region", { name: "Catálogo de productos" });
+  const search = catalog.getByRole("searchbox", { name: "Buscar producto" });
+  await search.fill("inexistente para la auditoría");
+  await expect(catalog.getByText("No encontramos productos", { exact: true })).toBeVisible();
+  await catalog.getByRole("button", { name: /quitar filtro inexistente/i }).click();
+  await expect(search).toHaveValue("");
+  await expect(catalog.getByRole("table")).toBeVisible();
+});
+
+test("combines employee role and activation filters", async ({ page, request }) => {
+  await loginWithDevelopmentAccount(page, request);
+  await page.setViewportSize({ width: 320, height: 700 });
+  await page.route("**/api/employees", (route) => route.fulfill({ json: [
+    { id: "staff1", name: "Persona Activa", email: "activa@example.test", role: "SELLER", activationStatus: "ACTIVE" },
+    { id: "staff2", name: "Persona Pendiente", email: "pendiente@example.test", role: "SELLER", activationStatus: "PENDING_ACCESS" },
+    { id: "staff3", name: "Persona sin celular", email: "sin-celular@example.test", role: "CASHIER", activationStatus: "PHONE_REQUIRED" },
+  ] }));
+  await page.goto("/employees");
+  await page.getByRole("button", { name: /activación pendiente/i }).click();
+  await expect(page.getByText("Falta celular", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Filtrar empleados por rol", exact: true }).click();
+  await page.getByRole("option", { name: "Mesero o vendedor", exact: true }).click();
+  await expect(page.getByText("Persona Pendiente", { exact: true })).toBeVisible();
+  await expect(page.getByText("Persona sin celular", { exact: true })).toHaveCount(0);
+  await page.getByRole("button", { name: "Limpiar filtros", exact: true }).click();
+  await expect(page.getByText("3 de 3 empleados", { exact: true })).toBeVisible();
+});
+
+test("finds expenses by supplier, validates dates, and submits optional notes to a mock API", async ({ page, request }) => {
+  await loginWithDevelopmentAccount(page, request);
+  await page.setViewportSize({ width: 320, height: 700 });
+  const record = {
+    id: "expense-demo", businessId: "1", concept: "Material administrativo",
+    supplier: { id: "2", name: "Proveedor Lucero" }, category: null,
+    amount: 12000, paymentMethod: "CASH", fundSource: "REGISTER", status: "PAID",
+    expenseDate: "2026-12-03T18:00:00Z", createdAt: "2026-12-03T18:00:00Z",
+  };
+  let created = false;
+  await page.route("**/api/expenses", (route) => {
+    if (route.request().method() === "POST") {
+      const body = route.request().postDataJSON();
+      expect(body.notes).toBe("Recibo de prueba");
+      created = true;
+      return route.fulfill({ status: 201, json: { ...record, ...body } });
+    }
+    return route.fulfill({ json: [record] });
+  });
+  await page.goto("/expenses");
+  const search = page.getByRole("searchbox", { name: "Buscar gasto" });
+  await search.fill("Proveedor Lucero");
+  await expect(page.getByText("Material administrativo", { exact: true }).filter({ visible: true })).toBeVisible();
+  await page.getByLabel("Desde", { exact: true }).fill("2026-12-05");
+  await page.getByLabel("Hasta", { exact: true }).fill("2026-12-01");
+  await expect(page.getByRole("alert")).toContainText("La fecha final debe ser igual o posterior");
+  await page.getByRole("button", { name: "Limpiar filtros", exact: true }).click();
+  await expect(page.getByRole("alert")).toHaveCount(0);
+
+  await page.getByRole("button", { name: "Nuevo gasto", exact: true }).click();
+  const drawer = page.getByRole("dialog");
+  await drawer.getByLabel(/valor del gasto/i).fill("12000");
+  await drawer.getByLabel("Concepto del gasto", { exact: true }).fill("Material administrativo");
+  await drawer.getByLabel("Notas (opcional)", { exact: true }).fill("Recibo de prueba");
+  await drawer.getByRole("button", { name: "Crear gasto", exact: true }).click();
+  await expect(drawer).toBeHidden();
+  expect(created).toBe(true);
+});
+
+test("opens settings directly and keeps the general section anchors usable", async ({ page, request }) => {
+  await loginWithDevelopmentAccount(page, request);
+  await page.setViewportSize({ width: 320, height: 700 });
+  await page.goto("/settings?tab=print");
+  const print = page.getByRole("tab", { name: "Impresión", exact: true });
+  await expect(print).toHaveAttribute("aria-selected", "true");
+  await page.reload();
+  await expect(print).toHaveAttribute("aria-selected", "true");
+  await page.getByRole("tab", { name: "General", exact: true }).click();
+  await page.getByRole("navigation", { name: "Configuración general" }).getByRole("link", { name: "Preferencias" }).click();
+  await expect(page.getByRole("heading", { name: "Preferencias", exact: true })).toBeFocused();
+});
+
+test("shows discrepancies while counting a cash-register closing without closing the shift", async ({ page, request }) => {
+  await loginWithDevelopmentAccount(page, request);
+  await page.setViewportSize({ width: 320, height: 700 });
+  await page.goto("/cash-register");
+  await page.getByRole("navigation", { name: "Secciones de caja" }).getByRole("link", { name: "Cierres de caja" }).click();
+  await expect(page.getByRole("heading", { name: "Cierres de caja", exact: true })).toBeFocused();
+  await page.getByRole("button", { name: "Cerrar caja", exact: true }).click();
+  const drawer = page.getByRole("dialog", { name: "Cerrar caja" });
+  const cash = drawer.getByRole("textbox", { name: /^Efectivo/ });
+  const initial = await cash.inputValue();
+  await cash.fill(String(Number(initial) + 1000));
+  await expect(drawer.getByText(/Diferencia:.*1[.,]000/)).toBeVisible();
+  const transfer = drawer.getByRole("textbox", { name: "Transferencia bancaria", exact: true });
+  if (Number(await transfer.inputValue()) < 0) {
+    await expect(transfer).toHaveAttribute("aria-invalid", "true");
+    await transfer.fill("0");
+  }
+  await drawer.getByRole("button", { name: "Revisar arqueo", exact: true }).click();
+  await expect(page.getByRole("dialog", { name: "Revisar arqueo" })).toBeVisible();
+});
+
+test("filters the mobile help library and focuses the chosen tutorial", async ({ page, request }) => {
+  await loginWithDevelopmentAccount(page, request);
+  await page.setViewportSize({ width: 320, height: 700 });
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto("/help");
+  await page.getByRole("combobox", { name: "Categoría", exact: true }).selectOption("Operación diaria");
+  await expect(page.getByRole("button", { name: "Ver tutorial: Inicio y resumen del negocio", exact: true })).toHaveCount(0);
+  await page.getByRole("button", { name: "Ver tutorial: Vender y gestionar mesas", exact: true }).click();
+  await expect(page.getByRole("complementary", { name: "Tutorial seleccionado" })).toBeFocused();
+});
+
+test("uses keyboard navigation in customer and supplier account details", async ({ page, request }) => {
+  await loginWithDevelopmentAccount(page, request);
+  const timestamp = "2026-12-01T15:00:00.000Z";
+  const contact = {
+    id: "166", name: "Comercial Aurora", email: "aurora@example.test",
+    phone: "3004445555", documentNumber: "1010101010", purchaseCount: 0,
+    balance: 0, overdueBalance: 0, currentBalance: 0, overdue1To30Balance: 0,
+    overdue31To60Balance: 0, overdueOver60Balance: 0, undatedBalance: 0,
+    overdueReceivablesCount: 0, openReceivablesCount: 0, nextDueDate: null,
+    outstandingBalance: 0, lastPurchaseAt: null, createdAt: timestamp,
+    updatedAt: timestamp, purchaseHistory: [], receivables: [],
+  };
+
+  await page.setViewportSize({ width: 320, height: 850 });
+  await page.route(/\/api\/(customers|suppliers)(?:\/166)?(?:\?.*)?$/, (route) =>
+    route.fulfill({ json: new URL(route.request().url()).pathname.endsWith("/166") ? contact : [contact] }),
+  );
+
+  await page.goto("/customers");
+  await page.getByRole("button", { name: /^(Detalle|Ver detalle)$/ }).first().click();
+  const customer = page.getByRole("dialog", { name: "Detalle del cliente" });
+  await customer.getByRole("tab", { name: "Resumen" }).press("ArrowRight");
+  const receivables = customer.getByRole("tab", { name: /Por cobrar/ });
+  await expect(receivables).toBeFocused();
+  await expect(receivables).toHaveAttribute("aria-selected", "true");
+  await expect(customer.getByRole("tabpanel", { name: /Por cobrar/ })).toBeVisible();
+  await receivables.press("End");
+  await expect(customer.getByRole("tab", { name: /Compras/ })).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(customer.getByRole("tabpanel", { name: /Compras/ })).toBeFocused();
+
+  await page.goto("/suppliers");
+  await page.getByRole("button", { name: "Detalle", exact: true }).first().click();
+  const supplier = page.getByRole("dialog", { name: "Detalle del proveedor" });
+  await expect(supplier.getByText("Saldo por pagar")).toBeVisible();
+  await supplier.getByRole("tab", { name: /Compras/ }).press("ArrowLeft");
+  const payments = supplier.getByRole("tab", { name: /Pagos/ });
+  await expect(payments).toBeFocused();
+  await expect(supplier.getByRole("tabpanel", { name: /Pagos/ })).toBeVisible();
+  await payments.press("Home");
+  await expect(supplier.getByRole("tab", { name: /Compras/ })).toBeFocused();
+  await supplier.getByText("Datos del proveedor", { exact: true }).click();
+  await expect(supplier.getByText(contact.email)).toBeVisible();
+});
+
+for (const format of ["csv", "xlsx"] as const) {
+  test(`filters the ${format} import preview and submits the entire file to a mock API`, async ({ page, request }) => {
+    await loginWithDevelopmentAccount(page, request);
+    await page.setViewportSize({ width: 320, height: 850 });
+    let submittedNames: string[] = [];
+    await page.route("**/api/products/import", async (route) => {
+      const { rows } = route.request().postDataJSON() as { rows: { name: string }[] };
+      submittedNames = rows.map((row) => row.name);
+      await route.fulfill({ json: {
+        rowsReceived: 2, createdCount: 2, updatedCount: 0, stockAdjustedCount: 0, results: [],
+      } });
+    });
+
+    await page.goto("/products?mode=import");
+    const importer = page.getByRole("dialog", { name: "Carga masiva de productos" });
+    await expect(importer.locator("[aria-current='step']")).toHaveText(/Archivo/);
+    const sheetRows = [
+      ["Nombre", "Precio", "Existencias", "SKU"],
+      ["Café de prueba", 5000, 4, "CAFE"],
+      ["Pan de prueba", 3500, 8, "PAN"],
+    ];
+    let buffer = Buffer.from(sheetRows.map((row) => row.join(",")).join("\n"));
+    let mimeType = "text/csv";
+    if (format === "xlsx") {
+      const xlsx = await import("xlsx");
+      const workbook = xlsx.utils.book_new();
+      xlsx.utils.book_append_sheet(workbook, xlsx.utils.aoa_to_sheet(sheetRows), "Productos");
+      buffer = xlsx.write(workbook, { bookType: "xlsx", type: "buffer" }) as typeof buffer;
+      mimeType = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
+    }
+    await importer.getByLabel("Archivo de productos").setInputFiles({
+      name: `catalogo.${format}`, mimeType, buffer,
+    });
+    await expect(importer.locator("[aria-current='step']")).toHaveText(/Vista previa/);
+    await expect(importer.getByRole("button", { name: "Cambiar archivo" })).toBeVisible();
+    const filter = importer.getByRole("searchbox", { name: "Buscar en la vista previa" });
+    await filter.fill("galletas");
+    await expect(importer.getByText("Ninguna fila coincide con la búsqueda.")).toBeVisible();
+    await importer.getByRole("button", { name: "Limpiar búsqueda" }).click();
+    await expect(importer.getByText("Pan de prueba")).toBeVisible();
+    await filter.fill("cafe");
+    await expect(importer.getByText("Café de prueba")).toBeVisible();
+    await expect(importer.getByText("Pan de prueba")).toBeHidden();
+    await importer.getByRole("button", { name: "Importar 2 productos" }).click();
+    await expect(importer.getByRole("heading", { name: "Importación completada" })).toBeVisible();
+    await expect(importer.locator("[aria-current='step']")).toHaveText(/Resultado/);
+    expect(submittedNames).toEqual(["Café de prueba", "Pan de prueba"]);
+  });
+}
+
+test("shows real report comparisons and readable report rows on mobile and desktop", async ({ page, request }) => {
+  await loginWithDevelopmentAccount(page, request);
+  let previousRevenue = 0;
+  let currentFails = false;
+  await page.route("**/api/reports/overview?**", (route) => {
+    const date = new URL(route.request().url()).searchParams.get("from");
+    const isCurrent = date === "2026-12-18";
+    if (isCurrent && currentFails) return route.fulfill({ status: 503, json: { message: "Reporte no disponible" } });
+    const revenue = isCurrent ? 15400 : date === "2026-12-11" ? previousRevenue : 0;
+    return route.fulfill({ json: {
+      sales: {
+        salesCount: revenue > 0 ? 1 : 0, totalRevenue: revenue, grossProfit: revenue / 2,
+        detailGranularity: "HOUR", paymentMethods: [],
+        detail: revenue > 0 ? [{ bucketStart: date + "T15:00:00Z", revenue }] : [],
+      },
+      topProducts: { items: revenue > 0 ? [{ productId: "p1", name: "Kit para punto de venta", quantitySold: 2, revenue }] : [] },
+      expenses: { categories: [] }, cashflow: {}, inventory: { lowStockItems: [] },
+      customers: { topCustomers: [] }, debts: { topDebtors: [] }, employees: { employees: [] },
+    } });
+  });
+
+  for (const width of [320, 1440]) {
+    previousRevenue = 0;
+    await page.setViewportSize({ width, height: 850 });
+    await page.goto("/reports");
+    await page.getByLabel("Fecha del reporte").fill("2026-12-18");
+    await expect(page.getByText("Sin datos anteriores para comparar.")).toHaveCount(2);
+    await expect(page.getByText("+100%", { exact: true })).toHaveCount(0);
+    const table = page.getByRole("table").filter({ hasText: "Kit para punto de venta" });
+    const row = table.getByRole("row").filter({ hasText: "Kit para punto de venta" });
+    await expect(row.getByRole("cell").last()).toHaveText("2");
+    await row.scrollIntoViewIfNeeded();
+    const bounds = await row.boundingBox();
+    expect(bounds!.x + bounds!.width).toBeLessThanOrEqual(width);
+
+    previousRevenue = 7700;
+    await page.reload();
+    await page.getByLabel("Fecha del reporte").fill("2026-12-18");
+    await expect(page.getByText("+100%", { exact: true })).toHaveCount(3);
+  }
+
+  currentFails = true;
+  await page.reload();
+  await page.getByLabel("Fecha del reporte").fill("2026-12-18");
+  await expect(page.getByRole("alert").getByText("No pudimos cargar el reporte")).toBeVisible();
+  await expect(page.getByText("Total ventas", { exact: true })).toHaveCount(0);
+  currentFails = false;
+  await page.getByRole("button", { name: "Reintentar", exact: true }).click();
+  await expect(page.getByRole("paragraph").filter({ hasText: /^Total ventas$/ })).toBeVisible();
+});
+
+test("reviews and converts a quote safely on mobile and desktop with a mock API", async ({ page, request }) => {
+  await loginWithDevelopmentAccount(page, request);
+  const quote = {
+    id: "audit-quote", fullNumber: "COT-00042", status: "ACCEPTED", canConvert: true,
+    concept: "Abastecimiento de prueba", createdAt: "2026-12-04T15:00:00Z", validUntil: "2026-12-30",
+    subtotal: 12000, total: 12000, discountTotal: 0, itemCount: 1,
+    creatorName: "Cajero de demostración", customer: null, notes: "Entregar en recepción.",
+    items: [{ id: "1", name: "Kit de instalación", quantity: 2, unitPrice: 6000, total: 12000 }],
+  };
+  let converted = false;
+  let submissions: unknown[] = [];
+  const currentQuote = () => converted ? {
+    ...quote, status: "CONVERTED", canConvert: false, convertedSaleId: "51", convertedSaleNumber: "SAL-00051",
+  } : quote;
+
+  await page.route(/\/api\/quotations(?:\/audit-quote)?(?:\?.*)?$/, (route) => route.fulfill({
+    json: new URL(route.request().url()).pathname.endsWith("/audit-quote") ? currentQuote() : [currentQuote()],
+  }));
+  await page.route("**/api/quotations/audit-quote/convert-to-sale", async (route) => {
+    submissions.push(route.request().postDataJSON());
+    converted = true;
+    await route.fulfill({ json: currentQuote() });
+  });
+  await page.route(/\/api\/customers(?:\?.*)?$/, (route) => route.fulfill({
+    json: [{ id: "42", name: "Cliente de prueba" }],
+  }));
+  await page.route("**/api/quotations/audit-quote/pdf", (route) => route.fulfill({
+    headers: { "content-type": "application/pdf", "content-disposition": 'attachment; filename="COT-00042.pdf"' },
+    body: "%PDF-1.4\n%%EOF",
+  }));
+
+  for (const width of [320, 1440]) {
+    converted = false;
+    submissions = [];
+    await page.setViewportSize({ width, height: 850 });
+    await page.goto("/quotes");
+    await page.getByRole("row").filter({ hasText: "COT-00042" }).getByRole("button").click();
+    const detail = page.getByRole("dialog", { name: "Detalle de cotización" });
+    await expect(detail.getByRole("heading", { name: "COT-00042" })).toBeVisible();
+    await expect(detail.getByText("Entregar en recepción.")).toBeAttached();
+    const downloadEvent = page.waitForEvent("download");
+    await detail.getByRole("button", { name: "Descargar", exact: true }).click();
+    const download = await downloadEvent;
+    expect(download.suggestedFilename()).toBe("cot-00042.pdf");
+    await detail.getByRole("button", { name: "Registrar venta" }).click();
+    const checkout = page.getByRole("dialog", { name: "Convertir en venta" });
+
+    if (width === 320) {
+      await checkout.getByRole("button", { name: "A crédito", exact: true }).click();
+      await checkout.getByRole("button", { name: "Crear venta" }).click();
+      await expect(checkout.getByRole("alert")).toContainText("Debes seleccionar un cliente");
+      expect(submissions).toHaveLength(0);
+      await checkout.getByRole("button", { name: "Cliente de la venta" }).click();
+      await page.getByRole("option", { name: "Cliente de prueba", exact: true }).click();
+      await checkout.getByRole("button", { name: "Crear venta" }).click();
+      await expect.poll(() => submissions).toEqual([expect.objectContaining({ paymentStatus: "CREDIT", customerId: "42", dueDate: "2026-12-30" })]);
+      expect(submissions[0]).not.toHaveProperty("payments");
+    } else {
+      const transfer = checkout.getByRole("button", { name: "Transferencia bancaria" });
+      await transfer.click();
+      await expect(transfer).toHaveAttribute("aria-pressed", "true");
+      await checkout.getByRole("button", { name: "Crear venta" }).click();
+      await expect.poll(() => submissions).toEqual([expect.objectContaining({ paymentStatus: "PAID", payments: [{ method: "TRANSFER", amount: 12000 }] })]);
+    }
+
+    await expect(checkout).toBeHidden();
+    await expect(detail.getByRole("link", { name: /SAL-00051/ })).toHaveAttribute("href", "/sales/51");
+    await expect(detail.getByRole("button", { name: "Registrar venta" })).toHaveCount(0);
+  }
+});
+
+test.describe("isolated MySQL audit", () => {
+  test.skip(process.env.CASHGO_ISOLATED_AUDIT !== "1", "Requires an isolated CashGo API and database");
+
+  test("persists paid and credit quotation sales through the real API", async ({ page, request }, testInfo) => {
+    page.setDefaultTimeout(10_000);
+    const session = await loginWithDevelopmentAccount(page, request);
+    for (const width of [320, 1440]) {
+      const id = `quote-${width}-${Date.now()}`;
+      const customer = await createSmokeCustomer(request, session, id);
+      const product = await createSmokeProduct(request, session, id);
+      await page.setViewportSize({ width, height: 850 });
+      await page.goto("/quotes/new/products");
+      const search = page.getByRole("searchbox", { name: "Buscar producto" });
+      await search.fill("Resultado inexistente de auditoría");
+      await page.getByRole("button", { name: "Limpiar filtros" }).click();
+      await expect(search).toBeFocused();
+      await search.fill(product.name);
+      await page.getByRole("button", { name: new RegExp(product.name) }).click();
+
+      if (width === 320) {
+        await page.getByRole("button", { name: /Ver carrito/ }).click();
+        await expect(page.getByRole("heading", { name: "Carrito" })).toBeFocused();
+      }
+      await page.getByRole("button", { name: /Aumentar cantidad/ }).click();
+      await page.getByRole("button", { name: /Continuar/ }).click();
+      await expect(page.getByRole("heading", { name: "Datos de la cotización" })).toBeFocused();
+
+      await page.getByRole("button", { name: "Cliente", exact: true }).click();
+      await page.getByRole("combobox", { name: "Buscar opciones" }).fill(customer.name);
+      await page.getByRole("option", { name: customer.name, exact: true }).click();
+      const create = page.waitForResponse((response) =>
+        response.request().method() === "POST" && response.url().endsWith("/api/quotations"),
+      );
+      await page.getByRole("button", { name: /Crear cotización/ }).click();
+      const created = await create;
+      expect(created.status()).toBe(201);
+      const quote = await created.json() as { id: number; fullNumber: string; total: number };
+      expect(Number(quote.total)).toBe(2400);
+
+      await page.goto("/quotes");
+      await page.getByRole("row").filter({ hasText: quote.fullNumber }).getByRole("button").click();
+      const detail = page.getByRole("dialog", { name: "Detalle de cotización" });
+      await detail.getByRole("button", { name: "Registrar venta" }).click();
+      const checkout = page.getByRole("dialog", { name: "Convertir en venta" });
+      const credit = width === 320;
+      if (credit) {
+        await checkout.getByRole("button", { name: "A crédito" }).click();
+        await checkout.getByLabel("Fecha de vencimiento").fill("2027-03-04");
+      } else {
+        await checkout.getByRole("button", { name: "Transferencia bancaria" }).click();
+      }
+      const conversion = page.waitForResponse((response) =>
+        response.request().method() === "POST" && response.url().endsWith("/convert-to-sale"),
+      );
+      await checkout.getByRole("button", { name: "Crear venta" }).click();
+      const converted = await conversion;
+      expect(converted.status()).toBe(201);
+      const convertedQuote = await converted.json() as { status: string; convertedSaleId: number; convertedSaleNumber: string };
+      expect(convertedQuote.status).toBe("CONVERTED");
+      expect(convertedQuote.convertedSaleId).toBeGreaterThan(0);
+      const link = detail.getByRole("link", { name: new RegExp(convertedQuote.convertedSaleNumber) });
+      await expect(link).toHaveAttribute("href", `/sales/${convertedQuote.convertedSaleId}`);
+      await page.screenshot({ path: testInfo.outputPath(`${width}-cotizacion-convertida.png`) });
+      await link.click();
+      await expect(page.getByRole("dialog", { name: convertedQuote.convertedSaleNumber })).toBeVisible();
+
+      const sale = await apiGet<SmokeSaleRecord>(request, session, `/sales/${convertedQuote.convertedSaleId}`);
+      expect(Number(sale.total)).toBe(2400);
+      if (credit) {
+        expect(sale.payments).toHaveLength(0);
+        expect(Number(sale.accountReceivable?.balance)).toBe(2400);
+      } else {
+        expect(sale.payments).toHaveLength(1);
+        expect(sale.payments?.[0].method).toBe("TRANSFER");
+        expect(Number(sale.payments?.[0].amount)).toBe(2400);
+        expect(sale.accountReceivable).toBeNull();
+      }
+      expect(Number((await apiGet<SmokeProductRecord>(request, session, `/products/${product.id}`)).stock)).toBe(1);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+    }
+  });
+
+  test("applies one conversion when two requests target the same quotation", async ({ request }) => {
+    const session = await fetchDevelopmentSession(request);
+    const id = `duplicate-${Date.now()}`;
+    const customer = await createSmokeCustomer(request, session, id);
+    const product = await createSmokeProduct(request, session, id);
+    const quote = await apiPost<{ id: number; total: number }>(request, session, "/quotations", {
+      customerId: customer.id, items: [{ productId: product.id, quantity: 1 }],
+    });
+    const convert = () => request.post(apiUrl(`/quotations/${quote.id}/convert-to-sale`), {
+      headers: authHeaders(session),
+      data: { paymentStatus: "PAID", payments: [{ method: "TRANSFER", amount: quote.total }] },
+    });
+    const responses = await Promise.all([convert(), convert()]);
+    expect(responses.map((response) => response.status()).sort()).toEqual([201, 400]);
+    const saved = await responses.find((response) => response.status() === 201)?.json();
+    const persisted = await apiGet<{ convertedSaleId: number }>(request, session, `/quotations/${quote.id}`);
+    expect(saved.convertedSaleId).toBeGreaterThan(0);
+    expect(persisted.convertedSaleId).toBe(saved.convertedSaleId);
+    expect(Number((await apiGet<SmokeProductRecord>(request, session, `/products/${product.id}`)).stock)).toBe(2);
+  });
+
+  test("persists catalog imports and stock updates across mobile and desktop", async ({ page, request }, testInfo) => {
+    const session = await loginWithDevelopmentAccount(page, request);
+    const sku = `IMPORT-ISOLATED-${Date.now()}`;
+    const productName = "Producto importado " + sku;
+    let productId: SmokeProductRecord["id"] | undefined;
+
+    for (const { width, stock, format } of [
+      { width: 320, stock: 4, format: "csv" },
+      { width: 1440, stock: 7, format: "xlsx" },
+    ]) {
+      await page.setViewportSize({ width, height: 850 });
+      await page.goto("/products?mode=import");
+      const rows = [["Nombre", "Precio", "Existencias", "SKU"], [productName, 5100, stock, sku]];
+      let buffer = Buffer.from(rows.map((row) => row.join(",")).join("\n"));
+      let mimeType = "text/csv";
+      if (format === "xlsx") {
+        const xlsx = await import("xlsx");
+        const workbook = xlsx.utils.book_new();
+        xlsx.utils.book_append_sheet(workbook, xlsx.utils.aoa_to_sheet(rows), "Productos");
+        buffer = xlsx.write(workbook, { bookType: "xlsx", type: "buffer" }) as typeof buffer;
+        mimeType = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
+      }
+      const importer = page.getByRole("dialog", { name: "Carga masiva de productos" });
+      await importer.getByLabel("Archivo de productos").setInputFiles({ name: `prueba.${format}`, mimeType, buffer });
+      await importer.getByRole("button", { name: "Importar 1 producto", exact: true }).click();
+      await expect(importer.getByRole("heading", { name: "Importación completada" })).toBeFocused();
+      await page.screenshot({ path: testInfo.outputPath(`${width}-productos-importados.png`) });
+
+      const products = await apiGet<SmokeProductRecord[]>(request, session, "/products");
+      const matches = products.filter((product) => product.name === productName);
+      expect(matches).toHaveLength(1);
+      expect(Number(matches[0].stock)).toBe(stock);
+      if (productId) expect(matches[0].id).toBe(productId);
+      productId = matches[0].id;
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+    }
+  });
 });

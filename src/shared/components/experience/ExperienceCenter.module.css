@@ -13,6 +13,15 @@
   backdrop-filter: blur(16px);
 }
 
+.launcherOptions {
+  display: grid;
+  gap: inherit;
+}
+
+.quickActionsToggle {
+  display: none;
+}
+
 .drawerTitleIcon {
   display: inline-grid;
   width: 2.7rem;
@@ -811,9 +820,23 @@
     border-radius: 1.15rem;
   }
 
+  .launcherOptions {
+    display: none;
+  }
+
+  .launcherOptions[data-open='true'] {
+    display: flex;
+    gap: inherit;
+  }
+
+  .launcher.quickActionsToggle {
+    display: inline-grid;
+    background: var(--ui-primary-strong);
+  }
+
   .launcher {
-    width: 3rem;
-    height: 3rem;
+    width: 2.75rem;
+    height: 2.75rem;
     border-radius: 0.9rem;
   }
 

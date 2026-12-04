@@ -28,6 +28,7 @@ type MetricCardProps = {
   tone?: MetricCardTone;
   className?: string;
   icon?: ReactNode;
+  density?: "default" | "compact";
 };
 
 function getMetricIcon(label: string, tone: MetricCardTone) {
@@ -58,11 +59,13 @@ export function MetricCard({
   tone = "default",
   className,
   icon,
+  density = "default",
 }: MetricCardProps) {
   return (
     <SurfaceCard
       className={joinClassNames(
         styles.card,
+        density === "compact" && styles.compact,
         tone === "accent" && styles.cardAccent,
         tone === "success" && styles.cardSuccess,
         tone === "alert" && styles.cardAlert,

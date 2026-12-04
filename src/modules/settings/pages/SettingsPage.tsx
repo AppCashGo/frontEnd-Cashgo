@@ -1,6 +1,6 @@
-import { type ReactNode, useState } from "react";
+import { type ReactNode } from "react";
 import { Bell, Building2, LayoutGrid, Package, Printer, ReceiptText } from "lucide-react";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import { AdditionalSettingsPanel } from "@/modules/settings/components/AdditionalSettingsPanel";
 import { BusinessSettingsPanel } from "@/modules/settings/components/BusinessSettingsPanel";
 import { ElectronicBillingSettingsPanel } from "@/modules/settings/components/ElectronicBillingSettingsPanel";
@@ -65,7 +65,7 @@ function SettingsGroup({
 }) {
   return (
     <section aria-labelledby={id} className={retailStyles.group} data-group={id}>
-      <h2 id={id} className={retailStyles.groupTitle}>
+      <h2 id={id} className={`${retailStyles.groupTitle} ${workspaceVisual.anchorTarget}`} tabIndex={-1}>
         <span aria-hidden="true">{icon}</span>
         {title}
       </h2>
@@ -78,9 +78,18 @@ export function SettingsPage() {
   const navigate = useNavigate();
   const navigationPreset = useBusinessNavigationPreset();
   const isRetailPreset = navigationPreset === "retail";
-  const [retailTab, setRetailTab] = useState<(typeof settingsTabs)[number]["id"]>(
-    "general",
-  );
+  const [searchParams, setSearchParams] = useSearchParams();
+  const retailTab = settingsTabs.find(({ id }) => id === searchParams.get("tab"))?.id ?? "general";
+
+  function setRetailTab(tab: (typeof settingsTabs)[number]["id"]) {
+    setSearchParams((current) => {
+      const next = new URLSearchParams(current);
+      if (tab === "general") next.delete("tab");
+      else next.set("tab", tab);
+      return next;
+    }, { preventScrollReset: true });
+  }
+
   const currentUser = useAuthSessionStore((state) => state.user);
   const updateActiveBusiness = useAuthSessionStore(
     (state) => state.updateActiveBusiness,
@@ -247,6 +256,11 @@ export function SettingsPage() {
         >
           {retailTab === "general" ? (
             <>
+              <nav className={workspaceVisual.sectionLinks} aria-label="Configuración general">
+                <a href="#settings-business">Negocio</a>
+                <a href="#settings-operation">Operación</a>
+                <a href="#settings-preferences">Preferencias</a>
+              </nav>
               <SettingsGroup id="settings-business" title="Negocio" icon={<Building2 />}>
                 <BusinessSettingsPanel
                   businessSettings={businessSettings}

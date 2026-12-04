@@ -1,5 +1,5 @@
 import { type FormEvent, useEffect, useState } from 'react'
-import { ImagePlus, Truck } from 'lucide-react'
+import { ContactRound, ImagePlus, Truck } from 'lucide-react'
 import { DrawerActionFooter } from '@/shared/components/ui/DrawerActionFooter'
 import { SideDrawer } from '@/shared/components/ui/SideDrawer'
 import type {
@@ -138,6 +138,60 @@ export function RetailSupplierDrawer({
       onClose={onClose}
     >
       <form className={styles.form} id="supplier-profile-form" onSubmit={handleSubmit}>
+        <section className={styles.formSection} aria-labelledby="supplier-profile-heading">
+          <h3 id="supplier-profile-heading"><ContactRound aria-hidden="true" /> Identificación y contacto</h3>
+          <label className={styles.field}>
+            <span>Nombre del proveedor *</span>
+            <input
+              required
+              className={styles.input}
+              maxLength={120}
+              placeholder="Ej: Distribuidora principal"
+              type="text"
+              value={formValues.name}
+              onChange={(event) => updateField('name', event.target.value)}
+            />
+          </label>
+
+          <label className={styles.field}>
+            <span>Número celular</span>
+            <input
+              className={styles.input}
+              maxLength={30}
+              placeholder="Ej: 3001234567"
+              type="tel"
+              value={formValues.phone}
+              onChange={(event) => updateField('phone', event.target.value)}
+            />
+          </label>
+
+          <label className={styles.field}>
+            <span>Documento</span>
+            <input
+              className={styles.input}
+              maxLength={80}
+              placeholder="Ej: 900123456-7"
+              type="text"
+              value={formValues.documentNumber}
+              onChange={(event) =>
+                updateField('documentNumber', event.target.value)
+              }
+            />
+          </label>
+
+          <label className={styles.field}>
+            <span>Correo electrónico</span>
+            <input
+              className={styles.input}
+              maxLength={191}
+              placeholder="proveedor@correo.com"
+              type="email"
+              value={formValues.email}
+              onChange={(event) => updateField('email', event.target.value)}
+            />
+          </label>
+        </section>
+
         <AvatarUploadField
           alt="Logo del proveedor"
           changeLabel="Cambiar foto o logo"
@@ -150,57 +204,6 @@ export function RetailSupplierDrawer({
           variant="card"
           onSelectFile={handleAvatarChange}
         />
-
-        <label className={styles.field}>
-          <span>Nombre del proveedor *</span>
-          <input
-            required
-            className={styles.input}
-            maxLength={120}
-            placeholder="Ej: Distribuidora principal"
-            type="text"
-            value={formValues.name}
-            onChange={(event) => updateField('name', event.target.value)}
-          />
-        </label>
-
-        <label className={styles.field}>
-          <span>Número celular</span>
-          <input
-            className={styles.input}
-            maxLength={30}
-            placeholder="Ej: 3001234567"
-            type="tel"
-            value={formValues.phone}
-            onChange={(event) => updateField('phone', event.target.value)}
-          />
-        </label>
-
-        <label className={styles.field}>
-          <span>Documento</span>
-          <input
-            className={styles.input}
-            maxLength={80}
-            placeholder="Ej: 900123456-7"
-            type="text"
-            value={formValues.documentNumber}
-            onChange={(event) =>
-              updateField('documentNumber', event.target.value)
-            }
-          />
-        </label>
-
-        <label className={styles.field}>
-          <span>Correo electrónico</span>
-          <input
-            className={styles.input}
-            maxLength={191}
-            placeholder="proveedor@correo.com"
-            type="email"
-            value={formValues.email}
-            onChange={(event) => updateField('email', event.target.value)}
-          />
-        </label>
 
         {localError || errorMessage ? (
           <p className={styles.errorText} role="alert">

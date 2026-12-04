@@ -607,14 +607,8 @@
 }
 
 @media (max-width: 430px) {
-  .heroMetrics {
-    grid-template-columns: 1fr;
-  }
-
-  .heroMetrics div + div {
-    border-top: 1px solid #e2e8f0;
-    border-left: 0;
-  }
+  .heroMetrics span { font-size: .7rem; }
+  .heroMetrics div { padding-inline: .3rem; }
 
   .guideSelect {
     grid-template-columns: auto minmax(0, 1fr);
@@ -626,5 +620,22 @@
 
   .cardDownload {
     margin-left: 4.35rem;
+  }
+}
+
+.mobileCategory { display: none; }
+.viewer { scroll-margin-top: 4.4rem; }
+@media (max-width: 700px) {
+  .categories { display: none; }
+  .mobileCategory { display: grid; min-width: 0; gap: .35rem; color: var(--ui-text-secondary); font-size: .82rem; font-weight: 750; }
+  .mobileCategory select {
+    appearance: auto;
+    min-height: var(--ui-control-height);
+    padding: .4rem .65rem;
+    border: 1px solid var(--ui-border);
+    border-radius: var(--ui-radius-md);
+    background: var(--ui-surface);
+    color: var(--ui-text);
+    font: inherit;
   }
 }

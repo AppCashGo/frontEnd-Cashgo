@@ -1,0 +1,19 @@
+.page {
+  display: grid;
+  place-items: center;
+  min-height: 100dvh;
+  padding: clamp(.8rem, 4vw, 3rem);
+  background:
+    radial-gradient(ellipse at 50% 0%, #e2edf9, transparent 65%),
+    var(--ui-canvas);
+  color: var(--ui-text);
+}
+
+.content {
+  display: grid;
+  width: min(100%, 33rem);
+  min-width: 0;
+  gap: clamp(.75rem, 3vw, 1.25rem);
+}
+
+.brand { justify-self: center; }

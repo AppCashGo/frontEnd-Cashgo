@@ -946,3 +946,10 @@
   .historyTabs button > span { grid-column: 1 / -1; grid-row: 2; }
   .historyTabs button strong { grid-column: 2; grid-row: 1; }
 }
+
+.historyPanel {
+  display: grid;
+  gap: 1rem;
+  min-width: 0;
+  border-radius: var(--ui-radius-md);
+}

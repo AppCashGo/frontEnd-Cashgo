@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from "react";
+import { useRef, useState, type FormEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowLeft, Building2, Check, Circle, History, Plus, RefreshCw, Search, ShieldCheck, Trash2, Users } from "lucide-react";
 import { Link } from "react-router-dom";
@@ -379,6 +379,13 @@ export function PlatformAdminPage() {
   const access = usePlatformAccess();
   const userId = useAuthSessionStore((state) => state.user?.id ?? "");
   const [search, setSearch] = useState("");
+  const detailRef = useRef<HTMLElement>(null);
+  function revealMobileDetail() {
+    if (window.matchMedia("(max-width: 740px)").matches) {
+      requestAnimationFrame(() => detailRef.current?.focus());
+    }
+  }
+
   const [activationFilter, setActivationFilter] = useState<(typeof activationFilters)[number]["value"]>("all");
   const [businessId, setBusinessId] = useState<number>();
   const [creating, setCreating] = useState(false);
@@ -415,16 +422,24 @@ export function PlatformAdminPage() {
         </div>
       </header>
       {access.isError ? (
-        <AppButton variant="secondary" onClick={() => void access.refetch()}>Reintentar verificar acceso</AppButton>
+        <section className={`${styles.card} ${styles.accessState}`} aria-labelledby="platform-access-error">
+          <h2 id="platform-access-error">No pudimos verificar tu acceso</h2>
+          <p className={styles.secondary} role="status">Revisa la conexión e inténtalo de nuevo.</p>
+          <AppButton variant="secondary" onClick={() => void access.refetch()}>Reintentar verificar acceso</AppButton>
+        </section>
       ) : !access.data?.allowed ? (
-        <p role="alert">Esta sección es exclusiva de administración de CashGo.</p>
+        <section className={`${styles.card} ${styles.accessState}`} aria-labelledby="platform-restricted">
+          <h2 id="platform-restricted">Acceso restringido</h2>
+          <p className={styles.secondary}>Esta sección es exclusiva de administración de CashGo.</p>
+          <Link to="/">Ir al inicio del negocio</Link>
+        </section>
       ) : (
         <div className={styles.workspace}>
           <section className={styles.card} aria-labelledby="platform-companies-heading">
             <h2 id="platform-companies-heading">Empresas</h2>
             <div className={styles.companyActions}>
               <AppButton disabled={businesses.isFetching} size="sm" variant="secondary" startIcon={<RefreshCw aria-hidden="true" />} onClick={() => void businesses.refetch()}>Actualizar</AppButton>
-              <AppButton startIcon={<Plus aria-hidden="true" />} onClick={() => { setCreating(true); setInvitation(undefined); }}>Nueva empresa</AppButton>
+              <AppButton startIcon={<Plus aria-hidden="true" />} onClick={() => { setCreating(true); setInvitation(undefined); revealMobileDetail(); }}>Nueva empresa</AppButton>
             </div>
             <label className={styles.search}>
               <Search aria-hidden="true" />
@@ -441,7 +456,7 @@ export function PlatformAdminPage() {
               <ul className={styles.companies}>
                 {visibleBusinesses.map(({ business, pending }) => (
                   <li key={business.id}>
-                    <button type="button" aria-pressed={business.id === businessId && !creating} onClick={() => { setBusinessId(business.id); setCreating(false); setInvitation(undefined); }}>
+                    <button type="button" aria-pressed={business.id === businessId && !creating} onClick={() => { setBusinessId(business.id); setCreating(false); setInvitation(undefined); revealMobileDetail(); }}>
                       <Building2 aria-hidden="true" />
                       <span>
                         <strong>{business.businessName}</strong>
@@ -456,7 +471,7 @@ export function PlatformAdminPage() {
               </ul>
             ) : <p className={styles.secondary} role="status">{query || activationFilter !== "all" ? "Ninguna empresa coincide con los filtros." : "No hay empresas para mostrar."}</p>}
           </section>
-          <div className={styles.detail}>
+          <section aria-label="Ficha comercial de la empresa" className={styles.detail} ref={detailRef} tabIndex={-1}>
           {invitation ? <InvitationResult key={invitation.path} invitation={invitation} /> : null}
           {creating ? <CreateBusinessForm onCancel={() => setCreating(false)} onCreated={(result) => {
             setCreating(false);
@@ -468,7 +483,7 @@ export function PlatformAdminPage() {
           }} /> : selected ? <BusinessEditor key={`${userId}:${selected.id}`} business={selected} userId={userId} /> : (
             <section className={styles.card}><h2>Ficha comercial</h2><p className={styles.secondary}>Selecciona una empresa para consultar o editar su ficha.</p></section>
           )}
-          </div>
+          </section>
         </div>
       )}
     </main>

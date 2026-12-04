@@ -8,6 +8,7 @@ import {
   CircleHelp,
   Clock3,
   ContactRound,
+  Ellipsis,
   HandCoins,
   LoaderCircle,
   MessageCircleMore,
@@ -26,7 +27,7 @@ import {
   X,
 } from 'lucide-react'
 import { useQueryClient } from '@tanstack/react-query'
-import { type ChangeEvent, type FormEvent, useEffect, useMemo, useRef, useState } from 'react'
+import { type ChangeEvent, type FormEvent, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { useDashboardSummaryQuery } from '@/modules/dashboard/hooks/use-dashboard-summary-query'
 import { resolveProductImageUrl } from '@/modules/products/utils/resolve-product-image-url'
@@ -119,6 +120,11 @@ export function ExperienceCenter({ assistantEnabled = true }: { assistantEnabled
   const queryClient = useQueryClient()
   const navigate = useNavigate()
   const location = useLocation()
+  const quickActionsId = useId()
+  const quickActionsToggle = useRef<HTMLButtonElement>(null)
+  const [quickActionsOpen, setQuickActionsOpen] = useState(false)
+  useEffect(() => setQuickActionsOpen(false), [location.pathname])
+
   const [activeView, setActiveView] = useState<CenterView>(null)
   const [question, setQuestion] = useState('')
   const [messages, setMessages] = useState<AssistantMessage[]>(initialMessages)
@@ -520,37 +526,59 @@ export function ExperienceCenter({ assistantEnabled = true }: { assistantEnabled
   return (
     <>
       {!isSalesWorkspace ? (
-        <div className={styles.launchers}>
+        <div
+          className={styles.launchers}
+          onKeyDown={(event) => {
+            if (event.key !== 'Escape' || !quickActionsOpen) return
+            event.stopPropagation()
+            setQuickActionsOpen(false)
+            quickActionsToggle.current?.focus()
+          }}
+        >
           <button
-            aria-label="Registrar una nueva venta"
-            data-label="Nueva venta"
-            className={joinClassNames(styles.launcher, styles.saleLauncher)}
+            aria-label="Accesos rápidos"
+            aria-controls={quickActionsId}
+            aria-expanded={quickActionsOpen}
+            className={joinClassNames(styles.launcher, styles.quickActionsToggle)}
+            ref={quickActionsToggle}
             type="button"
-            onClick={() => navigate(routePaths.salesNew)}
+            onClick={() => setQuickActionsOpen((open) => !open)}
           >
-            <ShoppingCart aria-hidden="true" />
+            {quickActionsOpen ? <X aria-hidden="true" /> : <Ellipsis aria-hidden="true" />}
+            {!quickActionsOpen && priorityCount > 0 ? <span aria-hidden="true">{Math.min(priorityCount, 9)}</span> : null}
           </button>
-          <button
-            aria-expanded={activeView === 'activity'}
-            aria-label="Abrir centro de actividad"
-            data-label="Actividad"
-            className={joinClassNames(styles.launcher, styles.activityLauncher)}
-            type="button"
-            onClick={() => setActiveView('activity')}
-          >
-            <Bell aria-hidden="true" />
-            {priorityCount > 0 ? <span>{Math.min(priorityCount, 9)}</span> : null}
-          </button>
-          {assistantEnabled ? <button
-            aria-expanded={activeView === 'assistant'}
-            aria-label="Abrir asistente de ayuda"
-            data-label="Asistente"
-            className={joinClassNames(styles.launcher, styles.helpLauncher)}
-            type="button"
-            onClick={() => setActiveView('assistant')}
-          >
-            <MessageCircleMore aria-hidden="true" />
-          </button> : null}
+          <div className={styles.launcherOptions} data-open={quickActionsOpen} id={quickActionsId}>
+            <button
+              aria-label="Registrar una nueva venta"
+              data-label="Nueva venta"
+              className={joinClassNames(styles.launcher, styles.saleLauncher)}
+              type="button"
+              onClick={() => navigate(routePaths.salesNew)}
+            >
+              <ShoppingCart aria-hidden="true" />
+            </button>
+            <button
+              aria-expanded={activeView === 'activity'}
+              aria-label="Abrir centro de actividad"
+              data-label="Actividad"
+              className={joinClassNames(styles.launcher, styles.activityLauncher)}
+              type="button"
+              onClick={() => setActiveView('activity')}
+            >
+              <Bell aria-hidden="true" />
+              {priorityCount > 0 ? <span>{Math.min(priorityCount, 9)}</span> : null}
+            </button>
+            {assistantEnabled ? <button
+              aria-expanded={activeView === 'assistant'}
+              aria-label="Abrir asistente de ayuda"
+              data-label="Asistente"
+              className={joinClassNames(styles.launcher, styles.helpLauncher)}
+              type="button"
+              onClick={() => setActiveView('assistant')}
+            >
+              <MessageCircleMore aria-hidden="true" />
+            </button> : null}
+          </div>
         </div>
       ) : null}
 

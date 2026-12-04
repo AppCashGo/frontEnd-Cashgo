@@ -39,3 +39,27 @@
   flex: 0 1 auto;
   min-height: 2.55rem;
 }
+
+.formSection {
+  display: grid;
+  gap: 0.85rem;
+  min-width: 0;
+  padding: 1rem;
+  border: 1px solid var(--ui-border);
+  border-radius: var(--ui-radius-lg);
+  background: var(--ui-surface);
+}
+
+.formSection h3 {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  margin: 0;
+  color: var(--ui-primary-strong);
+  font-size: 0.95rem;
+}
+
+.formSection h3 svg {
+  flex: 0 0 auto;
+  width: 1rem;
+}

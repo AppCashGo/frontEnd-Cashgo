@@ -755,3 +755,16 @@
     font-size: 0.75rem;
   }
 }
+
+.countDifference {
+  width: fit-content;
+  padding: .2rem .45rem;
+  border-radius: var(--ui-radius-sm);
+  background: #fff1d6;
+  color: #814400;
+  font-size: .8rem;
+  font-weight: 750;
+}
+
+.countInfo { display: grid; gap: .25rem; }
+.balanceGrid input[aria-invalid="true"] { border-color: var(--ui-danger); }

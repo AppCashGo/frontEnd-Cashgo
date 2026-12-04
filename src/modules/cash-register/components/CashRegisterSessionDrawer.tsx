@@ -79,6 +79,12 @@ type CashRegisterSessionDrawerProps = {
   onViewTransferHistory?: () => void;
 };
 
+function isValidClosingBalance(value: string) {
+  return /^(?:\d+(?:[,.]\d{1,2})?|\d{1,3}(?:\.\d{3})+(?:,\d{1,2})?)$/.test(
+    value.replace(/[\s$]/g, ""),
+  );
+}
+
 type MethodAmounts = Record<CashRegisterPaymentMethod, string>;
 
 function createEmptyMethodAmounts(): MethodAmounts {
@@ -672,12 +678,9 @@ export function CashRegisterSessionDrawer({
 
   function handleCloseCountRequest() {
     setErrorMessage(null);
-    const invalid = paymentMethodsOrder.find(({ method }) => {
-      const value = closingBalances[method].replace(/[\s$]/g, "");
-      return !/^(?:\d+(?:[,.]\d{1,2})?|\d{1,3}(?:\.\d{3})+(?:,\d{1,2})?)$/.test(
-        value,
-      );
-    });
+    const invalid = paymentMethodsOrder.find(({ method }) =>
+      !isValidClosingBalance(closingBalances[method]),
+    );
     if (invalid) {
       setErrorMessage(
         `Revisa el saldo contado de ${invalid.label}. Ingresa un valor mayor o igual a cero.`,
@@ -1111,7 +1114,7 @@ export function CashRegisterSessionDrawer({
           </section>
 
           {errorMessage ? (
-            <p className={styles.errorMessage}>{errorMessage}</p>
+            <p className={styles.errorMessage} role="alert">{errorMessage}</p>
           ) : null}
         </form>
       ) : closingStep === "review" ? (
@@ -1154,10 +1157,13 @@ export function CashRegisterSessionDrawer({
               </span>
             </div>
             <div className={styles.balanceGrid}>
-              {paymentMethodsOrder.map(({ method, label }) => (
+              {closingDifferences.map(({ method, label, expected, difference }) => (
                 <label className={styles.field} key={method}>
                   <span className={styles.label}>{label}</span>
                   <input
+                    aria-label={label}
+                    aria-describedby={`${managementFormId}-count-${method}`}
+                    aria-invalid={!isValidClosingBalance(closingBalances[method]) || undefined}
                     className={styles.input}
                     inputMode="decimal"
                     placeholder="$ 0"
@@ -1170,19 +1176,21 @@ export function CashRegisterSessionDrawer({
                       }))
                     }
                   />
-                  <small className={styles.expectedHint}>
-                    Esperado:{" "}
-                    {formatCashRegisterCurrency(
-                      getPaymentMethodBalance(currentSession, method),
-                    )}
-                  </small>
+                  <span className={styles.countInfo} id={`${managementFormId}-count-${method}`}>
+                    <small className={styles.expectedHint}>Esperado: {formatCashRegisterCurrency(expected)}</small>
+                    {!isValidClosingBalance(closingBalances[method]) ? (
+                      <small className={styles.countDifference}>Ingresa un saldo contado igual o mayor a cero.</small>
+                    ) : Math.abs(difference) >= 0.01 ? (
+                      <small className={styles.countDifference}>Diferencia: {formatCashRegisterCurrency(difference)}</small>
+                    ) : null}
+                  </span>
                 </label>
               ))}
             </div>
           </section>
 
           {errorMessage ? (
-            <p className={styles.errorMessage}>{errorMessage}</p>
+            <p className={styles.errorMessage} role="alert">{errorMessage}</p>
           ) : null}
         </form>
       ) : (

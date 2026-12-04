@@ -96,6 +96,7 @@ export function formatQuotationDate(
 
   return new Intl.DateTimeFormat(languageCode === "en" ? "en-US" : "es-CO", {
     dateStyle: "medium",
+    timeZone: "UTC",
   }).format(new Date(value));
 }
 

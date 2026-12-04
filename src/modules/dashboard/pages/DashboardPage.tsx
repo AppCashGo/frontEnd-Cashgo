@@ -108,6 +108,7 @@ export function DashboardPage() {
     if (!canSell) return
 
     function focusGlobalSearch(event: KeyboardEvent) {
+      if (event.defaultPrevented || document.querySelector('[role="dialog"][aria-modal="true"]')) return
       if (!(event.metaKey || event.ctrlKey) || event.key.toLowerCase() !== 'k')
         return
       event.preventDefault()
@@ -223,6 +224,98 @@ export function DashboardPage() {
         </div>
       </section>
 
+      <div className={styles.workstation} data-has-actions={canSell || canSeeInventory || canSeeCustomers}>
+        <div className={styles.workstationMain}>
+          <section className={styles.performance} aria-labelledby="dashboard-performance">
+            <div className={styles.sectionHeading}>
+              <h2 id="dashboard-performance">Ventas y cobros de hoy</h2>
+              {canSell && (
+                <Link className={styles.sectionLink} to={routePaths.sales}>
+                  Ver ventas <ArrowUpRight aria-hidden="true" />
+                </Link>
+              )}
+            </div>
+            <div className={styles.financialGrid}>
+              <DashboardMetricCard
+                hint={summary ? `${salesToday} ${salesToday === 1 ? 'venta registrada' : 'ventas registradas'} · incluye ventas a crédito` : 'Incluye ventas a crédito'}
+                icon={<ShoppingCart aria-hidden="true" />}
+                label="Vendido hoy"
+                value={summary ? formatCurrency(revenueToday) : '—'}
+              />
+              <DashboardMetricCard
+                hint="Pagos y abonos menos reembolsos del día"
+                icon={<Banknote aria-hidden="true" />}
+                label="Cobrado hoy"
+                tone="success"
+                value={collectionsToday === undefined ? '—' : formatCurrency(collectionsToday)}
+              />
+            </div>
+          </section>
+
+          {(canSeeCash || canSeeInventory || canSeeCustomers) && (
+            <section aria-labelledby="dashboard-status" className={styles.statusBoard}>
+              <h2 id="dashboard-status">Estado del negocio</h2>
+              <div className={styles.metricsGrid}>
+                {canSeeCash ? (
+                  <DashboardMetricCard
+                    action={{ label: 'Ir a Caja', to: routePaths.cashRegister }}
+                    hint={canShowCashStatus ? (isCashOpen ? 'Hay un turno en curso' : 'Sin turno abierto') : cashQuery.isError ? 'No se pudo consultar el turno' : 'Consultando el turno…'}
+                    icon={<Store aria-hidden="true" />}
+                    label="Estado de caja"
+                    tone={canShowCashStatus && isCashOpen ? 'success' : 'warning'}
+                    value={canShowCashStatus ? (isCashOpen ? 'Abierta' : 'Cerrada') : '—'}
+                  />
+                ) : null}
+                {canSeeInventory ? (
+                  <DashboardMetricCard
+                    hint={summary?.lowStockAlertsEnabled === false ? 'Alertas desactivadas en Configuraciones' : 'Productos en el mínimo o por debajo'}
+                    icon={<TriangleAlert aria-hidden="true" />}
+                    label="Stock bajo"
+                    tone={lowStockCount > 0 ? 'danger' : 'primary'}
+                    value={summary && summary.lowStockAlertsEnabled !== false ? String(lowStockCount) : '—'}
+                  />
+                ) : null}
+                {canSeeCustomers ? (
+                  <DashboardMetricCard
+                    hint={overdue ? `${overdue.count} ${overdue.count === 1 ? 'cuenta vencida' : 'cuentas vencidas'}` : 'Saldo pendiente después del vencimiento'}
+                    icon={<CircleDollarSign aria-hidden="true" />}
+                    label="Cartera vencida"
+                    tone={overdue && overdue.count > 0 ? 'danger' : 'primary'}
+                    value={overdue ? formatCurrency(overdue.balance) : '—'}
+                  />
+                ) : null}
+              </div>
+            </section>
+          )}
+        </div>
+        {canSell || canSeeInventory || canSeeCustomers ? (
+          <nav aria-label="Accesos directos" className={styles.shortcuts}>
+            <h2>Acciones del día</h2>
+            {canSell ? (
+              <Link className={`${styles.shortcut} ${styles.shortcutPrimary}`} to={routePaths.salesNew}>
+                <span><ShoppingCart aria-hidden="true" /></span>
+                Registrar venta
+                <ArrowUpRight aria-hidden="true" />
+              </Link>
+            ) : null}
+            {canSeeInventory ? (
+              <Link className={styles.shortcut} to={replenishmentPath}>
+                <span><PackagePlus aria-hidden="true" /></span>
+                {canReplenish ? 'Reponer inventario' : 'Ver stock bajo'}
+                <ArrowUpRight aria-hidden="true" />
+              </Link>
+            ) : null}
+            {canSeeCustomers ? (
+              <Link className={styles.shortcut} to={overduePath}>
+                <span><Coins aria-hidden="true" /></span>
+                Cobrar pendientes
+                <ArrowUpRight aria-hidden="true" />
+              </Link>
+            ) : null}
+          </nav>
+        ) : null}
+      </div>
+
       {canSetUpBusiness && businessId ? (
         <BusinessSetupChecklist
           key={businessId}
@@ -232,81 +325,6 @@ export function DashboardPage() {
           progress={summary?.setupProgress}
         />
       ) : null}
-
-      <section
-        aria-label="Ventas y cobros de hoy"
-        aria-busy={dashboardSummaryQuery.isLoading}
-        className={styles.financialGrid}
-      >
-        <DashboardMetricCard
-          hint={summary ? `${salesToday} ${salesToday === 1 ? 'venta registrada' : 'ventas registradas'} · incluye ventas a crédito` : 'Incluye ventas a crédito'}
-          icon={<ShoppingCart aria-hidden="true" />}
-          label="Vendido hoy"
-          value={summary ? formatCurrency(revenueToday) : '—'}
-        />
-        <DashboardMetricCard
-          hint="Pagos y abonos menos reembolsos del día"
-          icon={<Banknote aria-hidden="true" />}
-          label="Cobrado hoy"
-          tone="success"
-          value={collectionsToday === undefined ? '—' : formatCurrency(collectionsToday)}
-        />
-      </section>
-
-      <section aria-label="Estado del negocio" className={styles.metricsGrid}>
-        {canSeeCash ? (
-          <DashboardMetricCard
-            action={{ label: 'Ir a Caja', to: routePaths.cashRegister }}
-            hint={canShowCashStatus ? (isCashOpen ? 'Hay un turno en curso' : 'Sin turno abierto') : cashQuery.isError ? 'No se pudo consultar el turno' : 'Consultando el turno…'}
-            icon={<Store aria-hidden="true" />}
-            label="Estado de caja"
-            tone={canShowCashStatus && isCashOpen ? 'success' : 'warning'}
-            value={canShowCashStatus ? (isCashOpen ? 'Abierta' : 'Cerrada') : '—'}
-          />
-        ) : null}
-        {canSeeInventory ? (
-          <DashboardMetricCard
-            hint={summary?.lowStockAlertsEnabled === false ? 'Alertas desactivadas en Configuraciones' : 'Productos en el mínimo o por debajo'}
-            icon={<TriangleAlert aria-hidden="true" />}
-            label="Stock bajo"
-            tone={lowStockCount > 0 ? 'danger' : 'primary'}
-            value={summary && summary.lowStockAlertsEnabled !== false ? String(lowStockCount) : '—'}
-          />
-        ) : null}
-        {canSeeCustomers ? (
-          <DashboardMetricCard
-            hint={overdue ? `${overdue.count} ${overdue.count === 1 ? 'cuenta vencida' : 'cuentas vencidas'}` : 'Saldo pendiente después del vencimiento'}
-            icon={<CircleDollarSign aria-hidden="true" />}
-            label="Cartera vencida"
-            tone={overdue && overdue.count > 0 ? 'danger' : 'primary'}
-            value={overdue ? formatCurrency(overdue.balance) : '—'}
-          />
-        ) : null}
-      </section>
-
-      <nav aria-label="Accesos directos" className={styles.shortcuts}>
-        {canSell ? (
-          <Link className={`${styles.shortcut} ${styles.shortcutPrimary}`} to={routePaths.salesNew}>
-            <span><ShoppingCart aria-hidden="true" /></span>
-            Registrar venta
-            <ArrowUpRight aria-hidden="true" />
-          </Link>
-        ) : null}
-        {canSeeInventory ? (
-          <Link className={styles.shortcut} to={replenishmentPath}>
-            <span><PackagePlus aria-hidden="true" /></span>
-            {canReplenish ? 'Reponer inventario' : 'Ver stock bajo'}
-            <ArrowUpRight aria-hidden="true" />
-          </Link>
-        ) : null}
-        {canSeeCustomers ? (
-          <Link className={styles.shortcut} to={overduePath}>
-            <span><Coins aria-hidden="true" /></span>
-            Cobrar pendientes
-            <ArrowUpRight aria-hidden="true" />
-          </Link>
-        ) : null}
-      </nav>
 
       {isBakery ? (
         <BakeryOperationsDashboard

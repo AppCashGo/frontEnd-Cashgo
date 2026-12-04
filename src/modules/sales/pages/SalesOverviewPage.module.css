@@ -1,11 +1,11 @@
 .hero {
   position: relative;
   isolation: isolate;
-  min-height: 11rem;
+  min-height: 6.4rem;
   border: 0;
-  border-radius: 1rem 1rem 0 0;
+  border-radius: var(--ui-radius-lg) var(--ui-radius-lg) 0 0;
   overflow: hidden;
-  background: linear-gradient(95deg, #102543, #0d203d);
+  background: var(--ui-workspace-gradient);
   color: #fff;
 }
 
@@ -15,7 +15,7 @@
   inset: 0 0 0 auto;
   width: min(78%, 33rem);
   background:
-    linear-gradient(0deg, #10264343, #10264343),
+    linear-gradient(0deg, #122d3b4a, #122d3b4a),
     url('../assets/sales-receipt-counter.webp') right 60% / cover no-repeat;
   mask-image: linear-gradient(to right, transparent, #000 55%);
   content: '';
@@ -25,7 +25,7 @@
   color: #fff;
 }
 .hero h1 + div {
-  color: #e1edfc;
+  color: var(--ui-workspace-muted);
 }
 
 .brandTitle,
@@ -99,16 +99,16 @@
   display: grid;
   gap: 1rem;
   min-width: 0;
-  background: #f7f9fc;
+  background: var(--ui-canvas);
 }
 
 .periodBar,
 .paymentCard,
 .historySection {
   min-width: 0;
-  border: 1px solid #dae6f4;
-  border-radius: 0.9rem;
-  background: #fff;
+  border: 1px solid var(--ui-border);
+  border-radius: var(--ui-radius-md);
+  background: var(--ui-surface);
 }
 
 .periodBar,
@@ -436,4 +436,61 @@
     grid-column: 1;
     grid-row: auto;
   }
+}
+
+.historyHeader {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: .6rem;
+}
+
+.clearFilters {
+  min-height: var(--ui-control-height-sm);
+  padding: .3rem .65rem;
+  border: 1px solid var(--ui-border);
+  border-radius: var(--ui-radius-sm);
+  background: var(--ui-surface);
+  color: var(--ui-primary-strong);
+  font-size: .82rem;
+  font-weight: 750;
+  cursor: pointer;
+}
+
+.clearFilters:hover {
+  background: var(--ui-primary-soft);
+}
+
+@container sales-overview (max-width: 55rem) {
+  .table td[data-label='Venta'],
+  .table td[data-label='Cliente'] {
+    background: var(--ui-surface-muted);
+  }
+
+  .viewButton {
+    justify-content: center;
+    width: 100%;
+    min-height: var(--ui-control-height-sm);
+    border: 1px solid var(--ui-border);
+    border-radius: var(--ui-radius-sm);
+    background: var(--ui-primary-soft);
+  }
+}
+
+.salesWork,
+.salesInsights {
+  display: grid;
+  gap: .85rem;
+  align-items: start;
+  min-width: 0;
+}
+
+.salesRollup {
+  display: grid;
+  gap: .75rem;
+  padding: .85rem;
+  border: 1px solid var(--ui-border);
+  border-radius: var(--ui-radius-md);
+  background: var(--ui-surface);
 }

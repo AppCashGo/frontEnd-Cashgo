@@ -1,10 +1,11 @@
+import { WorkspaceTabs } from '@/shared/components/ui/WorkspaceTabs'
 import { getInvoiceCustomerIssue } from '@/modules/customers/utils/invoice-customer-details'
 import { RecordActions } from '@/shared/components/ui/RecordActions'
 import { ConfirmationArtwork } from '@/shared/components/ui/ConfirmationArtwork'
 import { CustomerPurchaseProduct } from '@/modules/customers/components/CustomerPurchaseProduct'
 import { SalesCustomerAvatar } from '@/modules/sales/components/SalesVisuals'
 import { SearchableSelect } from '@/shared/components/ui/SearchableSelect'
-import { type FormEvent, type ReactNode, useEffect, useMemo, useState } from 'react'
+import { type FormEvent, type ReactNode, useEffect, useId, useMemo, useState } from 'react'
 import {
   Banknote,
   BellRing,
@@ -447,6 +448,7 @@ export function RetailCustomerDrawer({
   const [isPaymentFormOpen, setPaymentFormOpen] = useState(false)
   const [paymentError, setPaymentError] = useState<string | null>(null)
   const [lastReceipt, setLastReceipt] = useState<PaymentReceiptState | null>(null)
+  const detailTabsId = useId()
   const [detailTab, setDetailTab] = useState<CustomerDetailTab>('summary')
   const [isGeneralReminderOpen, setGeneralReminderOpen] = useState(false)
   const [reminderMessage, setReminderMessage] = useState('')
@@ -1319,20 +1321,6 @@ export function RetailCustomerDrawer({
   function renderForm() {
     return (
       <form className={styles.form} id="customer-profile-form" onSubmit={handleSubmitCustomer}>
-        <AvatarUploadField
-          alt="Foto del cliente"
-          changeLabel="Cambiar foto"
-          className={styles.profilePhotoField}
-          disabled={isSubmitting}
-          hint="Se muestra junto al nombre en la ficha y el listado."
-          imageUrl={visibleAvatarUrl}
-          placeholderIcon={<UserRound />}
-          trailingIcon={<Camera />}
-          uploadLabel="Agregar foto"
-          variant="card"
-          onSelectFile={handleAvatarChange}
-        />
-
         <section className={styles.profileFormSection}>
           <h4><UserRound aria-hidden="true" /> Datos del cliente</h4>
           <label className={styles.field}>
@@ -1438,9 +1426,23 @@ export function RetailCustomerDrawer({
             />
           </label>
         </section>
-        {formError ? <p className={styles.errorMessage}>{formError}</p> : null}
+        <AvatarUploadField
+          alt="Foto del cliente"
+          changeLabel="Cambiar foto"
+          className={styles.profilePhotoField}
+          disabled={isSubmitting}
+          hint="Se muestra junto al nombre en la ficha y el listado."
+          imageUrl={visibleAvatarUrl}
+          placeholderIcon={<UserRound />}
+          trailingIcon={<Camera />}
+          uploadLabel="Agregar foto"
+          variant="card"
+          onSelectFile={handleAvatarChange}
+        />
+
+        {formError ? <p className={styles.errorMessage} role="alert">{formError}</p> : null}
         {submitError ? (
-          <p className={styles.errorMessage}>
+          <p className={styles.errorMessage} role="alert">
             {getErrorMessage(submitError, 'No pudimos guardar el cliente. Intenta otra vez.')}
           </p>
         ) : null}
@@ -1484,47 +1486,20 @@ export function RetailCustomerDrawer({
           </div>
         </section>
 
-        <nav className={styles.detailTabs} aria-label="Secciones del cliente" role="tablist">
-          <button
-            aria-selected={detailTab === 'summary'}
-            className={detailTab === 'summary' ? styles.detailTabActive : undefined}
-            role="tab"
-            type="button"
-            onClick={() => setDetailTab('summary')}
-          >
-            <LayoutGrid aria-hidden="true" /> Resumen
-          </button>
-          <button
-            aria-selected={detailTab === 'receivables'}
-            className={detailTab === 'receivables' ? styles.detailTabActive : undefined}
-            role="tab"
-            type="button"
-            onClick={() => setDetailTab('receivables')}
-          >
-            <Wallet aria-hidden="true" /> Por cobrar
-            <span>{pendingReceivables.length}</span>
-          </button>
-          <button
-            aria-selected={detailTab === 'payments'}
-            className={detailTab === 'payments' ? styles.detailTabActive : undefined}
-            role="tab"
-            type="button"
-            onClick={() => setDetailTab('payments')}
-          >
-            <Banknote aria-hidden="true" /> Abonos
-            <span>{paymentMovements.length + pendingPaymentReports.length}</span>
-          </button>
-          <button
-            aria-selected={detailTab === 'history'}
-            className={detailTab === 'history' ? styles.detailTabActive : undefined}
-            role="tab"
-            type="button"
-            onClick={() => setDetailTab('history')}
-          >
-            <ShoppingBag aria-hidden="true" /> Compras
-            <span>{customer.purchaseHistory.length}</span>
-          </button>
-        </nav>
+        <WorkspaceTabs<CustomerDetailTab>
+          id={detailTabsId}
+          className={styles.detailTabs}
+          activeClassName={styles.detailTabActive}
+          label="Secciones del cliente"
+          value={detailTab}
+          onChange={setDetailTab}
+          tabs={[
+            { value: 'summary', label: 'Resumen', icon: <LayoutGrid aria-hidden="true" /> },
+            { value: 'receivables', label: 'Por cobrar', icon: <Wallet aria-hidden="true" />, count: pendingReceivables.length },
+            { value: 'payments', label: 'Abonos', icon: <Banknote aria-hidden="true" />, count: paymentMovements.length + pendingPaymentReports.length },
+            { value: 'history', label: 'Compras', icon: <ShoppingBag aria-hidden="true" />, count: customer.purchaseHistory.length },
+          ]}
+        />
         {documentFeedback || activeDocumentId ? (
           <p className={styles.documentFeedback} role="status">
             {activeDocumentId ? 'Preparando documento…' : documentFeedback}
@@ -1532,6 +1507,13 @@ export function RetailCustomerDrawer({
         ) : null}
 
 
+        <div
+          aria-labelledby={`${detailTabsId}-${detailTab}`}
+          className={styles.detailPanel}
+          id={`${detailTabsId}-panel`}
+          role="tabpanel"
+          tabIndex={0}
+        >
         {detailTab === 'summary' ? (
           <>
             <section className={styles.accountSummary}>
@@ -2498,6 +2480,7 @@ export function RetailCustomerDrawer({
             />
           </section>
         ) : null}
+        </div>
       </div>
     )
   }

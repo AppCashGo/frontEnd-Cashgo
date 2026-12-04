@@ -3,7 +3,9 @@ import type {
   ExpenseCategory,
   ExpenseStatus,
 } from '@/modules/expenses/types/expense'
-import { Search, X } from 'lucide-react'
+import { Search } from 'lucide-react'
+import { RetailFilterChips } from '@/shared/components/retail/RetailFilterChips'
+import { getExpenseStatusLabel } from '@/modules/expenses/utils/format-expense'
 import { SurfaceCard } from '@/shared/components/ui/SurfaceCard'
 import styles from './ExpensesFiltersBar.module.css'
 import { getExpenseCategoryLabel } from '@/modules/expenses/utils/expense-category-label'
@@ -11,6 +13,7 @@ import { getExpenseCategoryLabel } from '@/modules/expenses/utils/expense-catego
 type ExpensesFiltersBarProps = {
   categories: ExpenseCategory[]
   fromDate: string
+  invalidRange: boolean
   searchValue: string
   selectedCategoryId: string
   selectedStatus: 'ALL' | ExpenseStatus
@@ -26,6 +29,7 @@ type ExpensesFiltersBarProps = {
 export function ExpensesFiltersBar({
   categories,
   fromDate,
+  invalidRange,
   searchValue,
   selectedCategoryId,
   selectedStatus,
@@ -37,9 +41,14 @@ export function ExpensesFiltersBar({
   onStatusChange,
   onToDateChange,
 }: ExpensesFiltersBarProps) {
-  const hasActiveFilters = Boolean(
-    searchValue || selectedStatus !== 'ALL' || selectedCategoryId || fromDate || toDate,
-  )
+  const selectedCategory = categories.find((category) => category.id === selectedCategoryId)
+  const activeFilters = [
+    ...(searchValue.trim() ? [{ id: 'search', label: searchValue.trim(), onRemove: () => onSearchChange('') }] : []),
+    ...(selectedStatus !== 'ALL' ? [{ id: 'status', label: getExpenseStatusLabel(selectedStatus), onRemove: () => onStatusChange('ALL') }] : []),
+    ...(selectedCategoryId ? [{ id: 'category', label: selectedCategory ? getExpenseCategoryLabel(selectedCategory.name) : 'Categoría', onRemove: () => onCategoryChange('') }] : []),
+    ...(fromDate ? [{ id: 'from', label: `Desde ${fromDate.split('-').reverse().join('/')}`, onRemove: () => onFromDateChange('') }] : []),
+    ...(toDate ? [{ id: 'to', label: `Hasta ${toDate.split('-').reverse().join('/')}`, onRemove: () => onToDateChange('') }] : []),
+  ]
 
   return (
     <SurfaceCard className={styles.card}>
@@ -94,6 +103,8 @@ export function ExpensesFiltersBar({
         <label className={styles.field}>
           <span className={styles.label}>Desde</span>
           <input
+            aria-describedby={invalidRange ? 'expense-date-error' : undefined}
+            aria-invalid={invalidRange || undefined}
             className={styles.input}
             type="date"
             value={fromDate}
@@ -104,23 +115,21 @@ export function ExpensesFiltersBar({
         <label className={styles.field}>
           <span className={styles.label}>Hasta</span>
           <input
+            aria-describedby={invalidRange ? 'expense-date-error' : undefined}
+            aria-invalid={invalidRange || undefined}
             className={styles.input}
             type="date"
             value={toDate}
             onChange={(event) => onToDateChange(event.target.value)}
           />
         </label>
-
-        <button
-          className={styles.filterButton}
-          disabled={!hasActiveFilters}
-          type="button"
-          onClick={onReset}
-        >
-          <X aria-hidden="true" size={17} />
-          Limpiar filtros
-        </button>
       </div>
+      {invalidRange && (
+        <p className={styles.dateError} id="expense-date-error" role="alert">
+          La fecha final debe ser igual o posterior a la inicial.
+        </p>
+      )}
+      <RetailFilterChips filters={activeFilters} onClear={onReset} />
     </SurfaceCard>
   )
 }

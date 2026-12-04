@@ -1,7 +1,8 @@
+import { WorkspaceTabs } from '@/shared/components/ui/WorkspaceTabs'
 import { SalesPaymentIcon, SalesProductPhoto } from '@/modules/sales/components/SalesVisuals'
 import { RecordActions, type RecordAction } from '@/shared/components/ui/RecordActions'
 import { SearchableSelect } from '@/shared/components/ui/SearchableSelect'
-import { useMemo, useState } from 'react'
+import { useId, useMemo, useState } from 'react'
 import {
   Ban,
   ChevronDown,
@@ -145,6 +146,7 @@ export function SupplierSupplyHistoryPanel({
     returnDate: string
   } | null>(null)
   const [editDraft, setEditDraft] = useState<PurchaseEditDraft | null>(null)
+  const historyTabsId = useId()
   const [historyView, setHistoryView] = useState<HistoryView>('PURCHASES')
   const paymentHistory = useMemo(
     () =>
@@ -244,31 +246,27 @@ export function SupplierSupplyHistoryPanel({
         </div>
       </div>
 
-      <div
-        aria-label={isEnglish ? 'Supplier activity' : 'Actividad del proveedor'}
+      <WorkspaceTabs
+        id={historyTabsId}
+        label={isEnglish ? 'Supplier activity' : 'Actividad del proveedor'}
         className={styles.historyTabs}
-        role="tablist"
+        tabClassName={styles.historyTab}
+        activeClassName={styles.historyTabActive}
+        value={historyView}
+        onChange={setHistoryView}
+        tabs={[
+          { value: 'PURCHASES', label: isEnglish ? 'Purchases' : 'Compras', count: purchaseHistory.length, icon: <ShoppingBag aria-hidden="true" /> },
+          { value: 'PENDING', label: isEnglish ? 'To pay' : 'Por pagar', count: pendingPurchases.length, icon: <ReceiptText aria-hidden="true" /> },
+          { value: 'PAYMENTS', label: isEnglish ? 'Payments' : 'Pagos', count: paymentHistory.length, icon: <WalletCards aria-hidden="true" /> },
+        ]}
+      />
+      <div
+        aria-labelledby={`${historyTabsId}-${historyView}`}
+        className={styles.historyPanel}
+        id={`${historyTabsId}-panel`}
+        role="tabpanel"
+        tabIndex={0}
       >
-        {([
-          { view: 'PURCHASES', label: isEnglish ? 'Purchases' : 'Compras', count: purchaseHistory.length, Icon: ShoppingBag },
-          { view: 'PENDING', label: isEnglish ? 'To pay' : 'Por pagar', count: pendingPurchases.length, Icon: ReceiptText },
-          { view: 'PAYMENTS', label: isEnglish ? 'Payments' : 'Pagos', count: paymentHistory.length, Icon: WalletCards },
-        ] as const).map(({ view, label, count, Icon }) => (
-          <button
-            aria-selected={historyView === view}
-            className={historyView === view ? styles.historyTabActive : styles.historyTab}
-            key={view}
-            role="tab"
-            type="button"
-            onClick={() => setHistoryView(view)}
-          >
-            <Icon aria-hidden="true" />
-            <span>{label}</span>
-            <strong>{count}</strong>
-          </button>
-        ))}
-      </div>
-
       {isLoading ? (
         <div className={styles.loadingState}>
           <p className={styles.loadingTitle}>
@@ -1400,6 +1398,7 @@ export function SupplierSupplyHistoryPanel({
           })}
         </div>
       ) : null}
+      </div>
     </SurfaceCard>
   )
 }

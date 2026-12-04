@@ -177,3 +177,15 @@
     line-height: 1.15;
   }
 }
+
+@container retail-page (max-width: 29rem) {
+  .tabs { display: flex; flex-wrap: wrap; }
+  .tab {
+    flex: 1 1 auto;
+    justify-content: flex-start;
+    gap: .4rem;
+    min-width: 0;
+    padding-inline: .55rem;
+    text-align: left;
+  }
+}

@@ -34,7 +34,11 @@
 
 .heading {
   gap: 1rem;
-  margin-block: 1.6rem;
+  margin-block: 1.3rem;
+  padding: clamp(.85rem, 2.8vw, 1.4rem);
+  border-radius: var(--ui-radius-lg);
+  background: var(--ui-workspace-gradient);
+  color: var(--ui-workspace-text);
 }
 
 .heading > span {
@@ -57,7 +61,6 @@
   font-size: clamp(1.35rem, 3vw, 2rem);
 }
 
-.heading p,
 .secondary {
   margin: 0.4rem 0 0;
   color: #516078;
@@ -395,3 +398,20 @@
   min-width: 0;
   overflow-wrap: anywhere;
 }
+
+.heading p {
+  margin: .35rem 0 0;
+  color: var(--ui-workspace-muted);
+  font-size: .9rem;
+}
+
+.accessState {
+  display: grid;
+  justify-items: start;
+  gap: .55rem;
+  width: min(100%, 76rem);
+  margin-inline: auto;
+}
+
+.accessState a { font-weight: 750; }
+.detail:focus-visible { outline: 2px solid var(--ui-primary); outline-offset: .35rem; }

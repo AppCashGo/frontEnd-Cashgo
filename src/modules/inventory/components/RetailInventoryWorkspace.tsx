@@ -1802,29 +1802,25 @@ export function RetailInventoryWorkspace() {
       headerClassName={`${workspaceVisual.hero} ${workspaceVisual.catalogHeader} ${styles.inventoryHeader}`}
       title={<WorkspaceBusinessTitle>{copy.title}</WorkspaceBusinessTitle>}
       meta={<span>{copy.pageDescription}</span>}
-      actions={
-        <>
-          {canManageInventory ? (
-            <button
-              className={`${retailStyles.buttonOutline} ${styles.headerCoreButton} ${workspaceVisual.catalogAction}`}
-              type="button"
-              onClick={() => navigate(routePaths.inventoryPurchaseOrders)}
-            >
-              <Truck aria-hidden="true" />
-              <span>{copy.purchaseOrders}</span>
-            </button>
-          ) : null}
-          {canManageInventory ? (
-            <button
-              className={`${retailStyles.buttonOutline} ${styles.headerCoreButton} ${workspaceVisual.catalogAction}`}
-              type="button"
-              onClick={() => setInventoryCountOpen(true)}
-            >
-              <ClipboardCheck aria-hidden="true" />
-              <span>{copy.physicalInventory}</span>
-            </button>
-          ) : null}
-          {canManageInventory ? <button
+      actions={canManageInventory ? (
+        <div className={styles.inventoryActions}>
+          <button
+            className={`${retailStyles.buttonOutline} ${styles.headerCoreButton} ${workspaceVisual.catalogAction}`}
+            type="button"
+            onClick={() => navigate(routePaths.inventoryPurchaseOrders)}
+          >
+            <Truck aria-hidden="true" />
+            <span>{copy.purchaseOrders}</span>
+          </button>
+          <button
+            className={`${retailStyles.buttonOutline} ${styles.headerCoreButton} ${workspaceVisual.catalogAction}`}
+            type="button"
+            onClick={() => setInventoryCountOpen(true)}
+          >
+            <ClipboardCheck aria-hidden="true" />
+            <span>{copy.physicalInventory}</span>
+          </button>
+          <button
             className={`${retailStyles.buttonOutline} ${styles.headerCoreButton} ${workspaceVisual.catalogAction}`}
             type="button"
             onClick={() => {
@@ -1834,9 +1830,9 @@ export function RetailInventoryWorkspace() {
           >
             <TagsIcon />
             <span>{copy.categories}</span>
-          </button> : null}
+          </button>
 
-          {canManageInventory ? <div className={styles.dropdownGroup} ref={createMenuRef}>
+          <div className={styles.dropdownGroup} ref={createMenuRef}>
             <button
               aria-expanded={isCreateMenuOpen}
               aria-haspopup="menu"
@@ -1876,8 +1872,9 @@ export function RetailInventoryWorkspace() {
                 ) : null}
               </div>
             ) : null}
-          </div> : null}
-        </>
+          </div>
+        </div>
+      ) : null
       }
     >
       {feedbackMessage ? (
@@ -1910,12 +1907,65 @@ export function RetailInventoryWorkspace() {
       ) : null}
 
       {isBakery ? (
-        <BakeryDailyOperationsPanel
-          canManageInventory={canManageInventory}
-          canOperateBakery={canOperateBakery}
-          movements={inventoryMovementsQuery.data ?? []}
-          products={products}
-        />
+        <nav className={styles.stockNavigation} aria-label={languageCode === 'en' ? 'Inventory views' : 'Áreas de inventario'}>
+          <a href="#inventory-stock"><Layers3 aria-hidden="true" /> {languageCode === 'en' ? 'Available stock' : 'Ver existencias'}</a>
+          <a href="#bakery-operations">{languageCode === 'en' ? 'Bakery operations' : 'Operación de panadería'} <ArrowRight aria-hidden="true" /></a>
+        </nav>
+      ) : null}
+
+      <section className={styles.inventoryInsights} aria-labelledby="inventory-summary">
+        <h2 id="inventory-summary">{languageCode === 'en' ? 'Inventory summary' : 'Resumen de existencias'}</h2>
+        <section className={styles.summaryGrid}>
+          <article className={styles.summaryCard}>
+            <div className={styles.summaryCardHeader}>
+              <span className={styles.summaryIcon}>
+                <Layers3 aria-hidden="true" />
+              </span>
+              <span>{copy.totalReferences}</span>
+            </div>
+            <strong>{products.length.toLocaleString(languageCode)}</strong>
+            <small>{copy.referencesHint}</small>
+          </article>
+
+          <article className={styles.summaryCard}>
+            <div className={styles.summaryCardHeader}>
+              <span
+                className={`${styles.summaryIcon} ${styles.summaryIconGreen}`}
+              >
+                <CircleDollarSign aria-hidden="true" />
+              </span>
+              <span>{copy.totalInventoryCost}</span>
+            </div>
+            <strong>{formatCurrency(totalInventoryCost)}</strong>
+            <small>{copy.inventoryValuationHint}</small>
+          </article>
+
+          <article className={styles.promoCard}>
+            <h2>{copy.auditTitle}</h2>
+            <p>{copy.auditDescription}</p>
+            {canManageInventory ? (
+              <button
+                className={styles.auditButton}
+                type="button"
+                onClick={() => setInventoryCountOpen(true)}
+              >
+                <ClipboardCheck aria-hidden="true" />
+                {copy.startCount}
+              </button>
+            ) : null}
+          </article>
+        </section>
+      </section>
+
+      {isBakery ? (
+        <div className={styles.inventoryJumpTarget} id="bakery-operations" tabIndex={-1}>
+          <BakeryDailyOperationsPanel
+            canManageInventory={canManageInventory}
+            canOperateBakery={canOperateBakery}
+            movements={inventoryMovementsQuery.data ?? []}
+            products={products}
+          />
+        </div>
       ) : null}
 
       {isPremiumBannerVisible && lowStockCount > 0 && Boolean(lowStockQuery.data?.length) ? (
@@ -1962,411 +2012,377 @@ export function RetailInventoryWorkspace() {
         </section>
       ) : null}
 
-      <section className={styles.summaryGrid}>
-        <article className={styles.summaryCard}>
-          <div className={styles.summaryCardHeader}>
-            <span className={styles.summaryIcon}>
-              <Layers3 aria-hidden="true" />
-            </span>
-            <span>{copy.totalReferences}</span>
+      <div className={styles.stockWorkspace}>
+        <section
+          className={`${retailStyles.tableCard} ${styles.inventoryJumpTarget}`}
+          ref={tableSectionRef}
+          tabIndex={-1}
+          aria-labelledby="inventory-stock"
+        >
+          <div className={styles.stockHeading}>
+            <Layers3 aria-hidden="true" />
+            <h2 id="inventory-stock" tabIndex={-1}>{languageCode === 'en' ? 'Available stock' : 'Existencias de productos'}</h2>
           </div>
-          <strong>{products.length.toLocaleString(languageCode)}</strong>
-          <small>{copy.referencesHint}</small>
-        </article>
-
-        <article className={styles.summaryCard}>
-          <div className={styles.summaryCardHeader}>
-            <span
-              className={`${styles.summaryIcon} ${styles.summaryIconGreen}`}
-            >
-              <CircleDollarSign aria-hidden="true" />
-            </span>
-            <span>{copy.totalInventoryCost}</span>
-          </div>
-          <strong>{formatCurrency(totalInventoryCost)}</strong>
-          <small>{copy.inventoryValuationHint}</small>
-        </article>
-
-        <article className={styles.promoCard}>
-          <h2>{copy.auditTitle}</h2>
-          <p>{copy.auditDescription}</p>
-          {canManageInventory ? (
-            <button
-              className={styles.auditButton}
-              type="button"
-              onClick={() => setInventoryCountOpen(true)}
-            >
-              <ClipboardCheck aria-hidden="true" />
-              {copy.startCount}
-            </button>
-          ) : null}
-        </article>
-      </section>
-
-      <section
-        className={retailStyles.tableCard}
-        ref={tableSectionRef}
-        tabIndex={-1}
-      >
-        <div className={styles.tableToolbar}>
-          <div className={styles.tableFilters}>
-            <label className={styles.tableSearch}>
-              <SearchIcon />
-              <input
-                data-barcode-scanner="true"
-                aria-label={copy.inventorySearch}
-                placeholder={copy.inventorySearchHint}
-                type="search"
-                value={searchTerm}
-                onChange={(event) => setSearchTerm(event.target.value)}
-                onKeyDown={(event) => {
-                  if (event.key !== 'Enter') return
-                  const barcode = normalizeBarcode(searchTerm)
-                  if (barcode) handleInventoryBarcodeScan(barcode)
-                }}
-              />
-            </label>
-            <button
-              aria-label="Buscar producto con la cámara"
-              className={styles.inventoryScanButton}
-              type="button"
-              onClick={() => {
-                setUnknownBarcode(null)
-                setBarcodeScannerPurpose('INVENTORY')
-                setBarcodeScannerOpen(true)
-              }}
-            >
-              <Camera aria-hidden="true" />
-              <span>Escanear</span>
-            </button>
-            <label className={styles.compactSelectWrap}>
-              <Tags aria-hidden="true" />
-              <SearchableSelect
-                aria-label={copy.categories}
-                className={styles.compactSelect}
-                value={activeCategoryId ?? ''}
-                onChange={(event) => {
-                  setActiveCategoryId(event.target.value || null)
-                  setActiveInventoryFilter('ALL')
-                }}
-              >
-                <option value="">{copy.allCategories}</option>
-                {categories.map((category) => (
-                  <option key={category.id} value={category.id}>
-                    {category.name}
-                  </option>
-                ))}
-              </SearchableSelect>
-            </label>
-
-            <label className={styles.compactSelectWrap}>
-              <SlidersHorizontal aria-hidden="true" />
-              <SearchableSelect
-                aria-label={copy.stockStatus}
-                className={styles.compactSelect}
-                value={activeInventoryFilter}
-                onChange={(event) =>
-                  setActiveInventoryFilter(
-                    event.target.value as InventoryFilter,
-                  )
-                }
-              >
-                <option value="ALL">{copy.allProducts}</option>
-                <option value="LOW">{copy.lowStockOnly}</option>
-              </SearchableSelect>
-            </label>
-
-            <label className={styles.compactSelectWrap}>
-              <ArrowDownUp aria-hidden="true" />
-              <SearchableSelect
-                aria-label={copy.stockOrder}
-                className={styles.compactSelect}
-                value={inventorySort}
-                onChange={(event) =>
-                  setInventorySort(event.target.value as InventorySort)
-                }
-              >
-                <option value="STOCK_ASC">{copy.stockAscending}</option>
-                <option value="STOCK_DESC">{copy.stockDescending}</option>
-              </SearchableSelect>
-            </label>
-          </div>
-          {unknownBarcode && canManageInventory ? (
-            <div className={styles.unknownBarcodeCard}>
-              <ScanBarcode aria-hidden="true" />
-              <span>¿Este es un producto nuevo?</span>
+          <div className={styles.tableToolbar}>
+            <div className={styles.tableFilters}>
+              <label className={styles.tableSearch}>
+                <SearchIcon />
+                <input
+                  data-barcode-scanner="true"
+                  aria-label={copy.inventorySearch}
+                  placeholder={copy.inventorySearchHint}
+                  type="search"
+                  value={searchTerm}
+                  onChange={(event) => setSearchTerm(event.target.value)}
+                  onKeyDown={(event) => {
+                    if (event.key !== 'Enter' || event.defaultPrevented || event.nativeEvent.isComposing) return
+                    const barcode = normalizeBarcode(searchTerm)
+                    if (barcode) handleInventoryBarcodeScan(barcode)
+                  }}
+                />
+              </label>
               <button
+                aria-label="Buscar producto con la cámara"
+                className={styles.inventoryScanButton}
                 type="button"
                 onClick={() => {
-                  setSearchParams((currentParams) => {
-                    const nextParams = new URLSearchParams(currentParams)
-                    nextParams.set('create', 'manual')
-                    nextParams.set('barcode', unknownBarcode)
-                    nextParams.delete('productId')
-                    return nextParams
-                  })
+                  setUnknownBarcode(null)
+                  setBarcodeScannerPurpose('INVENTORY')
+                  setBarcodeScannerOpen(true)
                 }}
               >
-                Crear con este código
+                <Camera aria-hidden="true" />
+                <span>Escanear</span>
               </button>
+              <label className={styles.compactSelectWrap}>
+                <Tags aria-hidden="true" />
+                <SearchableSelect
+                  aria-label={copy.categories}
+                  className={styles.compactSelect}
+                  value={activeCategoryId ?? ''}
+                  onChange={(event) => {
+                    setActiveCategoryId(event.target.value || null)
+                    setActiveInventoryFilter('ALL')
+                  }}
+                >
+                  <option value="">{copy.allCategories}</option>
+                  {categories.map((category) => (
+                    <option key={category.id} value={category.id}>
+                      {category.name}
+                    </option>
+                  ))}
+                </SearchableSelect>
+              </label>
+
+              <label className={styles.compactSelectWrap}>
+                <SlidersHorizontal aria-hidden="true" />
+                <SearchableSelect
+                  aria-label={copy.stockStatus}
+                  className={styles.compactSelect}
+                  value={activeInventoryFilter}
+                  onChange={(event) =>
+                    setActiveInventoryFilter(
+                      event.target.value as InventoryFilter,
+                    )
+                  }
+                >
+                  <option value="ALL">{copy.allProducts}</option>
+                  <option value="LOW">{copy.lowStockOnly}</option>
+                </SearchableSelect>
+              </label>
+
+              <label className={styles.compactSelectWrap}>
+                <ArrowDownUp aria-hidden="true" />
+                <SearchableSelect
+                  aria-label={copy.stockOrder}
+                  className={styles.compactSelect}
+                  value={inventorySort}
+                  onChange={(event) =>
+                    setInventorySort(event.target.value as InventorySort)
+                  }
+                >
+                  <option value="STOCK_ASC">{copy.stockAscending}</option>
+                  <option value="STOCK_DESC">{copy.stockDescending}</option>
+                </SearchableSelect>
+              </label>
+            </div>
+            {unknownBarcode && canManageInventory ? (
+              <div className={styles.unknownBarcodeCard}>
+                <ScanBarcode aria-hidden="true" />
+                <span>¿Este es un producto nuevo?</span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSearchParams((currentParams) => {
+                      const nextParams = new URLSearchParams(currentParams)
+                      nextParams.set('create', 'manual')
+                      nextParams.set('barcode', unknownBarcode)
+                      nextParams.delete('productId')
+                      return nextParams
+                    })
+                  }}
+                >
+                  Crear con este código
+                </button>
+              </div>
+            ) : null}
+
+            <div className={styles.tableToolbarRight}>
+              <span className={styles.resultsCount}>
+                {copy.showingCount
+                  .replace('{visible}', visibleProducts.length.toString())
+                  .replace('{total}', products.length.toString())}
+              </span>
+              <div className={styles.tableActions}>
+                <InventoryAction
+                  label={copy.virtualCatalog}
+                  onClick={() => {
+                    void handleShareCatalog()
+                  }}
+                >
+                  <Store aria-hidden="true" />
+                </InventoryAction>
+                {canManageInventory ? <InventoryAction
+                  label={copy.registerPurchase}
+                  primary
+                  onClick={() => setPurchaseSourceOpen(true)}
+                >
+                  <BoxIcon />
+                </InventoryAction> : null}
+                {canManageInventory ? <InventoryAction
+                  label={copy.adjustInventory}
+                  onClick={() => setAdjustmentDrawerOpen(true)}
+                >
+                  <AdjustmentIcon />
+                </InventoryAction> : null}
+                {canManageInventory ? <InventoryAction
+                  label={copy.productTaxes}
+                  onClick={() => setTaxesDrawerOpen(true)}
+                >
+                  <TaxIcon />
+                </InventoryAction> : null}
+                <InventoryAction
+                  label={copy.downloadInventory}
+                  onClick={() => {
+                    void handleDownloadInventory()
+                  }}
+                >
+                  <DownloadIcon />
+                </InventoryAction>
+              </div>
+            </div>
+          </div>
+          <div className={styles.tableScroller}>
+            <table className={styles.table}>
+              <thead>
+                <tr>
+                  <th>{copy.productColumn}</th>
+                  <th>{copy.priceColumn}</th>
+                  <th>{copy.costColumn}</th>
+                  <th>{copy.stockColumn}</th>
+                  <th>{copy.marginColumn}</th>
+                  <th aria-label={copy.actionsColumn} />
+                </tr>
+              </thead>
+              <tbody>
+                {visibleProducts.map((product) => {
+                  const productDraft =
+                    productDrafts[product.id] ?? createInlineProductDraft(product)
+                  const productImageUrl = resolveProductImageUrl(product.imageUrls) ??
+                    resolveProductImageUrl(product.variantGroup?.imageUrls)
+                  const gain = product.price - product.cost
+                  const margin =
+                    product.price > 0
+                      ? clampPercentage((gain / product.price) * 100)
+                      : 0
+                  const isLowStock = isProductLowStock(product, defaultStockThreshold)
+
+                  return (
+                    <tr key={product.id}>
+                      <td data-label={copy.productColumn}>
+                        <div className={styles.productCell}>
+                          <SalesProductPhoto compact src={productImageUrl} />
+                          <div className={styles.productCopy}>
+                            <p className={styles.productName}>{product.name}</p>
+                            <p className={styles.productMeta}>
+                              {categoryNameById.get(product.categoryId ?? '') ??
+                                copy.uncategorized}
+                              {product.taxLabel ? ` · ${product.taxLabel}` : ''}
+                            </p>
+                          </div>
+                        </div>
+                      </td>
+                      <td data-label={copy.priceColumn}>
+                        {canManageInventory ? <label
+                          className={styles.inlineEditBox}
+                          onClick={(event) => event.stopPropagation()}
+                        >
+                          <span className={styles.inlineCurrencyPrefix}>$</span>
+                          <input
+                            aria-label={`Precio de ${product.name}`}
+                            autoComplete="off"
+                            autoCorrect="off"
+                            className={styles.inlineEditInput}
+                            disabled={
+                              savingProductField === `${product.id}:price`
+                            }
+                            spellCheck={false}
+                            type="text"
+                            value={productDraft.price}
+                            onBlur={() => {
+                              void handleCommitProductDraft(product, 'price')
+                            }}
+                            onChange={(event) =>
+                              handleProductDraftChange(
+                                product.id,
+                                'price',
+                                event.target.value,
+                              )
+                            }
+                            onFocus={(event) => event.stopPropagation()}
+                            onKeyDown={(event) =>
+                              handleInlineProductKeyDown(event, product, 'price')
+                            }
+                          />
+                        </label> : <span>{formatCurrency(product.price)}</span>}
+                      </td>
+                      <td data-label={copy.costColumn}>
+                        {canManageInventory ? <label
+                          className={styles.inlineEditBox}
+                          onClick={(event) => event.stopPropagation()}
+                        >
+                          <span className={styles.inlineCurrencyPrefix}>$</span>
+                          <input
+                            aria-label={`Costo de ${product.name}`}
+                            autoComplete="off"
+                            autoCorrect="off"
+                            className={styles.inlineEditInput}
+                            disabled={savingProductField === `${product.id}:cost`}
+                            spellCheck={false}
+                            type="text"
+                            value={productDraft.cost}
+                            onBlur={() => {
+                              void handleCommitProductDraft(product, 'cost')
+                            }}
+                            onChange={(event) =>
+                              handleProductDraftChange(
+                                product.id,
+                                'cost',
+                                event.target.value,
+                              )
+                            }
+                            onFocus={(event) => event.stopPropagation()}
+                            onKeyDown={(event) =>
+                              handleInlineProductKeyDown(event, product, 'cost')
+                            }
+                          />
+                        </label> : <span>{formatCurrency(product.cost)}</span>}
+                      </td>
+                      <td data-label={copy.stockColumn}>
+                        <div className={styles.stockCell}>
+                          {product.inventoryBehavior === 'MADE_TO_ORDER' ? (
+                            <span className={styles.stockNotApplicable}>
+                              {getProductAvailabilityLabel(product)}
+                            </span>
+                          ) : canManageInventory ? (
+                            <label
+                              className={`${styles.inlineEditBox} ${styles.stockInput}`}
+                              onClick={(event) => event.stopPropagation()}
+                            >
+                              <input
+                                aria-label={`Cantidad disponible de ${product.name}`}
+                                autoComplete="off"
+                                autoCorrect="off"
+                                className={styles.inlineEditInput}
+                                disabled={
+                                  savingProductField === `${product.id}:stock`
+                                }
+                                spellCheck={false}
+                                type="text"
+                                value={productDraft.stock}
+                                onBlur={() => {
+                                  void handleCommitProductDraft(product, 'stock')
+                                }}
+                                onChange={(event) =>
+                                  handleProductDraftChange(
+                                    product.id,
+                                    'stock',
+                                    event.target.value,
+                                  )
+                                }
+                                onFocus={(event) => event.stopPropagation()}
+                                onKeyDown={(event) =>
+                                  handleInlineProductKeyDown(event, product, 'stock')
+                                }
+                              />
+                            </label>
+                          ) : <span>{product.stock}</span>}
+                          {isLowStock ? (
+                            <span
+                              className={styles.stockBadge}
+                              data-empty={product.stock <= 0 || undefined}
+                            >
+                              {product.stock <= 0 ? copy.outOfStock : copy.lowStockChip}
+                            </span>
+                          ) : null}
+                        </div>
+                      </td>
+                      <td data-label={copy.marginColumn}>
+                        <div className={styles.gainCell}>
+                          <span className={styles.marginPill}>
+                            {`${margin.toFixed(1)}%`}
+                          </span>
+                        </div>
+                      </td>
+                      <td data-label={copy.actionsColumn}>
+                        {canManageInventory ? <button
+                          aria-label={`${copy.editProduct}: ${product.name}`}
+                          className={styles.rowActionButton}
+                          type="button"
+                          onClick={(event) => {
+                            event.stopPropagation()
+                            handleOpenEditProduct(product.id)
+                          }}
+                        >
+                          <Pencil aria-hidden="true" />
+                          {copy.editAction}
+                        </button> : <span>Solo lectura</span>}
+                      </td>
+                    </tr>
+                  )
+                })}
+              </tbody>
+            </table>
+          </div>
+
+          {visibleProducts.length === 0 ? (
+            <div className={styles.emptyState}>
+              {products.length === 0 ? (
+                <>
+                  <RetailEmptyState
+                    description={copy.emptyDescription}
+                    title={copy.emptyTitle}
+                  />
+                  {canManageInventory ? <div className={styles.emptyActions}>
+                    <button
+                      className={retailStyles.buttonOutline}
+                      type="button"
+                      onClick={handleOpenManualCreateDrawer}
+                    >
+                      {copy.createManual}
+                    </button>
+                  </div> : null}
+                </>
+              ) : (
+                <RetailEmptyState
+                  description={copy.noResults}
+                  title={copy.title}
+                />
+              )}
             </div>
           ) : null}
-
-          <div className={styles.tableToolbarRight}>
-            <span className={styles.resultsCount}>
-              {copy.showingCount
-                .replace('{visible}', visibleProducts.length.toString())
-                .replace('{total}', products.length.toString())}
-            </span>
-            <div className={styles.tableActions}>
-              <InventoryAction
-                label={copy.virtualCatalog}
-                onClick={() => {
-                  void handleShareCatalog()
-                }}
-              >
-                <Store aria-hidden="true" />
-              </InventoryAction>
-              {canManageInventory ? <InventoryAction
-                label={copy.registerPurchase}
-                primary
-                onClick={() => setPurchaseSourceOpen(true)}
-              >
-                <BoxIcon />
-              </InventoryAction> : null}
-              {canManageInventory ? <InventoryAction
-                label={copy.adjustInventory}
-                onClick={() => setAdjustmentDrawerOpen(true)}
-              >
-                <AdjustmentIcon />
-              </InventoryAction> : null}
-              {canManageInventory ? <InventoryAction
-                label={copy.productTaxes}
-                onClick={() => setTaxesDrawerOpen(true)}
-              >
-                <TaxIcon />
-              </InventoryAction> : null}
-              <InventoryAction
-                label={copy.downloadInventory}
-                onClick={() => {
-                  void handleDownloadInventory()
-                }}
-              >
-                <DownloadIcon />
-              </InventoryAction>
-            </div>
-          </div>
-        </div>
-        <div className={styles.tableScroller}>
-          <table className={styles.table}>
-            <thead>
-              <tr>
-                <th>{copy.productColumn}</th>
-                <th>{copy.priceColumn}</th>
-                <th>{copy.costColumn}</th>
-                <th>{copy.stockColumn}</th>
-                <th>{copy.marginColumn}</th>
-                <th aria-label={copy.actionsColumn} />
-              </tr>
-            </thead>
-            <tbody>
-              {visibleProducts.map((product) => {
-                const productDraft =
-                  productDrafts[product.id] ?? createInlineProductDraft(product)
-                const productImageUrl = resolveProductImageUrl(product.imageUrls) ??
-                  resolveProductImageUrl(product.variantGroup?.imageUrls)
-                const gain = product.price - product.cost
-                const margin =
-                  product.price > 0
-                    ? clampPercentage((gain / product.price) * 100)
-                    : 0
-                const isLowStock = isProductLowStock(product, defaultStockThreshold)
-
-                return (
-                  <tr key={product.id}>
-                    <td data-label={copy.productColumn}>
-                      <div className={styles.productCell}>
-                        <SalesProductPhoto compact src={productImageUrl} />
-                        <div className={styles.productCopy}>
-                          <p className={styles.productName}>{product.name}</p>
-                          <p className={styles.productMeta}>
-                            {categoryNameById.get(product.categoryId ?? '') ??
-                              copy.uncategorized}
-                            {product.taxLabel ? ` · ${product.taxLabel}` : ''}
-                          </p>
-                        </div>
-                      </div>
-                    </td>
-                    <td data-label={copy.priceColumn}>
-                      {canManageInventory ? <label
-                        className={styles.inlineEditBox}
-                        onClick={(event) => event.stopPropagation()}
-                      >
-                        <span className={styles.inlineCurrencyPrefix}>$</span>
-                        <input
-                          aria-label={`Precio de ${product.name}`}
-                          autoComplete="off"
-                          autoCorrect="off"
-                          className={styles.inlineEditInput}
-                          disabled={
-                            savingProductField === `${product.id}:price`
-                          }
-                          spellCheck={false}
-                          type="text"
-                          value={productDraft.price}
-                          onBlur={() => {
-                            void handleCommitProductDraft(product, 'price')
-                          }}
-                          onChange={(event) =>
-                            handleProductDraftChange(
-                              product.id,
-                              'price',
-                              event.target.value,
-                            )
-                          }
-                          onFocus={(event) => event.stopPropagation()}
-                          onKeyDown={(event) =>
-                            handleInlineProductKeyDown(event, product, 'price')
-                          }
-                        />
-                      </label> : <span>{formatCurrency(product.price)}</span>}
-                    </td>
-                    <td data-label={copy.costColumn}>
-                      {canManageInventory ? <label
-                        className={styles.inlineEditBox}
-                        onClick={(event) => event.stopPropagation()}
-                      >
-                        <span className={styles.inlineCurrencyPrefix}>$</span>
-                        <input
-                          aria-label={`Costo de ${product.name}`}
-                          autoComplete="off"
-                          autoCorrect="off"
-                          className={styles.inlineEditInput}
-                          disabled={savingProductField === `${product.id}:cost`}
-                          spellCheck={false}
-                          type="text"
-                          value={productDraft.cost}
-                          onBlur={() => {
-                            void handleCommitProductDraft(product, 'cost')
-                          }}
-                          onChange={(event) =>
-                            handleProductDraftChange(
-                              product.id,
-                              'cost',
-                              event.target.value,
-                            )
-                          }
-                          onFocus={(event) => event.stopPropagation()}
-                          onKeyDown={(event) =>
-                            handleInlineProductKeyDown(event, product, 'cost')
-                          }
-                        />
-                      </label> : <span>{formatCurrency(product.cost)}</span>}
-                    </td>
-                    <td data-label={copy.stockColumn}>
-                      <div className={styles.stockCell}>
-                        {product.inventoryBehavior === 'MADE_TO_ORDER' ? (
-                          <span className={styles.stockNotApplicable}>
-                            {getProductAvailabilityLabel(product)}
-                          </span>
-                        ) : canManageInventory ? (
-                          <label
-                            className={`${styles.inlineEditBox} ${styles.stockInput}`}
-                            onClick={(event) => event.stopPropagation()}
-                          >
-                            <input
-                              aria-label={`Cantidad disponible de ${product.name}`}
-                              autoComplete="off"
-                              autoCorrect="off"
-                              className={styles.inlineEditInput}
-                              disabled={
-                                savingProductField === `${product.id}:stock`
-                              }
-                              spellCheck={false}
-                              type="text"
-                              value={productDraft.stock}
-                              onBlur={() => {
-                                void handleCommitProductDraft(product, 'stock')
-                              }}
-                              onChange={(event) =>
-                                handleProductDraftChange(
-                                  product.id,
-                                  'stock',
-                                  event.target.value,
-                                )
-                              }
-                              onFocus={(event) => event.stopPropagation()}
-                              onKeyDown={(event) =>
-                                handleInlineProductKeyDown(event, product, 'stock')
-                              }
-                            />
-                          </label>
-                        ) : <span>{product.stock}</span>}
-                        {isLowStock ? (
-                          <span
-                            className={styles.stockBadge}
-                            data-empty={product.stock <= 0 || undefined}
-                          >
-                            {product.stock <= 0 ? copy.outOfStock : copy.lowStockChip}
-                          </span>
-                        ) : null}
-                      </div>
-                    </td>
-                    <td data-label={copy.marginColumn}>
-                      <div className={styles.gainCell}>
-                        <span className={styles.marginPill}>
-                          {`${margin.toFixed(1)}%`}
-                        </span>
-                      </div>
-                    </td>
-                    <td data-label={copy.actionsColumn}>
-                      {canManageInventory ? <button
-                        aria-label={`${copy.editProduct}: ${product.name}`}
-                        className={styles.rowActionButton}
-                        type="button"
-                        onClick={(event) => {
-                          event.stopPropagation()
-                          handleOpenEditProduct(product.id)
-                        }}
-                      >
-                        <Pencil aria-hidden="true" />
-                        {copy.editAction}
-                      </button> : <span>Solo lectura</span>}
-                    </td>
-                  </tr>
-                )
-              })}
-            </tbody>
-          </table>
-        </div>
-
-        {visibleProducts.length === 0 ? (
-          <div className={styles.emptyState}>
-            {products.length === 0 ? (
-              <>
-                <RetailEmptyState
-                  description={copy.emptyDescription}
-                  title={copy.emptyTitle}
-                />
-                {canManageInventory ? <div className={styles.emptyActions}>
-                  <button
-                    className={retailStyles.buttonOutline}
-                    type="button"
-                    onClick={handleOpenManualCreateDrawer}
-                  >
-                    {copy.createManual}
-                  </button>
-                </div> : null}
-              </>
-            ) : (
-              <RetailEmptyState
-                description={copy.noResults}
-                title={copy.title}
-              />
-            )}
-          </div>
-        ) : null}
-      </section>
+        </section>
+      </div>
 
       {isCategoriesDrawerOpen ? (
         <DrawerShell

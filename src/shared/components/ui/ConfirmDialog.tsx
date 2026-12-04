@@ -1,5 +1,5 @@
 import { AlertTriangle, Check, HelpCircle, Trash2, X } from "lucide-react";
-import type { ReactNode } from "react";
+import { useId, type ReactNode } from "react";
 import { AppButton } from "@/shared/components/ui/AppButton";
 import { ModalShell } from "@/shared/components/ui/ModalShell";
 import { joinClassNames } from "@/shared/utils/join-class-names";
@@ -44,9 +44,13 @@ export function ConfirmDialog({
   onCancel,
   onConfirm,
 }: ConfirmDialogProps) {
+  const titleId = useId();
+  const descriptionId = useId();
+
   return (
     <ModalShell
-      ariaLabelledBy="confirm-dialog-title"
+      ariaLabelledBy={titleId}
+      ariaDescribedBy={descriptionId}
       className={styles.backdrop}
       closeButtonClassName={styles.closeButton}
       closeContent={<X aria-hidden="true" size={18} />}
@@ -55,10 +59,7 @@ export function ConfirmDialog({
       panelClassName={styles.dialog}
       onClose={onCancel}
     >
-      <div
-        aria-describedby="confirm-dialog-description"
-        className={styles.dialogContent}
-      >
+      <div className={styles.dialogContent}>
         <header className={styles.header}>
           <div className={styles.titleGroup}>
             <span
@@ -70,10 +71,10 @@ export function ConfirmDialog({
             >
               {icon ?? getIcon(tone)}
             </span>
-            <h2 className={styles.title} id="confirm-dialog-title">
+            <h2 className={styles.title} id={titleId}>
               {title}
             </h2>
-            <p className={styles.description} id="confirm-dialog-description">
+            <p className={styles.description} id={descriptionId}>
               {description}
             </p>
           </div>

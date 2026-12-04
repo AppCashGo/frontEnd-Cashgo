@@ -430,13 +430,15 @@
     background: #ffffff;
   }
 
-  .retailEmployeesWorkspace td {
+  .retailEmployeesWorkspace .employeeTable tbody td {
     display: grid;
     grid-template-columns: minmax(5.25rem, 0.75fr) minmax(0, 1.25fr);
     align-items: center;
     gap: 0.75rem;
     padding: 0;
     border: 0;
+    min-width: 0;
+    overflow-wrap: anywhere;
   }
 
   .retailEmployeesWorkspace td::before {
@@ -448,15 +450,15 @@
     text-transform: uppercase;
   }
 
-  .retailEmployeesWorkspace td:last-child:has(.teamRowActions:empty) {
+  .retailEmployeesWorkspace .employeeTable tbody td:last-child:has(.teamRowActions:empty) {
     display: none;
   }
 
-  .retailEmployeesWorkspace td:last-child:has(.teamRowActions) {
+  .retailEmployeesWorkspace .employeeTable tbody td:last-child:has(.teamRowActions) {
     grid-template-columns: 1fr;
   }
 
-  .retailEmployeesWorkspace td:first-child {
+  .retailEmployeesWorkspace .employeeTable tbody td:first-child {
     grid-template-columns: 1fr;
   }
 
@@ -466,5 +468,20 @@
 
   .retailEditButton {
     min-height: 2.75rem;
+  }
+}
+
+.teamFilters { display: grid; min-width: 0; width: 100%; gap: .55rem; }
+.teamFilterFields { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 14rem); gap: .55rem; }
+.teamFilterFields .teamSearch { width: 100%; min-width: 0; }
+.teamResultCount { color: var(--ui-text-secondary); font-size: .8rem; }
+@container employee-roster (max-width: 480px) {
+  .teamFilterFields { grid-template-columns: minmax(0, 1fr); }
+}
+
+@container employee-roster (max-width: 325px) {
+  .retailEmployeesWorkspace .employeeTable tbody td:not(:first-child):not(:last-child) {
+    grid-template-columns: minmax(3.4rem, .6fr) minmax(0, 1.4fr);
+    gap: .45rem;
   }
 }

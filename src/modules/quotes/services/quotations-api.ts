@@ -99,16 +99,38 @@ async function normalizePdfResponse(result: {
   );
 }
 
-export function getQuotations(filters: QuotationFilters) {
-  return getJson<QuotationSummary[]>(`/quotations${toSearchParams(filters)}`);
+function normalizeQuotationSummary(quotation: QuotationSummary): QuotationSummary {
+  return {
+    ...quotation,
+    id: String(quotation.id),
+    customer: quotation.customer ? { ...quotation.customer, id: String(quotation.customer.id) } : null,
+    convertedSaleId: quotation.convertedSaleId == null ? null : String(quotation.convertedSaleId),
+  };
+}
+
+function normalizeQuotationDetail(quotation: QuotationDetail): QuotationDetail {
+  return {
+    ...quotation,
+    ...normalizeQuotationSummary(quotation),
+    items: quotation.items.map((item) => ({
+      ...item,
+      id: String(item.id),
+      productId: item.productId == null ? null : String(item.productId),
+    })),
+  };
+}
+
+export async function getQuotations(filters: QuotationFilters) {
+  const quotes = await getJson<QuotationSummary[]>(`/quotations${toSearchParams(filters)}`);
+  return quotes.map(normalizeQuotationSummary);
 }
 
 export function getQuotationDetail(quotationId: string) {
-  return getJson<QuotationDetail>(`/quotations/${quotationId}`);
+  return getJson<QuotationDetail>(`/quotations/${quotationId}`).then(normalizeQuotationDetail);
 }
 
 export function createQuotation(input: CreateQuotationInput) {
-  return postJson<QuotationDetail, CreateQuotationInput>("/quotations", input);
+  return postJson<QuotationDetail, CreateQuotationInput>("/quotations", input).then(normalizeQuotationDetail);
 }
 
 export function updateQuotation(
@@ -118,7 +140,7 @@ export function updateQuotation(
   return patchJson<QuotationDetail, UpdateQuotationInput>(
     `/quotations/${quotationId}`,
     input,
-  );
+  ).then(normalizeQuotationDetail);
 }
 
 export function deleteQuotation(quotationId: string) {
@@ -129,28 +151,28 @@ export function sendQuotation(quotationId: string) {
   return postJson<QuotationDetail, Record<string, never>>(
     `/quotations/${quotationId}/send`,
     {},
-  );
+  ).then(normalizeQuotationDetail);
 }
 
 export function acceptQuotation(quotationId: string) {
   return postJson<QuotationDetail, Record<string, never>>(
     `/quotations/${quotationId}/accept`,
     {},
-  );
+  ).then(normalizeQuotationDetail);
 }
 
 export function rejectQuotation(quotationId: string) {
   return postJson<QuotationDetail, Record<string, never>>(
     `/quotations/${quotationId}/reject`,
     {},
-  );
+  ).then(normalizeQuotationDetail);
 }
 
 export function cancelQuotation(quotationId: string) {
   return postJson<QuotationDetail, Record<string, never>>(
     `/quotations/${quotationId}/cancel`,
     {},
-  );
+  ).then(normalizeQuotationDetail);
 }
 
 export function convertQuotationToSale(
@@ -160,7 +182,7 @@ export function convertQuotationToSale(
   return postJson<QuotationDetail, ConvertQuotationToSaleInput>(
     `/quotations/${quotationId}/convert-to-sale`,
     input,
-  );
+  ).then(normalizeQuotationDetail);
 }
 
 export async function downloadQuotationDocument(quotationId: string) {

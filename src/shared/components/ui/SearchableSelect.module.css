@@ -109,6 +109,8 @@
   position: fixed;
   z-index: 10000;
   display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  overflow: auto;
   gap: 0.6rem;
   padding: 0.65rem;
   border: 1px solid var(--ui-border);

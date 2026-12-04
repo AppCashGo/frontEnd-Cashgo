@@ -100,6 +100,7 @@ export function SalesOverviewPage() {
   >(null)
   const currentCashRegisterQuery = useCurrentCashRegisterQuery()
   const deferredSearch = useDeferredValue(search.trim())
+  const hasFilters = Boolean(search || sellerUserId || status !== 'ALL' || paymentMethod)
   const invalidFrom = !isValidPeriodDate(from)
   const invalidTo = !isValidPeriodDate(to)
   const reversedRange = !invalidFrom && !invalidTo && from > to
@@ -123,6 +124,14 @@ export function SalesOverviewPage() {
   useEffect(() => {
     setPage(1)
   }, [deferredSearch, sellerUserId, status, paymentMethod, from, to])
+
+  function clearFilters() {
+    setSearch('')
+    setSellerUserId('')
+    setStatus('ALL')
+    setPaymentMethod('')
+    setPage(1)
+  }
 
   function selectPreset(nextPreset: Exclude<PeriodPreset, 'CUSTOM'>) {
     const range = periodRange(nextPreset)
@@ -251,272 +260,292 @@ export function SalesOverviewPage() {
         ) : null}
       </section>
 
-      <div className={styles.metricsGrid}>
-        <MetricCard
-          label="Ventas totales"
-          value={data ? formatCurrency(data.summary.salesTotal) : '—'}
-          hint="Valor neto vendido en el período."
-          tone="accent"
-        />
-        <MetricCard
-          label="Ganancias totales"
-          value={data ? formatCurrency(data.summary.grossProfit) : '—'}
-          hint="Utilidad bruta de las ventas del período."
-          tone="success"
-        />
-        <MetricCard
-          label="N.º de ventas"
-          value={data ? String(data.summary.salesCount) : '—'}
-          hint="Ventas activas registradas."
-        />
-        <MetricCard
-          label="Cobrado"
-          value={data ? formatCurrency(data.summary.collectedTotal) : '—'}
-          hint="Pagado sobre las ventas del período."
-        />
-        <MetricCard
-          label="Por cobrar"
-          value={data ? formatCurrency(data.summary.outstandingTotal) : '—'}
-          hint="Saldo actual de esas ventas."
-          tone={(data?.summary.outstandingTotal ?? 0) > 0 ? 'alert' : 'default'}
-        />
-      </div>
-
-      <section className={styles.paymentCard}>
-        <div className={styles.sectionHeading}>
-          <WalletCards aria-hidden="true" />
-          <h2>Medios de pago</h2>
-        </div>
-        <dl className={styles.paymentGrid}>
-          {COLLECTED_PAYMENT_METHOD_OPTIONS.map(({ value, label }) => (
-            <div key={value}>
-              <SalesPaymentIcon method={value} />
-              <dt>{label}</dt>
-              <dd>
-                {data ? formatCurrency(methodTotals.get(value) ?? 0) : '—'}
-              </dd>
+      <div className={styles.salesWork}>
+        <section className={styles.salesInsights} aria-labelledby="sales-insights-heading">
+          <section className={styles.salesRollup}>
+            <div className={styles.sectionHeading}>
+              <BarChart3 aria-hidden="true" />
+              <h2 id="sales-insights-heading">Resumen del período</h2>
             </div>
-          ))}
-        </dl>
-      </section>
-
-      <section className={styles.historySection}>
-        <div className={styles.sectionHeading}>
-          <ReceiptText aria-hidden="true" />
-          <h2>Historial de ventas</h2>
-        </div>
-        <div className={styles.filters}>
-          <label className={styles.filterField}>
-            <span className={styles.filterLabel}>Buscar</span>
-            <span className={styles.searchField}>
-              <Search />
-              <input
-                placeholder="Venta, cliente o vendedor…"
-                type="search"
-                value={search}
-                onChange={(event) => setSearch(event.target.value)}
+            <div className={styles.metricsGrid}>
+              <MetricCard
+                density="compact"
+                label="Ventas totales"
+                value={data ? formatCurrency(data.summary.salesTotal) : '—'}
+                hint="Valor neto vendido en el período."
+                tone="accent"
               />
-            </span>
-          </label>
-          <label className={styles.filterField}>
-            <span className={styles.filterLabel}>Vendedor</span>
-            <SearchableSelect
-              className={styles.filterSelect}
-              value={sellerUserId}
-              onChange={(event) => setSellerUserId(event.target.value)}
-            >
-              <option value="">Todos los vendedores</option>
-              {(data?.facets.sellers ?? []).map((seller) => (
-                <option key={seller.id} value={seller.id}>
-                  {seller.name}
-                </option>
+              <MetricCard
+                density="compact"
+                label="Ganancias totales"
+                value={data ? formatCurrency(data.summary.grossProfit) : '—'}
+                hint="Utilidad bruta de las ventas del período."
+                tone="success"
+              />
+              <MetricCard
+                density="compact"
+                label="N.º de ventas"
+                value={data ? String(data.summary.salesCount) : '—'}
+                hint="Ventas activas registradas."
+              />
+              <MetricCard
+                density="compact"
+                label="Cobrado"
+                value={data ? formatCurrency(data.summary.collectedTotal) : '—'}
+                hint="Pagado sobre las ventas del período."
+              />
+              <MetricCard
+                density="compact"
+                label="Por cobrar"
+                value={data ? formatCurrency(data.summary.outstandingTotal) : '—'}
+                hint="Saldo actual de esas ventas."
+                tone={(data?.summary.outstandingTotal ?? 0) > 0 ? 'alert' : 'default'}
+              />
+            </div>
+          </section>
+          <section className={styles.paymentCard}>
+            <div className={styles.sectionHeading}>
+              <WalletCards aria-hidden="true" />
+              <h2>Medios de pago</h2>
+            </div>
+            <dl className={styles.paymentGrid}>
+              {COLLECTED_PAYMENT_METHOD_OPTIONS.map(({ value, label }) => (
+                <div key={value}>
+                  <SalesPaymentIcon method={value} />
+                  <dt>{label}</dt>
+                  <dd>
+                    {data ? formatCurrency(methodTotals.get(value) ?? 0) : '—'}
+                  </dd>
+                </div>
               ))}
-            </SearchableSelect>
-          </label>
-          <label className={styles.filterField}>
-            <span className={styles.filterLabel}>Estado</span>
-            <SearchableSelect
-              className={styles.filterSelect}
-              value={status}
-              onChange={(event) =>
-                setStatus(event.target.value as 'ALL' | SalesHistoryStatus)
-              }
-            >
-              <option value="ALL">Todos los estados</option>
-              {Object.entries(statusLabels).map(([value, label]) => (
-                <option key={value} value={value}>
-                  {label}
-                </option>
-              ))}
-            </SearchableSelect>
-          </label>
-          <label className={styles.filterField}>
-            <span className={styles.filterLabel}>Medio de pago</span>
-            <SearchableSelect
-              className={styles.filterSelect}
-              value={paymentMethod}
-              onChange={(event) =>
-                setPaymentMethod(event.target.value as SalePaymentMethod | '')
-              }
-            >
-              <option value="">Todos los medios</option>
-              <option value="CREDIT">Crédito</option>
-              {COLLECTED_PAYMENT_METHOD_OPTIONS.map((option) => (
-                <option key={option.value} value={option.value}>
-                  {option.label}
-                </option>
-              ))}
-            </SearchableSelect>
-          </label>
-        </div>
-
-        {historyQuery.isError ? (
-          <div className={styles.error}>
-            <strong>No pudimos cargar las ventas.</strong>
-            <span>
-              {getErrorMessage(historyQuery.error, 'Intenta nuevamente.')}
-            </span>
-            <button type="button" onClick={() => void historyQuery.refetch()}>
-              Reintentar
-            </button>
+            </dl>
+          </section>
+        </section>
+        <section className={styles.historySection} aria-labelledby="sales-history-heading">
+          <div className={styles.historyHeader}>
+            <div className={styles.sectionHeading}>
+              <ReceiptText aria-hidden="true" />
+              <h2 id="sales-history-heading">Historial de ventas</h2>
+            </div>
+            {hasFilters ? (
+              <button className={styles.clearFilters} type="button" onClick={clearFilters}>
+                Limpiar filtros
+              </button>
+            ) : null}
           </div>
-        ) : null}
+          <div className={styles.filters}>
+            <label className={styles.filterField}>
+              <span className={styles.filterLabel}>Buscar</span>
+              <span className={styles.searchField}>
+                <Search />
+                <input
+                  placeholder="Venta, cliente o vendedor…"
+                  type="search"
+                  value={search}
+                  onChange={(event) => setSearch(event.target.value)}
+                />
+              </span>
+            </label>
+            <label className={styles.filterField}>
+              <span className={styles.filterLabel}>Vendedor</span>
+              <SearchableSelect
+                className={styles.filterSelect}
+                value={sellerUserId}
+                onChange={(event) => setSellerUserId(event.target.value)}
+              >
+                <option value="">Todos los vendedores</option>
+                {(data?.facets.sellers ?? []).map((seller) => (
+                  <option key={seller.id} value={seller.id}>
+                    {seller.name}
+                  </option>
+                ))}
+              </SearchableSelect>
+            </label>
+            <label className={styles.filterField}>
+              <span className={styles.filterLabel}>Estado</span>
+              <SearchableSelect
+                className={styles.filterSelect}
+                value={status}
+                onChange={(event) =>
+                  setStatus(event.target.value as 'ALL' | SalesHistoryStatus)
+                }
+              >
+                <option value="ALL">Todos los estados</option>
+                {Object.entries(statusLabels).map(([value, label]) => (
+                  <option key={value} value={value}>
+                    {label}
+                  </option>
+                ))}
+              </SearchableSelect>
+            </label>
+            <label className={styles.filterField}>
+              <span className={styles.filterLabel}>Medio de pago</span>
+              <SearchableSelect
+                className={styles.filterSelect}
+                value={paymentMethod}
+                onChange={(event) =>
+                  setPaymentMethod(event.target.value as SalePaymentMethod | '')
+                }
+              >
+                <option value="">Todos los medios</option>
+                <option value="CREDIT">Crédito</option>
+                {COLLECTED_PAYMENT_METHOD_OPTIONS.map((option) => (
+                  <option key={option.value} value={option.value}>
+                    {option.label}
+                  </option>
+                ))}
+              </SearchableSelect>
+            </label>
+          </div>
 
-        <RetailTableShell
-          isRefreshing={historyQuery.isFetching}
-          title={
-            data
-              ? `${data.pagination.totalItems} ${data.pagination.totalItems === 1 ? 'venta' : 'ventas'}`
-              : undefined
-          }
-        >
-          <table className={styles.table}>
-            <thead>
-              <tr>
-                <th>Venta</th>
-                <th>Cliente</th>
-                <th>Productos</th>
-                <th>Vendedor</th>
-                <th>Total</th>
-                <th>Medio de pago</th>
-                <th>Fecha y hora</th>
-                <th>Estado</th>
-                <th>Acciones</th>
-              </tr>
-            </thead>
-            <tbody>
-              {(data?.items ?? []).map((sale) => (
-                <tr key={sale.id}>
-                  <td data-label="Venta">
-                    <strong>{sale.saleNumber}</strong>
-                    {sale.invoice ? (
-                      <small>{sale.invoice.documentNumber}</small>
-                    ) : null}
-                    {sale.sandboxInvoiceNumber && (
-                      <small>
-                        <a href={`${routePaths.billing}?sandboxSale=${sale.id}`}>
-                          {sale.sandboxInvoiceNumber}
-                        </a>
-                      </small>
-                    )}
-                  </td>
-                  <td data-label="Cliente">
-                    <span className={styles.customerCell}>
-                      {sale.customer ? (
-                          <SalesCustomerAvatar name={sale.customer.name} avatarUrl={sale.customer.avatarUrl} />
+          {historyQuery.isError ? (
+            <div className={styles.error}>
+              <strong>No pudimos cargar las ventas.</strong>
+              <span>
+                {getErrorMessage(historyQuery.error, 'Intenta nuevamente.')}
+              </span>
+              <button type="button" onClick={() => void historyQuery.refetch()}>
+                Reintentar
+              </button>
+            </div>
+          ) : null}
+
+          <RetailTableShell
+            isRefreshing={historyQuery.isFetching}
+            title={
+              data
+                ? `${data.pagination.totalItems} ${data.pagination.totalItems === 1 ? 'venta' : 'ventas'}`
+                : undefined
+            }
+          >
+            <table aria-label="Ventas del período" className={styles.table} role="table">
+              <thead role="rowgroup">
+                <tr role="row">
+                  <th role="columnheader" scope="col">Venta</th>
+                  <th role="columnheader" scope="col">Cliente</th>
+                  <th role="columnheader" scope="col">Productos</th>
+                  <th role="columnheader" scope="col">Vendedor</th>
+                  <th role="columnheader" scope="col">Total</th>
+                  <th role="columnheader" scope="col">Medio de pago</th>
+                  <th role="columnheader" scope="col">Fecha y hora</th>
+                  <th role="columnheader" scope="col">Estado</th>
+                  <th role="columnheader" scope="col">Acciones</th>
+                </tr>
+              </thead>
+              <tbody role="rowgroup">
+                {(data?.items ?? []).map((sale) => (
+                  <tr key={sale.id} role="row">
+                    <td role="cell" data-label="Venta">
+                      <strong>{sale.saleNumber}</strong>
+                      {sale.invoice ? (
+                        <small>{sale.invoice.documentNumber}</small>
                       ) : null}
-                      <strong>
-                        {sale.customer?.name ?? 'Venta de mostrador'}
-                      </strong>
-                    </span>
-                  </td>
-                  <td data-label="Productos">
-                    {sale.itemCount}{' '}
-                    {sale.itemCount === 1 ? 'producto' : 'productos'}
-                  </td>
-                  <td data-label="Vendedor">
-                    {sale.seller?.name ?? 'Sin asignar'}
-                  </td>
-                  <td data-label="Total">
-                    <strong>{formatCurrency(sale.total)}</strong>
-                    {Boolean(sale.adjustedAmount) && (
-                      <small>
-                        {sale.status === 'CANCELLED' ? 'Anulado' : 'Devuelto'}{' '}
-                        {formatCurrency(sale.adjustedAmount ?? 0)}
-                      </small>
-                    )}
-                    {sale.balance > 0 ? (
-                      <small>Saldo {formatCurrency(sale.balance)}</small>
-                    ) : null}
-                  </td>
-                  <td data-label="Medio de pago">
-                    <span className={styles.methodCell}>
-                      {sale.paymentMethods.map((method) => (
-                        <span key={method}>
-                          <SalesPaymentIcon method={method} />{' '}
-                          {getSharedPaymentMethodLabel(method)}
-                        </span>
-                      ))}
-                      {!sale.paymentMethods.length ? 'Sin pago' : null}
-                    </span>
-                  </td>
-                  <td data-label="Fecha y hora">
-                    {formatDateTime(sale.saleDate)}
-                  </td>
-                  <td data-label="Estado">
-                    <span
-                      className={`${styles.status} ${styles[`status${sale.status}`]}`}
-                    >
-                      {statusLabels[sale.status]}
-                    </span>
-                  </td>
-                  <td data-label="Acciones">
-                    <button
-                      className={styles.viewButton}
-                      type="button"
-                      onClick={() => navigate(`${routePaths.sales}/${sale.id}`)}
-                    >
-                      <Eye /> Ver detalle
-                    </button>
-                  </td>
-                </tr>
-              ))}
-              {data?.items.length === 0 && !historyQuery.isError ? (
-                <tr>
-                  <td colSpan={9}>
-                    <RetailEmptyState
-                      title="No hay ventas para mostrar"
-                      description="Cambia el período o los filtros para consultar otros registros."
-                    />
-                  </td>
-                </tr>
-              ) : null}
-            </tbody>
-          </table>
-        </RetailTableShell>
+                      {sale.sandboxInvoiceNumber && (
+                        <small>
+                          <a href={`${routePaths.billing}?sandboxSale=${sale.id}`}>
+                            {sale.sandboxInvoiceNumber}
+                          </a>
+                        </small>
+                      )}
+                    </td>
+                    <td role="cell" data-label="Cliente">
+                      <span className={styles.customerCell}>
+                        {sale.customer ? (
+                            <SalesCustomerAvatar name={sale.customer.name} avatarUrl={sale.customer.avatarUrl} />
+                        ) : null}
+                        <strong>
+                          {sale.customer?.name ?? 'Venta de mostrador'}
+                        </strong>
+                      </span>
+                    </td>
+                    <td role="cell" data-label="Productos">
+                      {sale.itemCount}{' '}
+                      {sale.itemCount === 1 ? 'producto' : 'productos'}
+                    </td>
+                    <td role="cell" data-label="Vendedor">
+                      {sale.seller?.name ?? 'Sin asignar'}
+                    </td>
+                    <td role="cell" data-label="Total">
+                      <strong>{formatCurrency(sale.total)}</strong>
+                      {Boolean(sale.adjustedAmount) && (
+                        <small>
+                          {sale.status === 'CANCELLED' ? 'Anulado' : 'Devuelto'}{' '}
+                          {formatCurrency(sale.adjustedAmount ?? 0)}
+                        </small>
+                      )}
+                      {sale.balance > 0 ? (
+                        <small>Saldo {formatCurrency(sale.balance)}</small>
+                      ) : null}
+                    </td>
+                    <td role="cell" data-label="Medio de pago">
+                      <span className={styles.methodCell}>
+                        {sale.paymentMethods.map((method) => (
+                          <span key={method}>
+                            <SalesPaymentIcon method={method} />{' '}
+                            {getSharedPaymentMethodLabel(method)}
+                          </span>
+                        ))}
+                        {!sale.paymentMethods.length ? 'Sin pago' : null}
+                      </span>
+                    </td>
+                    <td role="cell" data-label="Fecha y hora">
+                      {formatDateTime(sale.saleDate)}
+                    </td>
+                    <td role="cell" data-label="Estado">
+                      <span
+                        className={`${styles.status} ${styles[`status${sale.status}`]}`}
+                      >
+                        {statusLabels[sale.status]}
+                      </span>
+                    </td>
+                    <td role="cell" data-label="Acciones">
+                      <button
+                        className={styles.viewButton}
+                        type="button"
+                        onClick={() => navigate(`${routePaths.sales}/${sale.id}`)}
+                      >
+                        <Eye aria-hidden="true" /> Ver detalle
+                      </button>
+                    </td>
+                  </tr>
+                ))}
+                {data?.items.length === 0 && !historyQuery.isError ? (
+                  <tr role="row">
+                    <td colSpan={9} role="cell">
+                      <RetailEmptyState
+                        title="No hay ventas para mostrar"
+                        description="Cambia el período o los filtros para consultar otros registros."
+                      />
+                    </td>
+                  </tr>
+                ) : null}
+              </tbody>
+            </table>
+          </RetailTableShell>
 
-        {(data?.pagination.totalPages ?? 0) > 1 ? (
-          <div className={styles.pagination}>
-            <button
-              disabled={page <= 1}
-              type="button"
-              onClick={() => setPage((current) => current - 1)}
-            >
-              Anterior
-            </button>
-            <span>
-              Página {page} de {data?.pagination.totalPages}
-            </span>
-            <button
-              disabled={page >= (data?.pagination.totalPages ?? 1)}
-              type="button"
-              onClick={() => setPage((current) => current + 1)}
-            >
-              Siguiente
-            </button>
-          </div>
-        ) : null}
-      </section>
+          {(data?.pagination.totalPages ?? 0) > 1 ? (
+            <div className={styles.pagination}>
+              <button
+                disabled={page <= 1}
+                type="button"
+                onClick={() => setPage((current) => current - 1)}
+              >
+                Anterior
+              </button>
+              <span>
+                Página {page} de {data?.pagination.totalPages}
+              </span>
+              <button
+                disabled={page >= (data?.pagination.totalPages ?? 1)}
+                type="button"
+                onClick={() => setPage((current) => current + 1)}
+              >
+                Siguiente
+              </button>
+            </div>
+          ) : null}
+        </section>
+      </div>
 
       <SaleDetailDrawer
         saleId={saleId ?? null}

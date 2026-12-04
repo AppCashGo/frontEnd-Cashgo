@@ -19,6 +19,8 @@ import type {
   EmployeeUpdateInput,
 } from '@/modules/employees/types/employee'
 import { useAuthSessionStore } from '@/modules/auth/hooks/use-auth-session-store'
+import { SearchableSelect } from '@/shared/components/ui/SearchableSelect'
+import { RetailFilterChips } from '@/shared/components/retail/RetailFilterChips'
 import { RetailPageLayout } from '@/shared/components/retail/RetailPageLayout'
 import { WorkspaceBusinessTitle } from '@/shared/components/retail/WorkspaceBusinessTitle'
 import workspaceVisual from '@/shared/components/retail/WorkspaceVisual.module.css'
@@ -47,20 +49,20 @@ function matchesEmployeeSearch(employee: Employee, query: string) {
     employee.email.toLowerCase().includes(normalizedQuery) ||
     (employee.phone ?? '').toLowerCase().includes(normalizedQuery) ||
     employee.role.toLowerCase().includes(normalizedQuery) ||
-    getRetailEmployeeRoleLabel(employee).toLowerCase().includes(normalizedQuery)
+    getRetailEmployeeRoleLabel(employee.role).toLowerCase().includes(normalizedQuery)
   )
 }
 
-function getRetailEmployeeRoleLabel(employee: Employee) {
-  if (employee.role === 'OWNER') {
+function getRetailEmployeeRoleLabel(role: Employee['role']) {
+  if (role === 'OWNER') {
     return 'Propietario'
   }
 
-  if (employee.role === 'STAFF') {
+  if (role === 'STAFF') {
     return 'Domiciliario'
   }
 
-  return employee.role === 'SELLER' ? 'Mesero o vendedor' : userRoleLabels[employee.role]
+  return role === 'SELLER' ? 'Mesero o vendedor' : userRoleLabels[role]
 }
 
 function getRetailEmployeeRoleTone(employee: Employee) {
@@ -86,6 +88,7 @@ export function EmployeesPage() {
   const currentUser = useAuthSessionStore((state) => state.user)
   const canManageTeam = isAdminWorkspaceRole(currentUser?.role)
   const [searchValue, setSearchValue] = useState('')
+  const [roleFilter, setRoleFilter] = useState<Employee['role'] | 'all'>('all')
   const [accessFilter, setAccessFilter] = useState<'all' | 'active' | 'pending'>('all')
   const [selectedEmployeeId, setSelectedEmployeeId] = useState<string | null>(
     null,
@@ -258,10 +261,23 @@ export function EmployeesPage() {
     setSelectedEmployeeId(null)
   }
 
+  function clearTeamFilters() {
+    setSearchValue('')
+    setRoleFilter('all')
+    setAccessFilter('all')
+  }
+
   if (isRetailPreset) {
     const filteredEmployees = visibleEmployees.filter((employee) =>
-      accessFilter === 'all' || (employee.activationStatus === 'ACTIVE') === (accessFilter === 'active'),
+      (roleFilter === 'all' || employee.role === roleFilter) &&
+      (accessFilter === 'all' || (employee.activationStatus === 'ACTIVE') === (accessFilter === 'active')),
     )
+    const availableRoles = Array.from(new Set(employees.map((employee) => employee.role)))
+    const activeFilters = [
+      ...(searchValue.trim() ? [{ id: 'search', label: searchValue.trim(), onRemove: () => setSearchValue('') }] : []),
+      ...(roleFilter !== 'all' ? [{ id: 'role', label: getRetailEmployeeRoleLabel(roleFilter), onRemove: () => setRoleFilter('all') }] : []),
+      ...(accessFilter !== 'all' ? [{ id: 'access', label: accessFilter === 'active' ? 'Accesos activos' : 'Activación pendiente', onRemove: () => setAccessFilter('all') }] : []),
+    ]
 
     return (
       <>
@@ -305,29 +321,45 @@ export function EmployeesPage() {
               isRefreshing={employeesQuery.isFetching && !employeesQuery.isLoading}
               title="Empleados registrados"
               toolbar={
-                <label className={styles.teamSearch}>
-                  <Search aria-hidden="true" size={18} />
-                  <input
-                    aria-label="Buscar empleados"
-                    placeholder="Nombre, correo, celular o rol"
-                    type="search"
-                    value={searchValue}
-                    onChange={(event) => setSearchValue(event.target.value)}
-                  />
-                </label>
+                <div className={styles.teamFilters}>
+                  <div className={styles.teamFilterFields}>
+                    <label className={styles.teamSearch}>
+                      <Search aria-hidden="true" size={18} />
+                      <input
+                        aria-label="Buscar empleados"
+                        placeholder="Nombre, correo, celular o rol"
+                        type="search"
+                        value={searchValue}
+                        onChange={(event) => setSearchValue(event.target.value)}
+                      />
+                    </label>
+                    <SearchableSelect
+                      aria-label="Filtrar empleados por rol"
+                      value={roleFilter}
+                      onChange={(event) => setRoleFilter(event.target.value as Employee['role'] | 'all')}
+                    >
+                      <option value="all">Todos los roles</option>
+                      {availableRoles.map((role) => <option key={role} value={role}>{getRetailEmployeeRoleLabel(role)}</option>)}
+                    </SearchableSelect>
+                  </div>
+                  <RetailFilterChips filters={activeFilters} onClear={clearTeamFilters} />
+                  {employeesQuery.isSuccess && (
+                    <small className={styles.teamResultCount} role="status">{filteredEmployees.length} de {employees.length} empleados</small>
+                  )}
+                </div>
               }
             >
-              <table className={retailStyles.table}>
-                <thead>
-                  <tr>
-                    <th>Empleado</th>
-                    <th>Celular</th>
-                    <th>Rol</th>
-                    <th>Estado</th>
-                    <th>Acciones</th>
+              <table aria-label="Empleados registrados" className={`${retailStyles.table} ${styles.employeeTable}`} role="table">
+                <thead role="rowgroup">
+                  <tr role="row">
+                    <th role="columnheader" scope="col">Empleado</th>
+                    <th role="columnheader" scope="col">Celular</th>
+                    <th role="columnheader" scope="col">Rol</th>
+                    <th role="columnheader" scope="col">Estado</th>
+                    <th role="columnheader" scope="col">Acciones</th>
                   </tr>
                 </thead>
-                <tbody>
+                <tbody role="rowgroup">
                   {employeesQuery.isLoading ? (
                     <TableStateRow
                       colSpan={5}
@@ -363,8 +395,8 @@ export function EmployeesPage() {
                         const active = employee.activationStatus === 'ACTIVE'
 
                         return (
-                          <tr key={employee.id}>
-                            <td data-label="Empleado">
+                          <tr key={employee.id} role="row">
+                            <td role="cell" data-label="Empleado">
                               <span className={styles.retailEmployeeIdentity}>
                                 <SalesCustomerAvatar name={employee.name} avatarUrl={employee.avatarUrl} />
                                 <span className={styles.identityCopy}>
@@ -373,26 +405,26 @@ export function EmployeesPage() {
                                 </span>
                               </span>
                             </td>
-                            <td data-label="Celular">
+                            <td role="cell" data-label="Celular">
                               {employee.phone ?? 'Sin celular'}
                             </td>
-                            <td data-label="Rol">
+                            <td role="cell" data-label="Rol">
                               <span
                                 className={joinClassNames(
                                   styles.retailRolePill,
                                   getRetailEmployeeRoleTone(employee),
                                 )}
                               >
-                                {getRetailEmployeeRoleLabel(employee)}
+                                {getRetailEmployeeRoleLabel(employee.role)}
                               </span>
                             </td>
-                            <td data-label="Estado">
+                            <td role="cell" data-label="Estado">
                               <span className={styles.retailAccessBadge} data-active={active}>
                                 {active ? <CheckCircle aria-hidden="true" /> : <Clock3 aria-hidden="true" />}
-                                {active ? 'Activo' : 'Pendiente'}
+                                {active ? 'Activo' : employee.activationStatus === 'PHONE_REQUIRED' ? 'Falta celular' : 'Activación pendiente'}
                               </span>
                             </td>
-                            <td data-label="Acciones">
+                            <td role="cell" data-label="Acciones">
                               <div className={styles.teamRowActions}>
                                 {canEditEmployee ? (
                                   <button
@@ -428,7 +460,10 @@ export function EmployeesPage() {
                   filteredEmployees.length === 0 ? (
                     <TableStateRow
                       colSpan={5}
-                      description={employees.length ? 'Cambia la búsqueda o selecciona otro estado.' : 'Crea un empleado para enviarle su acceso por correo.'}
+                      action={activeFilters.length ? (
+                        <button className={retailStyles.tableAction} type="button" onClick={clearTeamFilters}>Mostrar todo el equipo</button>
+                      ) : undefined}
+                      description={employees.length ? 'Revisa la búsqueda, el rol o el estado seleccionado.' : 'Crea un empleado para enviarle su acceso por correo.'}
                       title={employees.length ? 'No encontramos empleados' : 'Aún no hay empleados'}
                     />
                   ) : null}

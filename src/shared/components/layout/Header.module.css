@@ -4,111 +4,81 @@
   z-index: 35;
   display: flex;
   align-items: center;
-  min-height: 3.15rem;
-  padding: 0.35rem 1rem;
-  background: rgba(255, 255, 255, 0.94);
-  border-bottom: 1px solid rgba(31, 41, 55, 0.08);
-  backdrop-filter: blur(18px);
+  gap: .85rem;
+  min-height: 3.7rem;
+  padding: .45rem clamp(.7rem, 2vw, 1.55rem);
+  border-bottom: 1px solid var(--ui-border);
+  background: var(--ui-surface-raised);
+  backdrop-filter: blur(10px);
 }
 
 .mobileMenuButton,
 .desktopSidebarButton {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 0.45rem;
-  border: 1px solid rgba(33, 43, 58, 0.14);
-  background: #ffffff;
-  color: #253247;
-  font: inherit;
-  font-size: 0.84rem;
-  font-weight: 800;
-  line-height: 1;
-  box-shadow: 0 0.45rem 1rem rgba(15, 23, 42, 0.06);
+  display: inline-grid;
+  place-items: center;
+  flex: 0 0 2.65rem;
+  width: 2.65rem;
+  height: 2.65rem;
+  padding: 0;
+  border: 1px solid var(--ui-border);
+  border-radius: var(--ui-radius-sm);
+  background: var(--ui-surface);
+  color: var(--ui-primary-strong);
   cursor: pointer;
 }
 
-.mobileMenuButton {
-  width: 2.75rem;
-  min-height: 2.75rem;
-  padding: 0.45rem;
-  border-radius: 8px;
-}
+.mobileMenuButton span { display: none; }
+.desktopSidebarButton { display: none; }
 
-.desktopSidebarButton {
-  display: none;
+.mobileMenuButton:hover,
+.desktopSidebarButton:hover {
+  border-color: var(--ui-border-strong);
+  background: var(--ui-primary-soft);
 }
 
 .mobileMenuIcon,
 .sidebarToggleIcon {
+  width: 1.125rem;
+  height: 1.125rem;
+}
+
+.location {
+  display: flex;
+  align-items: center;
+  gap: .55rem;
+  min-width: 0;
+  font-size: .82rem;
+}
+
+.business {
+  display: flex;
+  align-items: center;
+  gap: .4rem;
+  min-width: 0;
+  color: var(--ui-text-secondary);
+  font-weight: 650;
+}
+
+.business > span,
+.currentPage {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.business svg,
+.separator {
+  flex: 0 0 1rem;
   width: 1rem;
   height: 1rem;
-  flex: 0 0 auto;
 }
+
+.separator { color: var(--ui-text-secondary); }
+.currentPage { flex-shrink: 0; max-width: 50%; color: var(--ui-text); }
+.currentPage:only-child { max-width: 100%; }
 
 @media (min-width: 992px) {
-  .header {
-    position: fixed;
-    inset: 0 auto auto 0;
-    z-index: 201;
-    display: block;
-    min-height: 0;
-    padding: 0;
-    border: 0;
-    background: transparent;
-    pointer-events: none;
-    backdrop-filter: none;
-  }
-
-  .mobileMenuButton {
-    display: none;
-  }
-
-  .desktopSidebarButton {
-    position: fixed;
-    top: 9px;
-    left: 52px;
-    z-index: 201;
-    display: inline-flex;
-    width: 2.75rem;
-    height: 2.75rem;
-    padding: 0;
-    border: 1px solid var(--ui-border);
-    border-radius: 999px;
-    background: #ffffff;
-    color: var(--ui-text-secondary);
-    box-shadow: var(--ui-shadow-sm);
-    pointer-events: auto;
-    transform: translate(0) rotate(0);
-    transition:
-      transform 0.25s ease,
-      background-color 0.2s ease,
-      box-shadow 0.2s ease;
-  }
-
-  .desktopSidebarButton:hover {
-    border-color: #93b4f7;
-    background: #eff6ff;
-    color: var(--ui-primary);
-    box-shadow: var(--ui-shadow-sm);
-  }
-
-  .desktopSidebarButtonExpanded {
-    transform: translate(196px) rotate(0);
-  }
-
-  .sidebarToggleIcon {
-    width: 1.15rem;
-    height: 1.15rem;
-  }
-}
-
-@media (max-width: 420px) {
-  .header {
-    padding-inline: 0.75rem;
-  }
-
-  .mobileMenuButton span {
-    display: none;
-  }
+  .mobileMenuButton { display: none; }
+  .desktopSidebarButton { display: inline-grid; }
 }
