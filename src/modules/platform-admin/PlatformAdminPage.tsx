@@ -13,6 +13,7 @@ import { SearchableSelect } from "@/shared/components/ui/SearchableSelect";
 import { getErrorMessage } from "@/shared/utils/get-error-message";
 import {
   listPlatformBusinessChanges,
+  authorizeAlanubeEmitter,
   listPlatformBusinessEmployees,
   removePlatformBusinessEmployee,
   listPlatformBusinesses,
@@ -245,6 +246,15 @@ function BusinessEditor({ business, userId }: { business: PlatformBusiness; user
   const businessesKey = ["platform-businesses", userId];
   const changesKey = ["platform-business-changes", userId, business.id];
   const [draft, setDraft] = useState<CommercialSettings>(business.platformSettings ?? emptySettings);
+  const [emitterNit, setEmitterNit] = useState("");
+  const emitter = useMutation({
+    mutationFn: (nit: string) => authorizeAlanubeEmitter(business.id, nit),
+    onSuccess: (connection) => {
+      queryClient.setQueryData<PlatformBusiness[]>(businessesKey, (list) =>
+        list?.map((item) => item.id === business.id ? { ...item, alanubeProductionConnection: connection } : item),
+      );
+    },
+  });
   const managed = Boolean(business.platformSettings?.managed);
   const ownerInvitation = business.ownerInvitations?.[0];
   const { confirm, confirmationDialog } = useConfirmDialog();
@@ -339,6 +349,30 @@ function BusinessEditor({ business, userId }: { business: PlatformBusiness; user
           <AppButton type="submit" isLoading={save.isPending}>Guardar cambios</AppButton>
         </div>
       </form>
+      <div className={styles.history}>
+        <h3>Emisor electrónico · Alanube</h3>
+        {business.alanubeProductionConnection ? (
+          <p className={styles.secondary}>
+            NIT autorizado {business.alanubeProductionConnection.nit} · {business.alanubeProductionConnection.companyId ? "Vinculado" : "Pendiente de vincular"}
+          </p>
+        ) : (
+          <form className={styles.form} onSubmit={(event) => {
+            event.preventDefault();
+            if (/^\d{3,20}$/.test(emitterNit)) emitter.mutate(emitterNit);
+          }}>
+            <fieldset className={styles.fields} disabled={emitter.isPending}>
+              <label>
+                NIT del RUT verificado, sin dígito de verificación
+                <input inputMode="numeric" maxLength={20} pattern="[0-9]{3,20}" required value={emitterNit} onChange={(event) => setEmitterNit(event.target.value)} />
+              </label>
+            </fieldset>
+            {emitter.isError && <p className={styles.error} role="alert">{getErrorMessage(emitter.error, "No pudimos autorizar el emisor.")}</p>}
+            <div className={styles.actions}>
+              <AppButton type="submit" variant="secondary" isLoading={emitter.isPending}>Autorizar NIT</AppButton>
+            </div>
+          </form>
+        )}
+      </div>
       {ownerInvitation ? (
         <div className={styles.history}>
           <h3>Invitación al propietario</h3>

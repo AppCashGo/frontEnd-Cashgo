@@ -31,6 +31,7 @@ export type PlatformBusiness = {
   setupProgress?: BusinessSetupProgress;
   _count: { memberships: number };
   platformSettings: (CommercialSettings & { managed: boolean }) | null;
+  alanubeProductionConnection?: { nit: string; companyId: string | null } | null;
   ownerInvitations: Array<{ email: string; expiresAt: string; acceptedAt: string | null }>;
 };
 
@@ -58,6 +59,14 @@ export function listPlatformBusinesses() {
   return getJson<PlatformBusiness[]>("/platform-admin/businesses", {
     accessToken: getAuthAccessToken(),
   });
+}
+
+export function authorizeAlanubeEmitter(businessId: number, nit: string) {
+  return postJson<NonNullable<PlatformBusiness["alanubeProductionConnection"]>, { nit: string }>(
+    `/platform-admin/businesses/${businessId}/alanube-authorization`,
+    { nit },
+    { accessToken: getAuthAccessToken(), suppressWriteErrorNotification: true },
+  );
 }
 
 export function listPlatformBusinessChanges(businessId: number) {

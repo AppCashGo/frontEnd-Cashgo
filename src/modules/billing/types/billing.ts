@@ -133,6 +133,7 @@ export type BillingDocumentCreditNote = {
 
 export type BillingDocumentDetail = BillingDocumentSummary & {
   cufe?: string | null;
+  alanube?: { invoiceId: string | null; message: string | null };
   alegra?: { reference: string; invoiceId: string | null; message: string | null };
   sellerName: string | null;
   items: BillingDocumentItem[];
@@ -210,6 +211,7 @@ export type CreateBillingInvoiceInput = {
   saleId: string;
   type: BillingInvoiceType;
   issueWithAlegra?: true;
+  issueWithAlanube?: true;
   externalInvoice?: { number: string; cufe: string; issuedDate: string };
   note?: string | null;
 };

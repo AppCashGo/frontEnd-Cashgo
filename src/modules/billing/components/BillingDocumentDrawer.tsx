@@ -25,6 +25,7 @@ import {
 import type { AppLanguageCode } from "@/shared/i18n/app-dictionary";
 import { AppButton } from "@/shared/components/ui/AppButton";
 import { resolveApiAssetUrl } from "@/shared/services/api-client";
+import { AlanubeProductionInvoiceControls } from "./AlanubeProductionInvoiceControls";
 import { AlegraInvoiceControls } from "./AlegraInvoiceControls";
 import styles from "./BillingDocumentDrawer.module.css";
 
@@ -167,7 +168,9 @@ export function BillingDocumentDrawer({
           <p className={styles.emptyText}>{copy.missingDocument}</p>
         ) : (
           <>
-            {document.alegra ? (
+            {document.alanube ? (
+              <AlanubeProductionInvoiceControls key={document.id} invoice={document} />
+            ) : document.alegra ? (
               <AlegraInvoiceControls key={document.id} document={document} canIssue={alegraIssuanceEnabled === true} />
             ) : document.isExternalElectronicInvoice ? (
               <section className={styles.section}>

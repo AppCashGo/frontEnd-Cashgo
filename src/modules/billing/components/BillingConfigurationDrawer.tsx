@@ -35,15 +35,27 @@ type BillingConfigurationDrawerProps = {
   isLoading: boolean;
   isSubmitting: boolean;
   resolutionOnly?: boolean;
+  resolutionDraft?: BillingResolutionDraft | null;
   onClose: () => void;
   onSubmit: (input: BillingConfigurationInput) => Promise<void>;
+};
+
+export type BillingResolutionDraft = {
+  resolution: string;
+  prefix: string;
+  startNumber: number;
+  endNumber: number;
+  startDate: string;
+  endDate: string;
 };
 
 function getDefaultValues(
   configuration: BillingConfiguration | null,
   resolutionOnly: boolean,
+  resolutionDraft?: BillingResolutionDraft | null,
 ): BillingConfigurationFormValues {
   const profile = resolutionOnly ? null : configuration;
+  const resolution = configuration?.resolution ?? resolutionDraft;
   return {
     legalName: profile?.legalName ?? "",
     taxId: profile?.taxId ?? "",
@@ -54,23 +66,15 @@ function getDefaultValues(
     taxResponsibility: profile?.taxResponsibility ?? "",
     taxRegime: profile?.taxRegime ?? "",
     invoiceNote: profile?.invoiceNote ?? "",
-    resolutionPrefix: configuration?.resolution?.prefix ?? "",
-    resolutionNumber: configuration?.resolution?.resolution ?? "",
-    resolutionStartNumber: configuration?.resolution
-      ? String(configuration.resolution.startNumber)
-      : "",
-    resolutionEndNumber: configuration?.resolution
-      ? String(configuration.resolution.endNumber)
-      : "",
+    resolutionPrefix: resolution?.prefix ?? "",
+    resolutionNumber: resolution?.resolution ?? "",
+    resolutionStartNumber: resolution ? String(resolution.startNumber) : "",
+    resolutionEndNumber: resolution ? String(resolution.endNumber) : "",
     resolutionCurrentNumber: configuration?.resolution
       ? String(configuration.resolution.currentNumber)
       : "",
-    resolutionStartDate: configuration?.resolution?.startDate
-      ? configuration.resolution.startDate.slice(0, 10)
-      : "",
-    resolutionEndDate: configuration?.resolution?.endDate
-      ? configuration.resolution.endDate.slice(0, 10)
-      : "",
+    resolutionStartDate: resolution?.startDate.slice(0, 10) ?? "",
+    resolutionEndDate: resolution?.endDate.slice(0, 10) ?? "",
     resolutionActive: configuration?.resolution?.isActive ?? false,
   };
 }
@@ -95,6 +99,7 @@ export function BillingConfigurationDrawer({
   isLoading,
   isSubmitting,
   resolutionOnly = false,
+  resolutionDraft,
   onClose,
   onSubmit,
 }: BillingConfigurationDrawerProps) {
@@ -109,7 +114,7 @@ export function BillingConfigurationDrawer({
     formState: { errors },
   } = useForm<BillingConfigurationFormValues>({
     resolver: zodResolver(getBillingConfigurationFormSchema(languageCode)),
-    defaultValues: getDefaultValues(configuration, resolutionOnly),
+    defaultValues: getDefaultValues(configuration, resolutionOnly, resolutionDraft),
   });
   const selectedTaxResponsibility = watch("taxResponsibility");
   const hasCustomTaxResponsibility = Boolean(
@@ -118,8 +123,8 @@ export function BillingConfigurationDrawer({
   );
 
   useEffect(() => {
-    reset(getDefaultValues(configuration, resolutionOnly));
-  }, [configuration, reset, resolutionOnly]);
+    reset(getDefaultValues(configuration, resolutionOnly, resolutionDraft));
+  }, [configuration, reset, resolutionOnly, resolutionDraft]);
 
   const submitConfiguration = handleSubmit(async (values) => {
     try {
@@ -155,9 +160,11 @@ export function BillingConfigurationDrawer({
   return (
     <CashRegisterRetailDrawer
       confirmClose
-      description={resolutionOnly
-        ? "Registra el prefijo, el rango y la vigencia de la resolución para este negocio."
-        : copy.configDescription}
+      description={resolutionDraft
+        ? "Confirma los datos traídos de la DIAN e ingresa el próximo consecutivo que debe usar CashGo."
+        : resolutionOnly
+          ? "Registra el prefijo, el rango y la vigencia de la resolución para este negocio."
+          : copy.configDescription}
       footer={
         <DrawerActionFooter>
           <AppButton

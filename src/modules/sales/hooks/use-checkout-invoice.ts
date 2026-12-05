@@ -1,7 +1,7 @@
 import { getAlanubeSandboxInvoiceStatusLabel } from '@/modules/billing/i18n/billing-copy'
 import { useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { alanubeSandboxInvoicesKey, requestAlanubeSandboxInvoice } from '@/modules/billing/services/alanube-connection-api'
+import { alanubeSandboxInvoicesKey, requestAlanubeProductionInvoice, requestAlanubeSandboxInvoice } from '@/modules/billing/services/alanube-connection-api'
 import { billingQueryKey } from '@/modules/billing/hooks/use-billing-query'
 import { getCheckoutInvoiceAvailability, requestCheckoutInvoice } from '@/modules/billing/services/alegra-connection-api'
 import type { BillingInvoiceStatus } from '@/modules/billing/types/billing'
@@ -24,11 +24,15 @@ export function getCheckoutInvoiceIssue(
   online: boolean,
   customer: CustomerSummary | undefined,
   sandboxSaleSupported: boolean,
+  alanubeEnabled = false,
 ) {
   if (!online) return 'Conéctate a internet para solicitar la factura electrónica.'
   if (!mode) return 'Emisión desactivada para este negocio.'
   if (mode === 'sandbox') return sandboxSaleSupported ? null : 'Para la prueba, usa efectivo y productos sin impuestos, descuentos ni domicilio.'
   if (!customer) return 'Selecciona un cliente con documento y correo electrónico.'
+  if (alanubeEnabled && customer.documentType?.trim().toUpperCase() === 'NIT') {
+    return 'La emisión con Alanube para compradores con NIT requiere clasificación fiscal adicional.'
+  }
   return getInvoiceCustomerIssue(customer)
 }
 
@@ -45,14 +49,15 @@ export function useCheckoutInvoice(businessId: string, customerId: string) {
     staleTime: 30_000,
   })
   const queryClient = useQueryClient()
-  const [selection, setSelection] = useState<{ businessId: string; customerId: string; mode: CheckoutInvoiceMode } | null>(null)
+  const alanubeEnabled = availability.data?.alanubeEnabled === true
+  const [selection, setSelection] = useState<{ businessId: string; customerId: string; mode: CheckoutInvoiceMode; alanubeEnabled: boolean } | null>(null)
   const [result, setResult] = useState<{ saleId: string; businessId: string; progress: CheckoutInvoiceProgress } | null>(null)
   const mode: CheckoutInvoiceMode = availability.data?.sandboxEnabled ? 'sandbox' : availability.data?.issuanceEnabled ? 'electronic' : null
   const selected = selection !== null && selection.businessId === businessId &&
-    selection.customerId === customerId && selection.mode === mode
+    selection.customerId === customerId && selection.mode === mode && selection.alanubeEnabled === alanubeEnabled
 
   function select(checked: boolean) {
-    setSelection(checked && mode && (customerId || mode === 'sandbox') ? { businessId, customerId, mode } : null)
+    setSelection(checked && mode && (customerId || mode === 'sandbox') ? { businessId, customerId, mode, alanubeEnabled } : null)
   }
 
   function issue(saleId: string) {
@@ -94,7 +99,8 @@ export function useCheckoutInvoice(businessId: string, customerId: string) {
       return
     }
 
-    void requestCheckoutInvoice(businessId, saleId).then(
+    const request = alanubeEnabled ? requestAlanubeProductionInvoice : requestCheckoutInvoice
+    void request(businessId, saleId).then(
       ({ id, status }) => update({ state: 'received', invoiceId: id, status }),
       (error: unknown) => update({
         state: 'problem',
@@ -105,5 +111,5 @@ export function useCheckoutInvoice(businessId: string, customerId: string) {
     )
   }
 
-  return { mode, selected, select, issue, result: result?.businessId === businessId ? result : null }
+  return { mode, alanubeEnabled, selected, select, issue, result: result?.businessId === businessId ? result : null }
 }

@@ -1,6 +1,7 @@
 import { useSearchParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { useAuthSessionStore } from "@/modules/auth/hooks/use-auth-session-store";
+import { getAlanubeProductionConfiguration } from "@/modules/billing/services/alanube-connection-api";
 import { getAlegraConnectionConfiguration } from "@/modules/billing/services/alegra-connection-api";
 import { WorkspaceBusinessTitle } from "@/shared/components/retail/WorkspaceBusinessTitle";
 import workspaceVisual from "@/shared/components/retail/WorkspaceVisual.module.css";
@@ -159,6 +160,12 @@ export function BillingPage() {
   const alegraConfiguration = useQuery({
     queryKey: ["billing", "alegra", businessId],
     queryFn: () => getAlegraConnectionConfiguration(businessId),
+    enabled: Boolean(businessId && canManageAlegra),
+    retry: false,
+  });
+  const alanubeConfiguration = useQuery({
+    queryKey: ["billing", "alanube-production", businessId],
+    queryFn: () => getAlanubeProductionConfiguration(businessId),
     enabled: Boolean(businessId && canManageAlegra),
     retry: false,
   });
@@ -646,6 +653,7 @@ export function BillingPage() {
       <CreateBillingInvoiceDrawer
         key={saleForInvoice || "create-invoice"}
         initialSaleSearch={saleForInvoice}
+        canIssueWithAlanube={canManageAlegra && alanubeConfiguration.data?.issuanceEnabled === true}
         canIssueWithAlegra={canManageAlegra && alegraConfiguration.data?.issuanceEnabled === true}
         isOpen={isCreateInvoiceOpen || Boolean(saleForInvoice)}
         isSubmitting={createInvoiceMutation.isPending}

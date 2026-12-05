@@ -12,6 +12,7 @@ export function getCreateBillingInvoiceFormSchema(languageCode: AppLanguageCode)
       "POS_DOCUMENT",
       "ELECTRONIC_INVOICE",
       "ALEGRA",
+      "ALANUBE",
     ]),
     note: z.string().max(255, copy.validationNotes).optional().or(z.literal("")),
     invoiceNumber: z.string().trim().optional(),

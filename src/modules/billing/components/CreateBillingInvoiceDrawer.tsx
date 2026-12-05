@@ -29,6 +29,7 @@ type CreateBillingInvoiceDrawerProps = {
   isOpen: boolean;
   isSubmitting: boolean;
   canIssueWithAlegra?: boolean;
+  canIssueWithAlanube?: boolean;
   initialSaleSearch?: string;
   onClose: () => void;
   onSubmit: (input: CreateBillingInvoiceInput) => Promise<void>;
@@ -56,6 +57,7 @@ export function CreateBillingInvoiceDrawer({
   isOpen,
   isSubmitting,
   canIssueWithAlegra,
+  canIssueWithAlanube,
   initialSaleSearch = "",
   onClose,
   onSubmit,
@@ -82,7 +84,7 @@ export function CreateBillingInvoiceDrawer({
     resolver: zodResolver(getCreateBillingInvoiceFormSchema(languageCode)),
     defaultValues: {
       ...defaultValues,
-      type: initialSaleSearch && canIssueWithAlegra ? "ALEGRA" : defaultValues.type,
+      type: initialSaleSearch && canIssueWithAlanube ? "ALANUBE" : initialSaleSearch && canIssueWithAlegra ? "ALEGRA" : defaultValues.type,
     },
   });
 
@@ -90,6 +92,7 @@ export function CreateBillingInvoiceDrawer({
   const documentType = watch("type");
   const isExternal = documentType === "ELECTRONIC_INVOICE";
   const isAlegra = documentType === "ALEGRA";
+  const isAlanube = documentType === "ALANUBE";
   const isEnglish = languageCode === "en";
   const selectedSale =
     availableSales.find((sale) => sale.id === selectedSaleId) ??
@@ -99,8 +102,9 @@ export function CreateBillingInvoiceDrawer({
     try {
       await onSubmit({
         saleId: values.saleId,
-        type: values.type === "ALEGRA" ? "ELECTRONIC_INVOICE" : values.type,
+        type: values.type === "ALEGRA" || values.type === "ALANUBE" ? "ELECTRONIC_INVOICE" : values.type,
         ...(values.type === "ALEGRA" ? { issueWithAlegra: true as const } : {}),
+        ...(values.type === "ALANUBE" ? { issueWithAlanube: true as const } : {}),
         note: values.note?.trim() || null,
         ...(values.type === "ELECTRONIC_INVOICE" && values.invoiceNumber && values.cufe && values.issuedDate
           ? { externalInvoice: { number: values.invoiceNumber, cufe: values.cufe, issuedDate: values.issuedDate } }
@@ -192,6 +196,11 @@ export function CreateBillingInvoiceDrawer({
               <option value="POS_DOCUMENT">
                 {getBillingInvoiceTypeLabel("POS_DOCUMENT", languageCode)}
               </option>
+              {canIssueWithAlanube && (
+                <option value="ALANUBE">
+                  {isEnglish ? "Electronic invoice via Alanube" : "Factura electrónica con Alanube"}
+                </option>
+              )}
               {canIssueWithAlegra && (
                 <option value="ALEGRA">
                   {isEnglish ? "Electronic invoice via Alegra" : "Factura electrónica con Alegra"}
@@ -203,6 +212,11 @@ export function CreateBillingInvoiceDrawer({
             </SearchableSelect>
           </label>
 
+          {isAlanube && (
+            <p className={styles.externalHint}>
+              {isEnglish ? "CashGo will request a real electronic invoice for this sale." : "CashGo solicitará la emisión real de esta venta ante la DIAN."}
+            </p>
+          )}
           {isAlegra && (
             <p className={styles.externalHint}>
               {isEnglish
@@ -238,7 +252,7 @@ export function CreateBillingInvoiceDrawer({
             </div>
           )}
 
-          {!isAlegra && <details className={styles.noteDisclosure} open={errors.note ? true : undefined}>
+          {!isAlegra && !isAlanube && <details className={styles.noteDisclosure} open={errors.note ? true : undefined}>
             <summary>{copy.createInvoiceNote}</summary>
             <textarea aria-label={copy.createInvoiceNote} className={styles.textarea} rows={3} {...register("note")} />
             {errors.note ? (

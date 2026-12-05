@@ -1716,7 +1716,10 @@ export function RetailSalesWorkspace() {
     settlement === 'PAID' && paymentOption === 'CASH' && !usesSplitPayments &&
       discountTotal === 0 && cartItems.length > 0 &&
       cartItems.every(({ product }) => !product.taxRate),
-  ) ?? (checkoutInvoice.mode === 'sandbox' ? null : discountTotal > 0
+    checkoutInvoice.alanubeEnabled,
+  ) ?? (checkoutInvoice.alanubeEnabled && (settlement !== 'PAID' || usesSplitPayments || !['CASH', 'TRANSFER'].includes(paymentOption))
+    ? 'La emisión con Alanube admite ventas de contado en efectivo o transferencia bancaria.'
+    : checkoutInvoice.mode === 'sandbox' ? null : discountTotal > 0
     ? 'La factura electrónica aún no admite ventas con descuento.'
     : settlement === 'CREDIT' && (!creditDueDate || creditDueDate < getTodayDateInput())
       ? 'Indica una fecha de vencimiento vigente para la venta a crédito.'

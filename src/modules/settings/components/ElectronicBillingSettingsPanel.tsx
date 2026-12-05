@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { ChevronDown, FileCog, FlaskConical, Info, Link2, Printer, ReceiptText, Save, Settings2 } from "lucide-react";
-import { BillingConfigurationDrawer } from "@/modules/billing/components/BillingConfigurationDrawer";
+import { BillingConfigurationDrawer, type BillingResolutionDraft } from "@/modules/billing/components/BillingConfigurationDrawer";
 import { AlanubeSandboxCreditNumbering } from "@/modules/billing/components/AlanubeSandboxCreditNumbering";
 import {
   useBillingConfigurationQuery,
@@ -16,6 +16,7 @@ import { FormValidationAlert } from "@/shared/components/ui/FormValidationAlert"
 import { getErrorMessage } from "@/shared/utils/get-error-message";
 import { AlegraConnectionPanel } from "./AlegraConnectionPanel";
 import { AlanubeConnectionPanel } from "./AlanubeConnectionPanel";
+import { AlanubeProductionPanel } from "./AlanubeProductionPanel";
 import { DianHabilitationPanel } from "./DianHabilitationPanel";
 import styles from "./ElectronicBillingSettingsPanel.module.css";
 
@@ -30,6 +31,7 @@ export function ElectronicBillingSettingsPanel({ businessId }: { businessId: str
   const updateConfiguration = useUpdateBillingConfigurationMutation(businessId);
   const updateSetup = useUpdateElectronicBillingSetupMutation(businessId);
   const [isResolutionOpen, setResolutionOpen] = useState(false);
+  const [resolutionDraft, setResolutionDraft] = useState<BillingResolutionDraft | null>(null);
   const [testSetDraft, setTestSetDraft] = useState<string | null>(null);
   const [printDraft, setPrintDraft] = useState<boolean | null>(null);
   const [feedback, setFeedback] = useState<{ section: "dian" | "sales"; error: boolean; message: string } | null>(null);
@@ -43,6 +45,11 @@ export function ElectronicBillingSettingsPanel({ businessId }: { businessId: str
   const testSetId = testSetDraft ?? setup?.testSetId ?? "";
   const autoPrintSaleTicket = printDraft ?? setup?.autoPrintSaleTicket ?? false;
   const loadError = setupQuery.error ?? configurationQuery.error;
+
+  function openResolution(draft?: BillingResolutionDraft) {
+    setResolutionDraft(draft ?? null);
+    setResolutionOpen(true);
+  }
 
   async function save(section: "dian" | "sales", input: ElectronicBillingSetupInput, event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -109,7 +116,7 @@ export function ElectronicBillingSettingsPanel({ businessId }: { businessId: str
             disabled={!configuration}
             variant="secondary"
             startIcon={<FileCog aria-hidden="true" />}
-            onClick={() => setResolutionOpen(true)}
+            onClick={() => openResolution()}
           >
             {resolution ? "Editar resolución" : "Configurar resolución"}
           </AppButton>
@@ -212,6 +219,13 @@ export function ElectronicBillingSettingsPanel({ businessId }: { businessId: str
         </div>
       </form>
 
+      <AlanubeProductionPanel
+        key={businessId}
+        businessId={businessId}
+        resolution={resolution}
+        onEditResolution={configuration ? openResolution : undefined}
+      />
+
       <details className={`${styles.card} ${styles.habilitationDetails}`}>
         <summary>
           <Link2 aria-hidden="true" />
@@ -240,6 +254,7 @@ export function ElectronicBillingSettingsPanel({ businessId }: { businessId: str
         isSubmitting={updateConfiguration.isPending}
         languageCode="es"
         resolutionOnly
+        resolutionDraft={resolutionDraft}
         onClose={() => setResolutionOpen(false)}
         onSubmit={async (input) => {
           await updateConfiguration.mutateAsync(input);

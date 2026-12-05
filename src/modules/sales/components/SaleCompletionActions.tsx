@@ -1,5 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import { getAlegraConnectionConfiguration } from '@/modules/billing/services/alegra-connection-api'
+import { getAlanubeProductionConfiguration } from '@/modules/billing/services/alanube-connection-api'
 import { Download, MessageCircle, Printer, ReceiptText, RotateCcw, Undo2 } from 'lucide-react'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
@@ -58,6 +59,12 @@ export function SaleCompletionActions({
     queryFn: () => getAlegraConnectionConfiguration(businessId),
     enabled: Boolean(businessId && canManageAlegra && !invoiceProgress),
     staleTime: 60_000,
+    retry: false,
+  })
+  const alanubeConfiguration = useQuery({
+    queryKey: ['billing', 'alanube-production', businessId],
+    queryFn: () => getAlanubeProductionConfiguration(businessId),
+    enabled: Boolean(businessId && canManageAlegra && !invoiceProgress),
     retry: false,
   })
   const receiptPreferences = useSaleReceiptPreferences(businessId)
@@ -153,7 +160,7 @@ export function SaleCompletionActions({
         <AppButton disabled={activeAction !== null && activeAction !== 'print'} isLoading={activeAction === 'print'} loadingLabel="Preparando…" startIcon={<Printer aria-hidden="true" />} variant="secondary" onClick={() => void run('print')}>Imprimir</AppButton>
         <AppButton disabled={activeAction !== null && activeAction !== 'download'} isLoading={activeAction === 'download'} loadingLabel="Descargando…" startIcon={<Download aria-hidden="true" />} variant="secondary" onClick={() => void run('download')}>Descargar</AppButton>
         {sale.customer ? <AppButton disabled={activeAction !== null && activeAction !== 'share'} isLoading={activeAction === 'share'} loadingLabel="Compartiendo…" startIcon={<MessageCircle aria-hidden="true" />} variant="secondary" onClick={() => void run('share')}>Compartir</AppButton> : null}
-        {!invoiceProgress && !sale.invoice && canManageAlegra && alegraConfiguration.data?.issuanceEnabled && (
+        {!invoiceProgress && !sale.invoice && canManageAlegra && (alanubeConfiguration.data?.issuanceEnabled || alegraConfiguration.data?.issuanceEnabled) && (
           <Link to={`${routePaths.billing}?sale=${encodeURIComponent(sale.saleNumber)}`}>
             <ReceiptText aria-hidden="true" size={16} /> Facturar electrónicamente
           </Link>

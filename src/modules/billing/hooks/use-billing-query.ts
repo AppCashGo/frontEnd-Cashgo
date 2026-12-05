@@ -1,3 +1,4 @@
+import { requestAlanubeProductionInvoice } from "../services/alanube-connection-api";
 import { issueAlegraInvoice, refreshAlegraInvoice } from "../services/alegra-connection-api";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
@@ -147,8 +148,13 @@ export function useCreateBillingInvoiceMutation(businessId = "") {
   const queryClient = useQueryClient();
 
   return useMutation({
-    mutationFn: ({ issueWithAlegra, ...input }: CreateBillingInvoiceInput) =>
-      issueWithAlegra ? issueAlegraInvoice(businessId, input.saleId) : createBillingDocumentFromSale(input),
+    mutationFn: async ({ issueWithAlegra, issueWithAlanube, ...input }: CreateBillingInvoiceInput) => {
+      if (issueWithAlanube) {
+        const invoice = await requestAlanubeProductionInvoice(businessId, input.saleId);
+        return { id: String(invoice.id) };
+      }
+      return issueWithAlegra ? issueAlegraInvoice(businessId, input.saleId) : createBillingDocumentFromSale(input);
+    },
     onSuccess: async () => {
       await invalidateBillingQueries(queryClient);
     },

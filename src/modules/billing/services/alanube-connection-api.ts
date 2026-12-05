@@ -1,4 +1,5 @@
 import { getBlob, getJson, postJson, putJson } from "@/shared/services/api-client";
+import type { BillingInvoiceStatus } from "../types/billing";
 
 type AlanubeConfiguration = {
   pilot: boolean;
@@ -137,4 +138,94 @@ export function downloadSandboxCreditNote(businessId: string, saleId: number, no
     accept: "application/zip",
     businessId,
   });
+}
+
+export type AlanubeProductionConfiguration = {
+  available: boolean;
+  configured: boolean;
+  authorized: boolean;
+  nitMatches: boolean;
+  legalName: string | null;
+  companyId: string | null;
+  registrationPending: boolean;
+  issuanceEnabled: boolean;
+};
+
+type AlanubeProductionLinkInput = {
+  registerIfMissing: boolean;
+  verificationDigit?: string;
+};
+
+type AlanubeProductionLinkResult =
+  | { status: "linked"; companyId: string }
+  | { status: "not_found" | "pending" };
+
+export function getAlanubeProductionConfiguration(businessId: string) {
+  return getJson<AlanubeProductionConfiguration>(`${path}/production`, { businessId });
+}
+
+export type AlanubeProductionVerification = {
+  dianStatus: "AUTHORIZED" | "UNAUTHORIZED" | "IN_PROCESS" | "UNKNOWN";
+  numberingStatus: "verified" | "unavailable" | "missing" | "mismatch" | "out_of_range";
+  nextNumber: number | null;
+  issuerReady: boolean;
+  ranges: {
+    resolution: string;
+    prefix: string;
+    startNumber: number;
+    endNumber: number;
+    startDate: string;
+    endDate: string;
+    hasTechnicalKey: boolean;
+  }[];
+};
+
+export function getAlanubeProductionVerification(businessId: string) {
+  return getJson<AlanubeProductionVerification>(`${path}/production/verification`, { businessId });
+}
+
+export function setAlanubeProductionIssuance(businessId: string, enabled: boolean) {
+  return putJson<{ issuanceEnabled: boolean }, { enabled: boolean }>(`${path}/production/issuance`, { enabled }, {
+    businessId, suppressWriteErrorNotification: true,
+  });
+}
+
+type AlanubeIssuerProfile = {
+  organizationType: number;
+  regimeCode: string;
+  email: string;
+  address: string;
+  cityCode: string;
+};
+
+export function saveAlanubeIssuerProfile(businessId: string, profile: AlanubeIssuerProfile) {
+  return putJson<{ updated: true }, AlanubeIssuerProfile>(`${path}/production/issuer-profile`, profile, {
+    businessId, suppressWriteErrorNotification: true,
+  });
+}
+
+export function requestAlanubeProductionInvoice(businessId: string, saleId: string) {
+  return postJson<{ id: number; status: BillingInvoiceStatus }, undefined>(
+    `${path}/production/checkout/sales/${encodeURIComponent(saleId)}`, undefined,
+    { businessId, suppressWriteErrorNotification: true },
+  );
+}
+
+export function refreshAlanubeProductionInvoice(businessId: string, invoiceId: string, retry = false) {
+  return postJson<{ id: number; status: BillingInvoiceStatus }, { retry: boolean }>(
+    `${path}/production/invoices/${encodeURIComponent(invoiceId)}/refresh`, { retry },
+    { businessId, suppressWriteErrorNotification: true },
+  );
+}
+
+export function getAlanubeProductionDownloadLink(businessId: string, invoiceId: string) {
+  return getJson<{ url: string }>(`${path}/production/invoices/${encodeURIComponent(invoiceId)}/download`, { businessId });
+}
+
+export function linkAlanubeProduction(businessId: string, input: AlanubeProductionLinkInput) {
+  return postJson<AlanubeProductionLinkResult, AlanubeProductionLinkInput>(
+    `${path}/production/link`,
+    input,
+    { businessId, suppressWriteErrorNotification: true },
+  );
 }

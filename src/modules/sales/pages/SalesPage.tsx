@@ -175,7 +175,10 @@ function StandardSalesPage() {
     customersQuery.data?.find((customer) => customer.id === selectedCustomerId),
     pendingBalance === 0 && paymentMethod === 'CASH' && discountTotal === 0 && taxTotal === 0 &&
       cartItems.length > 0,
-  ) ?? (checkoutInvoice.mode === 'sandbox' ? null : discountTotal > 0
+    checkoutInvoice.alanubeEnabled,
+  ) ?? (checkoutInvoice.alanubeEnabled && (pendingBalance > 0 || !['CASH', 'TRANSFER'].includes(paymentMethod))
+    ? 'La emisión con Alanube admite ventas de contado en efectivo o transferencia bancaria.'
+    : checkoutInvoice.mode === 'sandbox' ? null : discountTotal > 0
     ? 'La factura electrónica aún no admite ventas con descuento.'
     : pendingBalance > 0 && (!dueDate || dueDate < getTodayDateInput())
       ? 'Indica una fecha de vencimiento vigente para la venta a crédito.'
