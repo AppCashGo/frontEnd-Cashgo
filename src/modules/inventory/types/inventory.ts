@@ -298,6 +298,11 @@ export type InventoryPurchaseInput = {
   reference?: string;
   paymentMethod?: ExpensePaymentMethod;
   fundSource?: PaymentFundSource;
+  payments?: Array<{
+    method: Exclude<ExpensePaymentMethod, 'CREDIT'>;
+    fundSource: PaymentFundSource;
+    amount: number;
+  }>;
   status?: Exclude<ExpenseStatus, "CANCELLED">;
   amountPaid?: number;
   purchaseDate?: string;

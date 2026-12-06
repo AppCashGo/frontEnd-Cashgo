@@ -111,6 +111,7 @@ import { BarcodeScannerModal } from '@/shared/barcode/BarcodeScannerModal'
 import { normalizeBarcode } from '@/shared/barcode/normalize-barcode'
 import { useHardwareBarcodeScanner } from '@/shared/barcode/use-hardware-barcode-scanner'
 import { invoiceDate, matchInvoiceSupplier, parseEditableDecimal, roundMonetaryAmount } from '@/modules/inventory/utils/purchase-invoice-review'
+import { COLLECTED_PAYMENT_METHOD_OPTIONS, getSharedPaymentMethodLabel } from '@/shared/payments/payment-methods'
 import { PurchaseInvoiceWizard, type InvoicePurchaseDraft } from './PurchaseInvoiceWizard'
 import styles from './RetailInventoryWorkspace.module.css'
 
@@ -155,9 +156,32 @@ type PurchaseFormState = {
   fundSource: PaymentFundSource
   status: 'PAID' | 'PENDING' | 'PARTIAL'
   amountPaid: string
+  splitPayment: Record<PurchasePaymentPart, PurchasePaymentDraft> | null
   purchaseDate: string
   dueDate: string
   reason: string
+}
+
+type PurchasePaymentPart = 'first' | 'second'
+
+type PurchasePaymentDraft = {
+  method: Exclude<ExpensePaymentMethod, 'CREDIT'>
+  fundSource: PaymentFundSource
+  amount: string
+}
+
+const englishPurchasePaymentLabels: Record<ExpensePaymentMethod, string> = {
+  CASH: 'Cash',
+  CARD: 'Card',
+  TRANSFER: 'Bank transfer',
+  DIGITAL_WALLET: 'Nequi / Daviplata',
+  BANK_DEPOSIT: 'Bank deposit',
+  CREDIT: 'Credit',
+  OTHER: 'Other',
+}
+
+function getPurchasePaymentMethodLabel(method: ExpensePaymentMethod, isEnglish: boolean) {
+  return isEnglish ? englishPurchasePaymentLabels[method] : getSharedPaymentMethodLabel(method)
 }
 
 type PurchaseLineState = {
@@ -231,6 +255,7 @@ function createDefaultPurchaseFormState(): PurchaseFormState {
     fundSource: 'REGISTER',
     status: 'PAID',
     amountPaid: '',
+    splitPayment: null,
     purchaseDate: toExpenseDateInputValue(new Date()),
     dueDate: '',
     reason: '',
@@ -776,32 +801,62 @@ export function RetailInventoryWorkspace() {
       (productId, index) => purchaseProductIds.indexOf(productId) !== index,
     ),
   )
-  const partialPurchaseAmount = parsePositiveNumber(
-    purchaseFormState.amountPaid,
-  )
-  const purchasePaymentAmount =
-    purchaseFormState.status === 'PAID'
+  const splitPayment = purchaseFormState.status === 'PENDING' ? null : purchaseFormState.splitPayment
+  const firstSplitPaymentAmount = splitPayment ? parsePositiveNumber(splitPayment.first.amount) : 0
+  const splitPayments = splitPayment
+    ? (['first', 'second'] as const).map((part) => {
+        const draft = splitPayment[part]
+        const amount = part === 'second' && purchaseFormState.status === 'PAID'
+          ? (firstSplitPaymentAmount > 0
+              ? Math.max(roundMonetaryAmount(estimatedPurchaseTotal - firstSplitPaymentAmount), 0)
+              : 0)
+          : parsePositiveNumber(draft.amount)
+        return { method: draft.method, fundSource: draft.fundSource, amount }
+      })
+    : null
+  const splitPaymentAmount = splitPayments
+    ? roundMonetaryAmount(splitPayments.reduce((total, payment) => total + payment.amount, 0))
+    : 0
+  const invalidSplitPayment = splitPayments?.some(({ amount }) =>
+    amount <= 0 || amount !== roundMonetaryAmount(amount),
+  ) ?? false
+  const partialPurchaseAmount = splitPayments
+    ? splitPaymentAmount
+    : roundMonetaryAmount(parsePositiveNumber(purchaseFormState.amountPaid))
+  const purchasePaymentAmount = splitPayments
+    ? splitPaymentAmount
+    : purchaseFormState.status === 'PAID'
       ? estimatedPurchaseTotal
       : purchaseFormState.status === 'PARTIAL'
         ? partialPurchaseAmount
         : 0
-  const purchaseMethodBalance =
-    purchaseFormState.fundSource === 'RESERVE'
-      ? (reserveSummaryQuery.data?.balances?.find(
-          (balance) => balance.method === purchaseFormState.paymentMethod,
-        )?.amount ?? 0)
-      : (currentCashRegisterQuery.data?.paymentMethods?.find(
-          (paymentMethod) =>
-            paymentMethod.method === purchaseFormState.paymentMethod,
-        )?.expectedAmount ?? 0)
-  const purchaseBalanceShortfall = Math.max(
-    purchasePaymentAmount - purchaseMethodBalance,
-    0,
-  )
-  const shouldWarnPurchaseBalance =
-    purchaseFormState.paymentMethod !== 'CREDIT' &&
-    purchasePaymentAmount > 0 &&
-    purchaseBalanceShortfall >= 0.01
+  const paymentsByBalance = new Map<string, { method: ExpensePaymentMethod; fundSource: PaymentFundSource; amount: number }>()
+  for (const payment of splitPayments ?? [{
+    method: purchaseFormState.paymentMethod,
+    fundSource: purchaseFormState.fundSource,
+    amount: purchasePaymentAmount,
+  }]) {
+    if (payment.method === 'CREDIT' || payment.amount <= 0) continue
+    const key = `${payment.fundSource}:${payment.method}`
+    const previous = paymentsByBalance.get(key)
+    paymentsByBalance.set(key, { ...payment, amount: roundMonetaryAmount((previous?.amount ?? 0) + payment.amount) })
+  }
+  const purchaseBalanceWarnings = [...paymentsByBalance.values()].flatMap((payment) => {
+    const available = payment.fundSource === 'RESERVE'
+      ? reserveSummaryQuery.data?.balances?.find((balance) => balance.method === payment.method)?.amount ?? 0
+      : currentCashRegisterQuery.data?.paymentMethods?.find((balance) => balance.method === payment.method)?.expectedAmount ?? 0
+    const shortfall = roundMonetaryAmount(payment.amount - available)
+    return shortfall >= 0.01 ? [{ ...payment, available, shortfall }] : []
+  })
+  const splitPaymentError = invalidSplitPayment
+    ? languageCode === 'en'
+      ? 'Enter two positive amounts with up to two decimal places.'
+      : 'Ingresa dos montos mayores que cero, con máximo dos decimales.'
+    : splitPayments && purchaseFormState.status === 'PAID' && splitPaymentAmount !== estimatedPurchaseTotal
+      ? languageCode === 'en'
+        ? 'The two payments must cover the purchase total.'
+        : 'Los dos pagos deben cubrir el total de la compra.'
+      : null
   const hasInvalidPurchaseDueDate = Boolean(
     purchaseFormState.dueDate &&
     purchaseFormState.purchaseDate &&
@@ -1495,16 +1550,11 @@ export function RetailInventoryWorkspace() {
       }
     })
     const hasDuplicateProduct = hasDuplicatePurchaseProducts
-    const amountPaid = roundMonetaryAmount(
-      purchaseFormState.status === 'PAID'
-        ? estimatedPurchaseTotal
-        : purchaseFormState.status === 'PENDING'
-          ? 0
-          : parsePositiveNumber(purchaseFormState.amountPaid),
-    )
+    const amountPaid = purchasePaymentAmount
 
     if (
       purchaseValidationError ||
+      splitPaymentError ||
       returnValidationError ||
       returnItems.length > 100 ||
       invalidPurchasePriceIndex >= 0 ||
@@ -1512,6 +1562,7 @@ export function RetailInventoryWorkspace() {
     ) {
       setPurchaseFormError(
         purchaseValidationError ??
+          splitPaymentError ??
           returnValidationError ??
           (returnItems.length > 100
             ? (languageCode === 'en' ? 'Select up to 100 products to return.' : 'Selecciona hasta 100 productos para devolver.')
@@ -1571,10 +1622,12 @@ export function RetailInventoryWorkspace() {
           })),
         } : {}),
         reference: normalizeOptionalText(purchaseFormState.reference),
-        paymentMethod: purchaseFormState.paymentMethod,
-        fundSource: purchaseFormState.fundSource,
+        ...(splitPayments ? { payments: splitPayments } : {
+          paymentMethod: purchaseFormState.paymentMethod,
+          fundSource: purchaseFormState.fundSource,
+          amountPaid,
+        }),
         status: purchaseFormState.status === 'PAID' ? 'PAID' : 'PENDING',
-        amountPaid,
         purchaseDate: toExpenseRequestDate(purchaseFormState.purchaseDate),
         dueDate: purchaseFormState.dueDate
           ? toDateOnlyRequestDate(purchaseFormState.dueDate)
@@ -3506,7 +3559,7 @@ export function RetailInventoryWorkspace() {
             </div>
 
             <div className={styles.purchaseFieldsRow}>
-              <label className={styles.fieldGroup}>
+              {!splitPayment ? <label className={styles.fieldGroup}>
                 <span className={styles.fieldLabel}>
                   {copy.purchasePaymentMethod}
                 </span>
@@ -3544,7 +3597,7 @@ export function RetailInventoryWorkspace() {
                     {languageCode === 'en' ? 'Other' : 'Otro'}
                   </option>
                 </SearchableSelect>
-              </label>
+              </label> : null}
 
               <label className={styles.fieldGroup}>
                 <span className={styles.fieldLabel}>{copy.purchaseStatus}</span>
@@ -3565,7 +3618,7 @@ export function RetailInventoryWorkspace() {
               </label>
             </div>
 
-            {purchaseFormState.status !== 'PENDING' ? (
+            {purchaseFormState.status !== 'PENDING' && !splitPayment ? (
               <label className={styles.fieldGroup}>
                 <span className={styles.fieldLabel}>
                   ¿De dónde sale el dinero?
@@ -3589,7 +3642,103 @@ export function RetailInventoryWorkspace() {
               </label>
             ) : null}
 
-            {purchaseFormState.status === 'PARTIAL' ? (
+            {purchaseFormState.status !== 'PENDING' ? (
+              <button
+                aria-controls={splitPayment ? 'split-purchase-payments' : undefined}
+                aria-expanded={Boolean(splitPayment)}
+                className={styles.scanPurchaseButton}
+                type="button"
+                onClick={() => setPurchaseFormState((state) => {
+                  if (state.splitPayment) return { ...state, splitPayment: null }
+                  const method = state.paymentMethod === 'CREDIT' ? 'CASH' : state.paymentMethod
+                  return {
+                    ...state,
+                    splitPayment: {
+                      first: { method, fundSource: state.fundSource, amount: '' },
+                      second: {
+                        method: method === 'CASH' ? 'TRANSFER' : 'CASH',
+                        fundSource: state.fundSource,
+                        amount: '',
+                      },
+                    },
+                  }
+                })}
+              >
+                {splitPayment
+                  ? (languageCode === 'en' ? 'Use a single payment' : 'Usar un solo pago')
+                  : (languageCode === 'en' ? 'Split payment' : 'Dividir pago')}
+              </button>
+            ) : null}
+
+            {splitPayment && splitPayments ? (
+              <div className={styles.splitPurchasePayments} id="split-purchase-payments">
+                {(['first', 'second'] as const).map((part, index) => {
+                  const draft = splitPayment[part]
+                  const autoAmount = part === 'second' && purchaseFormState.status === 'PAID'
+                  const title = languageCode === 'en' ? `Payment ${index + 1}` : `Pago ${index + 1}`
+
+                  function updatePayment(patch: Partial<PurchasePaymentDraft>) {
+                    setPurchaseFormState((state) => state.splitPayment ? {
+                      ...state,
+                      splitPayment: {
+                        ...state.splitPayment,
+                        [part]: { ...state.splitPayment[part], ...patch },
+                      },
+                    } : state)
+                  }
+
+                  return (
+                    <fieldset className={styles.splitPurchasePayment} key={part}>
+                      <legend>{title}</legend>
+                      <label className={styles.fieldGroup}>
+                        <span className={styles.fieldLabel}>{copy.purchasePaymentMethod}</span>
+                        <SearchableSelect
+                          className={styles.selectInput}
+                          value={draft.method}
+                          onChange={(event) => updatePayment({ method: event.target.value as PurchasePaymentDraft['method'] })}
+                        >
+                          {COLLECTED_PAYMENT_METHOD_OPTIONS.map(({ value, label }) => (
+                            <option key={value} value={value}>
+                              {languageCode === 'en' ? getPurchasePaymentMethodLabel(value, true) : label}
+                            </option>
+                          ))}
+                        </SearchableSelect>
+                      </label>
+                      <label className={styles.fieldGroup}>
+                        <span className={styles.fieldLabel}>{languageCode === 'en' ? 'Money source' : 'Origen del dinero'}</span>
+                        <SearchableSelect
+                          className={styles.selectInput}
+                          value={draft.fundSource}
+                          onChange={(event) => updatePayment({ fundSource: event.target.value as PaymentFundSource })}
+                        >
+                          <option value="REGISTER">{languageCode === 'en' ? 'Open register' : 'Caja abierta del turno'}</option>
+                          <option value="RESERVE">{languageCode === 'en' ? 'Business reserve' : 'Reserva del negocio'}</option>
+                        </SearchableSelect>
+                      </label>
+                      <label className={styles.fieldGroup}>
+                        <span className={styles.fieldLabel}>
+                          {autoAmount
+                            ? (languageCode === 'en' ? 'Remaining amount' : 'Monto restante')
+                            : (languageCode === 'en' ? 'Amount' : 'Monto')}
+                        </span>
+                        <input
+                          className={styles.textInput}
+                          inputMode="decimal"
+                          min="0.01"
+                          readOnly={autoAmount}
+                          step="0.01"
+                          type="number"
+                          value={autoAmount ? (firstSplitPaymentAmount > 0 ? splitPayments[index].amount : '') : draft.amount}
+                          onChange={(event) => updatePayment({ amount: event.target.value })}
+                        />
+                      </label>
+                    </fieldset>
+                  )
+                })}
+              </div>
+            ) : null}
+
+            {purchaseFormState.status === 'PARTIAL' && !splitPayment ? (
               <label className={styles.fieldGroup}>
                 <span className={styles.fieldLabel}>
                   {copy.purchaseAmountPaid} *
@@ -3632,23 +3781,26 @@ export function RetailInventoryWorkspace() {
               </label>
             ) : null}
 
-            {shouldWarnPurchaseBalance ? (
-              <div className={styles.purchaseBalanceWarning} role="alert">
-                <strong>Saldo insuficiente en este medio de pago</strong>
+            {purchaseBalanceWarnings.map(({ method, fundSource, available, amount, shortfall }) => (
+              <div className={styles.purchaseBalanceWarning} key={`${fundSource}:${method}`} role="alert">
+                <strong>
+                  {languageCode === 'en' ? 'Insufficient balance' : 'Saldo insuficiente'} · {getPurchasePaymentMethodLabel(method, languageCode === 'en')}
+                </strong>
                 <span>
-                  {purchaseFormState.fundSource === 'RESERVE'
-                    ? 'Reserva'
-                    : 'Caja del turno'}{' '}
-                  disponible: {formatCurrency(purchaseMethodBalance)} · Pago:{' '}
-                  {formatCurrency(purchasePaymentAmount)}. Si continúas, quedará
-                  en {formatCurrency(-purchaseBalanceShortfall)}.
+                  {fundSource === 'RESERVE'
+                    ? (languageCode === 'en' ? 'Reserve' : 'Reserva')
+                    : (languageCode === 'en' ? 'Register' : 'Caja del turno')}{' '}
+                  · {languageCode === 'en' ? 'Available' : 'Disponible'} {formatCurrency(available)}
+                  {' · '}{languageCode === 'en' ? 'Payment' : 'Pago'} {formatCurrency(amount)}
+                  {' · '}{languageCode === 'en' ? 'Remaining balance' : 'Saldo después del pago'} {formatCurrency(-shortfall)}
                 </span>
                 <small>
-                  Revisa la apertura de caja, registra una transferencia entre
-                  medios o cambia el método de pago.
+                  {languageCode === 'en'
+                    ? 'Review the balance or choose another payment method or source.'
+                    : 'Revisa el saldo o cambia el medio o el origen del pago.'}
                 </small>
               </div>
-            ) : null}
+            ))}
 
             <div className={styles.invoiceUploadSection}>
               <div className={styles.invoiceUploadHeading}>

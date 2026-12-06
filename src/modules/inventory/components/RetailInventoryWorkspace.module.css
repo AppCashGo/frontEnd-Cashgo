@@ -1510,6 +1510,36 @@
   gap: 1rem;
 }
 
+.splitPurchasePayments {
+  display: grid;
+  gap: 0.8rem;
+}
+
+.splitPurchasePayment {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr));
+  gap: 0.7rem;
+  min-width: 0;
+  margin: 0;
+  padding: 0.75rem;
+  border: 1px solid #d9e3f1;
+  border-radius: 0.65rem;
+}
+
+.splitPurchasePayment > legend {
+  float: none;
+  width: auto;
+  margin: 0;
+  padding-inline: 0.3rem;
+  color: #253547;
+  font-size: 0.9rem;
+  font-weight: 800;
+}
+
+.splitPurchasePayment input[readonly] {
+  background: #f4f7fc;
+}
+
 .purchaseDrawer {
   width: min(100vw, 46rem);
 }
