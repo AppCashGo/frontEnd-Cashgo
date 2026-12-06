@@ -170,11 +170,12 @@ export type BillingConfiguration = BillingBusinessSummary & {
 export type ElectronicBillingSetup = {
   testSetId: string | null;
   autoPrintSaleTicket: boolean;
+  autoInvoiceSales: boolean;
   connectionStatus: "NOT_CONNECTED";
 };
 
 export type ElectronicBillingSetupInput = Partial<
-  Pick<ElectronicBillingSetup, "testSetId" | "autoPrintSaleTicket">
+  Pick<ElectronicBillingSetup, "testSetId" | "autoPrintSaleTicket" | "autoInvoiceSales">
 >;
 
 export type BillingConfigurationInput = {

@@ -1,4 +1,4 @@
-import type { BillingDocumentDetail, BillingInvoiceStatus } from "../types/billing";
+import type { BillingDocumentDetail } from "../types/billing";
 import { getJson, postJson } from "@/shared/services/api-client";
 
 const path = "/billing/alegra";
@@ -43,13 +43,5 @@ export function sendAlegraInvoiceEmail(businessId: string, documentId: string) {
 }
 
 export function getCheckoutInvoiceAvailability(businessId: string) {
-  return getJson<{ issuanceEnabled: boolean; sandboxEnabled?: boolean; alanubeEnabled?: boolean }>(`${path}/checkout`, { businessId });
-}
-
-export function requestCheckoutInvoice(businessId: string, saleId: string) {
-  return postJson<{ id: number; status: BillingInvoiceStatus }, undefined>(
-    `${path}/checkout/sales/${encodeURIComponent(saleId)}`,
-    undefined,
-    { businessId, suppressWriteErrorNotification: true },
-  );
+  return getJson<{ issuanceEnabled: boolean; autoInvoiceSales?: boolean }>(`${path}/checkout`, { businessId });
 }

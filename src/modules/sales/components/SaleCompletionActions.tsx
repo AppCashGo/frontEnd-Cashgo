@@ -46,8 +46,8 @@ export function SaleCompletionActions({
   const canViewBilling = getModuleNavigationRoutes('es', getActiveBusinessCategory(user), role)
     .some((route) => route.path === routePaths.billing && route.isVisible)
   const invoiceMessage = invoiceProgress?.state === 'requesting'
-    ? invoiceProgress.sandbox ? 'Enviando factura de prueba a Alanube…' : 'Solicitando factura electrónica…'
-    : invoiceProgress?.state === 'problem' || invoiceProgress?.state === 'sandbox'
+    ? 'Solicitando factura electrónica…'
+    : invoiceProgress?.state === 'problem'
       ? invoiceProgress.message
       : invoiceProgress?.status === 'APPROVED'
         ? 'Factura electrónica aprobada por la DIAN.'
@@ -57,7 +57,7 @@ export function SaleCompletionActions({
   const alegraConfiguration = useQuery({
     queryKey: ['billing', 'alegra', businessId],
     queryFn: () => getAlegraConnectionConfiguration(businessId),
-    enabled: Boolean(businessId && canManageAlegra && !invoiceProgress),
+    enabled: import.meta.env.DEV && Boolean(businessId && canManageAlegra && !invoiceProgress),
     staleTime: 60_000,
     retry: false,
   })
@@ -142,12 +142,6 @@ export function SaleCompletionActions({
           <div className={styles.invoiceStatus} role="status">
             <ReceiptText aria-hidden="true" size={18} />
             <span>{invoiceMessage}</span>
-            {canViewBilling && invoiceProgress.state === 'sandbox' && invoiceProgress.saleId && (
-              <Link to={`${routePaths.billing}?sandboxSale=${encodeURIComponent(invoiceProgress.saleId)}`}>Ver factura de prueba</Link>
-            )}
-            {invoiceProgress.state === 'sandbox' && invoiceProgress.retry && (
-              <AppButton size="sm" variant="secondary" onClick={invoiceProgress.retry}>Comprobar factura de prueba</AppButton>
-            )}
             {canViewBilling && invoiceProgress.state === 'received' && (
               <Link to={`${routePaths.billing}?invoice=${invoiceProgress.invoiceId}`}>Ver factura</Link>
             )}

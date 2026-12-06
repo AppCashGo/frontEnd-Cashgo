@@ -28,16 +28,16 @@ export function AlegraInvoiceControls({ document, canIssue }: {
   const pending = document.invoiceStatus !== "APPROVED" && document.invoiceStatus !== "REJECTED";
   let message = alegra.message;
   if (!message && needsIdentification) {
-    message = "Busca esta referencia en las observaciones del borrador en Alegra y vincula su ID.";
+    message = "Busca esta referencia en las observaciones del borrador y vincula su ID.";
   } else if (!message && draftReady) {
-    message = "El borrador existe en Alegra y está pendiente de emisión.";
+    message = "El borrador está pendiente de emisión.";
   } else if (!message && pending) {
-    message = "El resultado de la solicitud de emisión está pendiente de confirmar en Alegra.";
+    message = "El resultado de la solicitud de emisión está pendiente de confirmación.";
   }
 
   return (
     <section className={styles.section}>
-      <h4 className={styles.sectionTitle}>Factura electrónica con Alegra</h4>
+      <h4 className={styles.sectionTitle}>Factura electrónica</h4>
       {message && <p role="status">{message}</p>}
       {document.invoiceStatus === "APPROVED" && document.cufe && (
         <>
@@ -61,7 +61,7 @@ export function AlegraInvoiceControls({ document, canIssue }: {
         <>
           {needsIdentification && (
             <label className={styles.externalCufe}>
-              <span>ID de la factura en Alegra</span>
+              <span>Identificador externo de la factura</span>
               <input
                 value={invoiceId}
                 maxLength={36}
@@ -76,7 +76,7 @@ export function AlegraInvoiceControls({ document, canIssue }: {
               onClick={() => refresh.mutate({
                 documentId: document.id,
                 ...(needsIdentification ? { invoiceId: invoiceId.trim() } : {}),
-              })}>{needsIdentification ? "Vincular ID de Alegra" : "Consultar estado"}</AppButton>
+              })}>{needsIdentification ? "Vincular identificador" : "Consultar estado"}</AppButton>
             {canIssue && draftReady && (
               <AppButton type="button" disabled={refresh.isPending}
                 onClick={() => refresh.mutate({ documentId: document.id, continueEmission: true })}>
@@ -87,7 +87,7 @@ export function AlegraInvoiceControls({ document, canIssue }: {
         </>
       )}
       {refresh.isError && (
-        <FormValidationAlert message={getErrorMessage(refresh.error, "No pudimos consultar la factura en Alegra.")} />
+        <FormValidationAlert message={getErrorMessage(refresh.error, "No pudimos consultar la factura electrónica.")} />
       )}
     </section>
   );

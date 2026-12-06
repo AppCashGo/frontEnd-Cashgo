@@ -1,266 +1,181 @@
 import { useState, type FormEvent } from "react";
-import { useQuery } from "@tanstack/react-query";
-import { ChevronDown, FileCog, FlaskConical, Info, Link2, Printer, ReceiptText, Save, Settings2 } from "lucide-react";
-import { BillingConfigurationDrawer, type BillingResolutionDraft } from "@/modules/billing/components/BillingConfigurationDrawer";
-import { AlanubeSandboxCreditNumbering } from "@/modules/billing/components/AlanubeSandboxCreditNumbering";
-import {
-  useBillingConfigurationQuery,
-  useElectronicBillingSetupQuery,
-  useUpdateBillingConfigurationMutation,
-  useUpdateElectronicBillingSetupMutation,
-} from "@/modules/billing/hooks/use-billing-query";
-import type { ElectronicBillingSetupInput } from "@/modules/billing/types/billing";
-import { getCheckoutInvoiceAvailability } from "@/modules/billing/services/alegra-connection-api";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { FileCog, Info, Printer, ReceiptText, Save, Settings2 } from "lucide-react";
+import { useElectronicBillingSetupQuery, useUpdateElectronicBillingSetupMutation } from "@/modules/billing/hooks/use-billing-query";
+import { configureElectronicIssuance, getAlanubeProductionConfiguration } from "@/modules/billing/services/alanube-connection-api";
 import { AppButton } from "@/shared/components/ui/AppButton";
 import { FormValidationAlert } from "@/shared/components/ui/FormValidationAlert";
 import { getErrorMessage } from "@/shared/utils/get-error-message";
-import { AlegraConnectionPanel } from "./AlegraConnectionPanel";
-import { AlanubeConnectionPanel } from "./AlanubeConnectionPanel";
-import { AlanubeProductionPanel } from "./AlanubeProductionPanel";
-import { DianHabilitationPanel } from "./DianHabilitationPanel";
 import styles from "./ElectronicBillingSettingsPanel.module.css";
 
+const statusMessages = {
+  ready: "La numeración fue verificada. Ya puedes facturar desde Caja.",
+  pending_registration: "La vinculación del negocio está en proceso. Puedes volver a verificar.",
+  pending_dian: "La habilitación está pendiente de confirmación en la DIAN. Vuelve a verificar cuando se complete.",
+  needs_test_set: "Ingresa el TestSetId de factura electrónica que obtuviste en la DIAN.",
+  range_not_found: "Verifica que la resolución esté vigente y que su prefijo esté asociado al software de facturación en la DIAN.",
+  needs_numbering: "Ingresa el número de resolución y el próximo consecutivo para verificar la numeración.",
+  pending_fiscal_profile: "La numeración fue verificada. El registro fiscal de tu negocio requiere revisión de soporte de CashGo antes de emitir.",
+};
+
 export function ElectronicBillingSettingsPanel({ businessId }: { businessId: string }) {
-  const configurationQuery = useBillingConfigurationQuery(businessId);
-  const setupQuery = useElectronicBillingSetupQuery(businessId);
-  const checkoutQuery = useQuery({
-    queryKey: ["checkout-invoice", businessId],
-    queryFn: () => getCheckoutInvoiceAvailability(businessId),
+  const queryClient = useQueryClient();
+  const configurationKey = ["billing", "alanube-production", businessId];
+  const checkoutKey = ["checkout-invoice", businessId];
+  const configuration = useQuery({
+    queryKey: configurationKey,
+    queryFn: () => getAlanubeProductionConfiguration(businessId),
     retry: false,
   });
-  const updateConfiguration = useUpdateBillingConfigurationMutation(businessId);
-  const updateSetup = useUpdateElectronicBillingSetupMutation(businessId);
-  const [isResolutionOpen, setResolutionOpen] = useState(false);
-  const [resolutionDraft, setResolutionDraft] = useState<BillingResolutionDraft | null>(null);
-  const [testSetDraft, setTestSetDraft] = useState<string | null>(null);
-  const [printDraft, setPrintDraft] = useState<boolean | null>(null);
-  const [feedback, setFeedback] = useState<{ section: "dian" | "sales"; error: boolean; message: string } | null>(null);
-  const configuration = configurationQuery.data ?? null;
-  const resolution = configuration?.resolution;
-  const available = resolution
-    ? Math.max(0, resolution.endNumber - resolution.currentNumber + 1)
-    : null;
-  const checkoutStatus = checkoutQuery.data;
-  const setup = setupQuery.data;
-  const testSetId = testSetDraft ?? setup?.testSetId ?? "";
-  const autoPrintSaleTicket = printDraft ?? setup?.autoPrintSaleTicket ?? false;
-  const loadError = setupQuery.error ?? configurationQuery.error;
+  const setup = useElectronicBillingSetupQuery(businessId);
+  const preferences = useUpdateElectronicBillingSetupMutation(businessId);
+  const [numberingDraft, setNumberingDraft] = useState<{ resolution: string; next: string; testSetId: string }>();
+  const [salesDraft, setSalesDraft] = useState<{ autoInvoiceSales: boolean; autoPrintSaleTicket: boolean }>();
+  const configure = useMutation({
+    mutationFn: (input: Parameters<typeof configureElectronicIssuance>[1]) => configureElectronicIssuance(businessId, input),
+    onSuccess: (result) => {
+      if (result.status === "ready") setNumberingDraft(undefined);
+    },
+    onSettled: () => Promise.all([
+      queryClient.invalidateQueries({ queryKey: configurationKey }),
+      queryClient.invalidateQueries({ queryKey: checkoutKey }),
+    ]),
+  });
 
-  function openResolution(draft?: BillingResolutionDraft) {
-    setResolutionDraft(draft ?? null);
-    setResolutionOpen(true);
-  }
+  const data = configuration.data;
+  const resolution = data?.resolution;
+  const permitted = data?.available && data.permitted;
+  const issuanceEnabled = data?.issuanceEnabled === true;
+  const numbering = numberingDraft ?? {
+    resolution: resolution?.number ?? "",
+    next: resolution ? String(resolution.nextNumber) : "",
+    testSetId: data?.testSetId ?? "",
+  };
+  const savedSales = {
+    autoInvoiceSales: setup.data?.autoInvoiceSales ?? false,
+    autoPrintSaleTicket: setup.data?.autoPrintSaleTicket ?? false,
+  };
+  const sales = salesDraft ?? savedSales;
+  const changes = sales.autoInvoiceSales !== savedSales.autoInvoiceSales ||
+    sales.autoPrintSaleTicket !== savedSales.autoPrintSaleTicket;
 
-  async function save(section: "dian" | "sales", input: ElectronicBillingSetupInput, event: FormEvent<HTMLFormElement>) {
+  function submitNumbering(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (updateSetup.isPending) return;
-    setFeedback(null);
-    try {
-      await updateSetup.mutateAsync(input);
-      if (section === "dian") setTestSetDraft(null);
-      else setPrintDraft(null);
-      setFeedback({
-        section,
-        error: false,
-        message: section === "dian" ? "Identificador guardado." : "Preferencias de ventas guardadas.",
-      });
-    } catch (error) {
-      setFeedback({ section, error: true, message: getErrorMessage(error, "No pudimos guardar los cambios.") });
-    }
+    const number = numbering.resolution.trim();
+    const next = numbering.next.trim();
+    const testSetId = numbering.testSetId.trim();
+    configure.mutate({
+      ...(number && { resolutionNumber: number }),
+      ...(next && { nextNumber: Number(next) }),
+      ...(testSetId && { testSetId }),
+    });
   }
 
-  function renderFeedback(section: "dian" | "sales") {
-    if (feedback?.section !== section) return null;
-    return feedback.error
-      ? <FormValidationAlert message={feedback.message} />
-      : <p className={styles.success} role="status">{feedback.message}</p>;
+  function savePreferences(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    preferences.mutate({
+      autoPrintSaleTicket: sales.autoPrintSaleTicket,
+      ...(issuanceEnabled && { autoInvoiceSales: sales.autoInvoiceSales }),
+    }, {
+      onSuccess: () => {
+        setSalesDraft(undefined);
+        void queryClient.invalidateQueries({ queryKey: checkoutKey });
+      },
+    });
   }
 
   return (
     <div className={styles.workspace}>
       <header className={styles.intro}>
         <span className={styles.introIcon}><ReceiptText aria-hidden="true" /></span>
-        <div>
-          <h2>Facturación electrónica</h2>
-          <p>{configuration?.businessName ?? "Configuración del negocio"}</p>
-        </div>
-        <span className={styles.status} data-enabled={checkoutStatus?.issuanceEnabled || undefined}>
-          {checkoutQuery.isPending ? "Consultando estado"
-            : checkoutQuery.isError ? "Estado sin confirmar"
-              : checkoutStatus?.issuanceEnabled ? "Emisión habilitada"
-                : checkoutStatus?.sandboxEnabled ? "Modo de prueba"
-                  : "Emisión desactivada"}
+        <div><h2>Facturación electrónica</h2></div>
+        <span className={styles.status} data-enabled={issuanceEnabled || undefined}>
+          {configuration.isPending ? "Consultando estado" : configuration.isError ? "Estado sin confirmar"
+            : issuanceEnabled ? "Activa" : permitted ? "Configuración pendiente" : "Desactivada"}
         </span>
-        {checkoutStatus?.sandboxEnabled && (
-          <p className={styles.sandboxHint}>Las facturas de prueba se emiten con la numeración asignada al sandbox.</p>
-        )}
       </header>
 
-      {loadError && (
+      {configuration.isError && (
         <div className={styles.loadError}>
-          <FormValidationAlert message={getErrorMessage(loadError, "No pudimos cargar la configuración.")} />
-          <AppButton variant="secondary" onClick={() => {
-            if (setupQuery.isError) void setupQuery.refetch();
-            if (configurationQuery.isError) void configurationQuery.refetch();
-          }}>Reintentar</AppButton>
+          <FormValidationAlert message="No pudimos cargar el estado de la facturación electrónica." />
+          <AppButton variant="secondary" onClick={() => void configuration.refetch()}>Reintentar</AppButton>
         </div>
       )}
 
-      <section className={styles.card}>
-        <div className={styles.cardHeader}>
-          <div>
-            <h3><FileCog aria-hidden="true" /> Habilitación y numeración DIAN</h3>
-            <p>Registra los datos de la resolución del negocio para preparar su facturación.</p>
-          </div>
-          <AppButton
-            disabled={!configuration}
-            variant="secondary"
-            startIcon={<FileCog aria-hidden="true" />}
-            onClick={() => openResolution()}
-          >
-            {resolution ? "Editar resolución" : "Configurar resolución"}
-          </AppButton>
-        </div>
-        <dl className={`${styles.resolutionGrid} ${styles.issuerGrid}`}>
-          <div><dt>Número de resolución</dt><dd>{resolution?.resolution || "Sin configurar"}</dd></div>
-          <div><dt>Próximo consecutivo registrado</dt><dd>{resolution ? `${resolution.prefix}${resolution.currentNumber}` : "—"}</dd></div>
-          <div><dt>Prefijo</dt><dd>{resolution?.prefix || "—"}</dd></div>
-          <div><dt>Rango autorizado registrado</dt><dd>{resolution ? `${resolution.startNumber} a ${resolution.endNumber}` : "—"}</dd></div>
-        </dl>
-        <div className={styles.range}>
-          <Info aria-hidden="true" />
-          <div>
-            <strong>{available === null
-              ? "Numeración pendiente"
-              : `${available.toLocaleString("es-CO")} ${available === 1 ? "consecutivo restante" : "consecutivos restantes"} en el rango registrado`}</strong>
-            <span>{available === null
-              ? "Guarda la resolución, el rango y el número desde el que comenzará la emisión."
-              : "Calculado con la numeración guardada en CashGo."}</span>
-          </div>
-        </div>
-        <details className={styles.habilitationDetails}>
-          <summary>
-            <FlaskConical aria-hidden="true" />
-            <span>TestSetId de la DIAN</span>
-            <span className={styles.setupLabel}>{setup?.testSetId ? "Guardado" : "Si aplica al proceso"}</span>
-            <ChevronDown aria-hidden="true" />
-          </summary>
-          <div className={styles.habilitationContent}>
-            <p>Completa este dato cuando el proceso de habilitación del negocio requiera un set de pruebas.</p>
-            <form className={styles.form} onSubmit={(event) => {
-              void save("dian", { testSetId: testSetId.trim() || null }, event);
-            }}>
-              <label className={styles.field} htmlFor="electronic-billing-test-set">
-                <span>Identificador del set de pruebas (TestSetId)</span>
-                <input
-                  autoCapitalize="none"
-                  autoComplete="off"
-                  disabled={!setup || updateSetup.isPending}
-                  id="electronic-billing-test-set"
-                  maxLength={36}
-                  placeholder="xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx"
-                  spellCheck={false}
-                  value={testSetId}
-                  onChange={(event) => setTestSetDraft(event.target.value)}
-                />
-                <small>Lo encuentras en el detalle del set de pruebas del portal de Habilitación.</small>
+      <section className={styles.card} aria-labelledby="dian-setup-heading">
+        <h3 id="dian-setup-heading"><FileCog aria-hidden="true" /> Habilitación de la DIAN</h3>
+        {data && !permitted && (
+          <p className={styles.notice}>La facturación electrónica está desactivada para este negocio. Solicita la habilitación al administrador de CashGo.</p>
+        )}
+        {permitted && (
+          <form className={styles.habilitationContent} onSubmit={submitNumbering}>
+            <div className={styles.testBuyerFields}>
+              <label className={styles.field}>
+                <span>Número de resolución</span>
+                <input inputMode="numeric" pattern="[0-9]{1,14}" maxLength={14} required={Boolean(numbering.next)} value={numbering.resolution}
+                  onChange={(event) => setNumberingDraft({ ...numbering, resolution: event.target.value })} />
+                <small>Lo encuentras en la autorización de numeración de la DIAN.</small>
               </label>
-              <AppButton
-                disabled={updateSetup.isPending || !setup || testSetId.trim() === (setup.testSetId ?? "")}
-                isLoading={updateSetup.isPending && updateSetup.variables?.testSetId !== undefined}
-                startIcon={<Save aria-hidden="true" />}
-                type="submit"
-              >Guardar TestSetId</AppButton>
-            </form>
-            {renderFeedback("dian")}
-          </div>
-        </details>
+              <label className={styles.field}>
+                <span>Próximo consecutivo</span>
+                <input inputMode="numeric" pattern="[1-9][0-9]{0,9}" maxLength={10} required={Boolean(numbering.resolution)} value={numbering.next}
+                  onChange={(event) => setNumberingDraft({ ...numbering, next: event.target.value })} />
+                <small>Si ya usabas ese prefijo, ingresa el número siguiente al último aceptado por la DIAN.</small>
+              </label>
+              <label className={styles.field}>
+                <span>TestSetId de la DIAN</span>
+                <input maxLength={36} autoComplete="off" spellCheck={false} value={numbering.testSetId}
+                  onChange={(event) => setNumberingDraft({ ...numbering, testSetId: event.target.value })} />
+                <small>Complétalo si tu habilitación en la DIAN requiere un set de pruebas.</small>
+              </label>
+            </div>
+            {resolution?.verified && (
+              <div className={styles.range}>
+                <Info aria-hidden="true" />
+                <div><strong>{resolution.remaining.toLocaleString("es-CO")} consecutivos disponibles en el rango autorizado</strong>
+                  <span>Próximo número en CashGo {resolution.prefix}{resolution.nextNumber}</span></div>
+              </div>
+            )}
+            {configure.isError && <FormValidationAlert message={getErrorMessage(configure.error, "No pudimos verificar la configuración.")} />}
+            {configure.data && <p role="status" className={configure.data.status === "ready" ? styles.success : styles.notice}>
+              {statusMessages[configure.data.status]}
+            </p>}
+            <div className={styles.actions}>
+              <AppButton type="submit" isLoading={configure.isPending} startIcon={<Save aria-hidden="true" />}>
+                Guardar y verificar
+              </AppButton>
+            </div>
+          </form>
+        )}
       </section>
 
-      <form className={styles.card} onSubmit={(event) => {
-        void save("sales", { autoPrintSaleTicket }, event);
-      }}>
+      <form className={styles.card} onSubmit={savePreferences}>
         <h3><Settings2 aria-hidden="true" /> Configuración de ventas</h3>
-        <div className={styles.toggleRow} data-unavailable>
+        <label className={styles.toggleRow} data-unavailable={!issuanceEnabled || undefined}>
           <span>
-            <strong><ReceiptText aria-hidden="true" /> Generar factura electrónica para todas las ventas</strong>
-            <small>Opción pendiente. Usa «Facturar electrónicamente» en caja cuando la emisión esté habilitada.</small>
+            <strong><ReceiptText aria-hidden="true" /> Generar factura electrónica para todas mis ventas</strong>
+            <small>Deja marcada la factura en Caja cuando la venta cumple los requisitos de emisión.</small>
           </span>
-          <input
-            aria-label="Generar factura electrónica para todas las ventas"
-            checked={false}
-            disabled
-            role="switch"
-            type="checkbox"
-          />
-        </div>
+          <input type="checkbox" role="switch" checked={issuanceEnabled && sales.autoInvoiceSales} disabled={!issuanceEnabled || preferences.isPending}
+            onChange={(event) => setSalesDraft({ ...sales, autoInvoiceSales: event.target.checked })} />
+        </label>
         <label className={styles.toggleRow}>
           <span>
             <strong><Printer aria-hidden="true" /> Imprimir ticket al registrar una venta</strong>
-            <small>Abre el diálogo de impresión cuando el servidor confirma la venta.</small>
+            <small>Abre el diálogo de impresión cuando se confirma la venta.</small>
           </span>
-          <input
-            aria-label="Imprimir ticket al registrar una venta"
-            checked={autoPrintSaleTicket}
-            disabled={!setup || updateSetup.isPending}
-            role="switch"
-            type="checkbox"
-            onChange={(event) => setPrintDraft(event.target.checked)}
-          />
+          <input type="checkbox" role="switch" checked={sales.autoPrintSaleTicket} disabled={!setup.data || preferences.isPending}
+            onChange={(event) => setSalesDraft({ ...sales, autoPrintSaleTicket: event.target.checked })} />
         </label>
+        {preferences.isError && <FormValidationAlert message={getErrorMessage(preferences.error, "No pudimos guardar las preferencias.")} />}
+        {setup.isError && <FormValidationAlert message="No pudimos cargar las preferencias de ventas." />}
+        {preferences.isSuccess && !changes && <p className={styles.success} role="status">Preferencias guardadas.</p>}
         <div className={styles.actions}>
-          {renderFeedback("sales")}
-          <AppButton
-            disabled={updateSetup.isPending || !setup || autoPrintSaleTicket === setup.autoPrintSaleTicket}
-            isLoading={updateSetup.isPending && updateSetup.variables?.autoPrintSaleTicket !== undefined}
-            startIcon={<Save aria-hidden="true" />}
-            type="submit"
-          >Guardar cambios</AppButton>
+          <AppButton type="submit" disabled={!setup.data || !changes} isLoading={preferences.isPending} startIcon={<Save aria-hidden="true" />}>
+            Guardar cambios
+          </AppButton>
         </div>
       </form>
-
-      <AlanubeProductionPanel
-        key={businessId}
-        businessId={businessId}
-        resolution={resolution}
-        onEditResolution={configuration ? openResolution : undefined}
-      />
-
-      <details className={`${styles.card} ${styles.habilitationDetails}`}>
-        <summary>
-          <Link2 aria-hidden="true" />
-          <span>Conexión con el proveedor y pruebas</span>
-          <ChevronDown aria-hidden="true" />
-        </summary>
-        <div className={styles.habilitationContent}>
-          <AlanubeConnectionPanel key={`alanube-${businessId}`} businessId={businessId} />
-          {checkoutStatus?.sandboxEnabled && (
-            <AlanubeSandboxCreditNumbering businessId={businessId} languageCode="es" />
-          )}
-          <AlegraConnectionPanel key={businessId} businessId={businessId} />
-          <DianHabilitationPanel
-            key={`dian-${businessId}`}
-            businessId={businessId}
-            testSetConfigured={Boolean(setup?.testSetId)}
-          />
-        </div>
-      </details>
-
-      <BillingConfigurationDrawer
-        businessId={businessId}
-        configuration={configuration}
-        isLoading={configurationQuery.isLoading}
-        isOpen={isResolutionOpen}
-        isSubmitting={updateConfiguration.isPending}
-        languageCode="es"
-        resolutionOnly
-        resolutionDraft={resolutionDraft}
-        onClose={() => setResolutionOpen(false)}
-        onSubmit={async (input) => {
-          await updateConfiguration.mutateAsync(input);
-          setResolutionOpen(false);
-        }}
-      />
     </div>
   );
 }

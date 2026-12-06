@@ -871,13 +871,6 @@ export function SalesHistoryDrawer({
               Ver factura electrónica
             </Link>
           )}
-          {fiscalAdjustment === 'SANDBOX' && (
-            <Link className={styles.secondaryButton} to={`${routePaths.billing}?sandboxSale=${selectedSale.id}`}>
-              <RotateCcw aria-hidden="true" />
-              <span><strong>Ver factura de prueba</strong><small>Consulta las notas crédito y gestiona devoluciones</small></span>
-            </Link>
-          )}
-
           {canManageReturns && !draftMode && selectedSale.status !== 'CANCELLED' && !fiscalAdjustment ? (
             <div className={styles.mainActions}>
               {selectedSale.accountReceivable &&

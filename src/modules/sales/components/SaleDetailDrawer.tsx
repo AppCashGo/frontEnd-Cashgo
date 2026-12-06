@@ -16,7 +16,6 @@ import { useEffect, useMemo, useState, type FormEvent } from 'react'
 import { Link } from 'react-router-dom'
 import { useAuthSessionStore } from '@/modules/auth/hooks/use-auth-session-store'
 import { getActiveBusinessRole } from '@/modules/auth/utils/get-active-business'
-import { AlanubeSandboxCreditNotes } from '@/modules/billing/components/AlanubeSandboxCreditNotes'
 import { useCurrentCashRegisterQuery } from '@/modules/cash-register/hooks/use-cash-register-query'
 import {
   createCustomerCollectionActivity,
@@ -34,7 +33,6 @@ import {
 import { routePaths } from '@/routes/route-paths'
 import { AppDrawer } from '@/shared/components/ui/AppDrawer'
 import { AppButton } from '@/shared/components/ui/AppButton'
-import { useAppTranslation } from '@/shared/i18n/use-app-translation'
 import { SearchableSelect } from '@/shared/components/ui/SearchableSelect'
 import {
   COLLECTED_PAYMENT_METHOD_OPTIONS,
@@ -81,12 +79,10 @@ export function SaleDetailDrawer({
   onCashSessionRequired,
 }: SaleDetailDrawerProps) {
   const queryClient = useQueryClient()
-  const { languageCode } = useAppTranslation()
   const businessName = useAuthSessionStore(
     (state) => state.user?.businessName ?? 'CashGo',
   )
   const userRole = useAuthSessionStore((state) => getActiveBusinessRole(state.user))
-  const businessId = useAuthSessionStore((state) => state.user?.businessId)
   const cashRegisterQuery = useCurrentCashRegisterQuery()
   const saleQuery = useSaleDetailQuery(saleId)
   const sale = saleQuery.data ?? null
@@ -100,7 +96,6 @@ export function SaleDetailDrawer({
   const [correctionMethod, setCorrectionMethod] = useState<CustomerPaymentMethod>('CASH')
   const [correctionReason, setCorrectionReason] = useState('')
   const [saleEditorMode, setSaleEditorMode] = useState<'edit' | 'return' | 'returnRemaining' | 'cancel' | null>(null)
-  const [fiscalAction, setFiscalAction] = useState<'RETURN' | 'CANCELLATION' | 'REMAINDER' | null>(null)
   const [isCreditCorrectionOpen, setCreditCorrectionOpen] = useState(false)
   const [creditCorrectionReason, setCreditCorrectionReason] = useState('')
   const [creditDueDate, setCreditDueDate] = useState('')
@@ -127,12 +122,10 @@ export function SaleDetailDrawer({
   const netTotal = isCancelled ? 0 : Math.max(0, (sale?.total ?? 0) - returnedTotal)
   const balance = isCancelled ? 0 : (sale?.accountReceivable?.balance ?? 0)
   const collected = Math.max(0, netTotal - balance)
-  const sandboxStatus = sale?.alanubeSandboxInvoice?.status
   const fiscalAdjustment = getSaleFiscalAdjustment(sale)
-  const requiresSandbox = fiscalAdjustment === 'SANDBOX'
-  const canStartSandbox = sandboxStatus === 'ACCEPTED' || sandboxStatus === 'ACCEPTED_WITH_OBSERVATIONS'
+  const hasRetiredTestInvoice = fiscalAdjustment === 'SANDBOX'
   const canAdjust = Boolean(sale && canManageSale && !isCancelled &&
-    fiscalAdjustment !== 'ELECTRONIC' && (!requiresSandbox || (canStartSandbox && businessId)))
+    !fiscalAdjustment)
   const hasReturnableItems = sale?.items.some((item) => item.quantity > item.returnedQuantity)
   const hasReturns = returnedTotal > 0
   const adjustmentLabel = isCancelled ? 'Anulada' : hasReturns
@@ -156,13 +149,12 @@ export function SaleDetailDrawer({
       sale.payments.length > 0 &&
       !sale.accountReceivable &&
       sale.returns.length === 0 &&
-      !requiresSandbox &&
+      !hasRetiredTestInvoice &&
       !sale.invoice,
   )
 
   useEffect(() => {
     setSaleEditorMode(null)
-    setFiscalAction(null)
     setCreditCorrectionOpen(false)
   }, [saleId])
 
@@ -479,7 +471,7 @@ export function SaleDetailDrawer({
                       </span>
                       <div className={styles.paymentAmountActions}>
                         <strong>{formatCurrency(payment.amount)}</strong>
-                        {canCorrectPayments && !isCancelled && !requiresSandbox ? (
+                        {canCorrectPayments && !isCancelled && !hasRetiredTestInvoice ? (
                           <AppButton
                             className={styles.correctPaymentButton}
                             size="sm"
@@ -688,22 +680,17 @@ export function SaleDetailDrawer({
             <section className={styles.section}>
               <h3 className={styles.sectionTitle}><Undo2 aria-hidden="true" /> Ajustar venta</h3>
               <p className={styles.muted}>
-                {requiresSandbox
-                  ? 'La devolución o anulación genera una nota crédito vinculada a la factura de prueba.'
-                  : 'CashGo registra el ajuste en el historial y actualiza caja e inventario.'}
+                CashGo registra el ajuste en el historial y actualiza caja e inventario.
               </p>
               <div className={styles.adjustmentActions}>
                 {hasReturnableItems && (
                   <AppButton startIcon={<Undo2 aria-hidden="true" />} variant="secondary"
-                    onClick={() => requiresSandbox ? setFiscalAction('RETURN') : setSaleEditorMode('return')}>
+                    onClick={() => setSaleEditorMode('return')}>
                     Devolver productos
                   </AppButton>
                 )}
                 <AppButton startIcon={<XCircle aria-hidden="true" />} variant="danger"
-                  onClick={() => {
-                    if (requiresSandbox) setFiscalAction(hasReturns ? 'REMAINDER' : 'CANCELLATION')
-                    else setSaleEditorMode(hasReturns ? 'returnRemaining' : 'cancel')
-                  }}>
+                  onClick={() => setSaleEditorMode(hasReturns ? 'returnRemaining' : 'cancel')}>
                   {hasReturns ? 'Devolver todo lo restante' : 'Anular venta'}
                 </AppButton>
               </div>
@@ -716,20 +703,6 @@ export function SaleDetailDrawer({
                 Consulta el estado de la factura en Facturación. Una devolución o anulación de una factura emitida requiere una nota crédito.
               </p>
             </section>
-          )}
-          {fiscalAction && businessId && requiresSandbox && canStartSandbox && (
-            <>
-              <AlanubeSandboxCreditNotes
-                key={`${sale.id}:${fiscalAction}`}
-                businessId={businessId}
-                saleId={Number(sale.id)}
-                languageCode={languageCode}
-                initialAction={fiscalAction}
-              />
-              <div className={styles.actions}>
-                <AppButton variant="secondary" onClick={() => setFiscalAction(null)}>Cerrar ajuste</AppButton>
-              </div>
-            </>
           )}
           <div className={styles.actions}>
             {canEditSale ? (
@@ -747,9 +720,6 @@ export function SaleDetailDrawer({
             {sale.customer ? <AppButton disabled={activeAction !== null} startIcon={<MessageCircle aria-hidden="true" />} variant="secondary" onClick={() => void handleDocument('share')}>Compartir</AppButton> : null}
             {balance > 0 && sale.accountReceivable ? <AppButton startIcon={<WalletCards aria-hidden="true" />} onClick={() => setPaymentOpen(true)}>Registrar abono</AppButton> : null}
             {sale.invoice ? <Link to={`${routePaths.billing}?invoice=${sale.invoice.id}`}><ReceiptText /> {sale.invoice.documentNumber}</Link> : null}
-            {sale.alanubeSandboxInvoice && (
-              <Link to={`${routePaths.billing}?sandboxSale=${sale.id}`}><ReceiptText /> Ver factura de prueba</Link>
-            )}
           </div>
         </div>
       ) : null}

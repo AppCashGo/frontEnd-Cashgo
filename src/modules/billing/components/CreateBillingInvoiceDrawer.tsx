@@ -153,7 +153,7 @@ export function CreateBillingInvoiceDrawer({
             startIcon={<ReceiptText aria-hidden="true" size={17} />}
             type="submit"
           >
-            {isAlegra
+            {isAlegra || isAlanube
               ? (isEnglish ? "Issue electronic invoice" : "Emitir factura electrónica")
               : isExternal ? (isEnglish ? "Link invoice" : "Vincular factura") : copy.createInvoiceSubmit}
           </AppButton>
@@ -198,7 +198,7 @@ export function CreateBillingInvoiceDrawer({
               </option>
               {canIssueWithAlanube && (
                 <option value="ALANUBE">
-                  {isEnglish ? "Electronic invoice via Alanube" : "Factura electrónica con Alanube"}
+                  {isEnglish ? "Electronic invoice" : "Factura electrónica"}
                 </option>
               )}
               {canIssueWithAlegra && (

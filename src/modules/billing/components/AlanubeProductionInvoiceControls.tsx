@@ -27,7 +27,7 @@ export function AlanubeProductionInvoiceControls({ invoice }: { invoice: Billing
 
   return (
     <section className={styles.section}>
-      <h4 className={styles.sectionTitle}>Factura electrónica · Alanube</h4>
+      <h4 className={styles.sectionTitle}>Factura electrónica</h4>
       {approved && invoice.cufe && (
         <>
           <a href={`https://catalogo-vpfe.dian.gov.co/document/searchqr?documentkey=${encodeURIComponent(invoice.cufe)}`}
@@ -36,9 +36,9 @@ export function AlanubeProductionInvoiceControls({ invoice }: { invoice: Billing
         </>
       )}
       {!approved && <p role="status">
-        {rejected ? "La DIAN rechazó la factura. Revisa el documento en Alanube."
+        {rejected ? "La DIAN rechazó la factura. Revisa el código de respuesta."
           : invoice.alanube?.invoiceId ? "La factura está pendiente de confirmación."
-            : "Alanube aún no confirmó la recepción. Puedes reenviar la solicitud original con el mismo consecutivo."}
+            : "La recepción aún está pendiente de confirmación. Puedes reenviar la solicitud original con el mismo consecutivo."}
       </p>}
       {invoice.alanube?.message && <p>Código DIAN {invoice.alanube.message}</p>}
       <div className={styles.actions}>

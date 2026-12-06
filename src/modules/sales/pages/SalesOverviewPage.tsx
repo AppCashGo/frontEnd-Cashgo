@@ -440,13 +440,6 @@ export function SalesOverviewPage() {
                       {sale.invoice ? (
                         <small>{sale.invoice.documentNumber}</small>
                       ) : null}
-                      {sale.sandboxInvoiceNumber && (
-                        <small>
-                          <a href={`${routePaths.billing}?sandboxSale=${sale.id}`}>
-                            {sale.sandboxInvoiceNumber}
-                          </a>
-                        </small>
-                      )}
                     </td>
                     <td role="cell" data-label="Cliente">
                       <span className={styles.customerCell}>

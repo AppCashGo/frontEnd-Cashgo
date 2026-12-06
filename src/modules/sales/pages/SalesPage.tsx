@@ -17,7 +17,7 @@ import { SalesHistoryDrawer } from '@/modules/sales/components/SalesHistoryDrawe
 import { RetailSalesWorkspace } from '@/modules/sales/components/RetailSalesWorkspace'
 import { RestaurantTablesWorkspace } from '@/modules/sales/components/RestaurantTablesWorkspace'
 import { CheckoutInvoiceOption } from '@/modules/sales/components/CheckoutInvoiceOption'
-import { getCheckoutInvoiceIssue, isInvoiceCashPaymentSupported, useCheckoutInvoice } from '@/modules/sales/hooks/use-checkout-invoice'
+import { getCheckoutInvoiceIssue, useCheckoutInvoice } from '@/modules/sales/hooks/use-checkout-invoice'
 import { SaleCartPanel } from '@/modules/sales/components/SaleCartPanel'
 import { SaleProductBrowser } from '@/modules/sales/components/SaleProductBrowser'
 import {
@@ -173,18 +173,12 @@ function StandardSalesPage() {
     checkoutInvoice.mode,
     isOnline,
     customersQuery.data?.find((customer) => customer.id === selectedCustomerId),
-    pendingBalance === 0 && paymentMethod === 'CASH' && discountTotal === 0 && taxTotal === 0 &&
-      cartItems.length > 0,
-    checkoutInvoice.alanubeEnabled,
-  ) ?? (checkoutInvoice.alanubeEnabled && (pendingBalance > 0 || !['CASH', 'TRANSFER'].includes(paymentMethod))
-    ? 'La emisión con Alanube admite ventas de contado en efectivo o transferencia bancaria.'
-    : checkoutInvoice.mode === 'sandbox' ? null : discountTotal > 0
-    ? 'La factura electrónica aún no admite ventas con descuento.'
-    : pendingBalance > 0 && (!dueDate || dueDate < getTodayDateInput())
-      ? 'Indica una fecha de vencimiento vigente para la venta a crédito.'
-      : pendingBalance === 0 && !isInvoiceCashPaymentSupported(paymentMethod)
-        ? 'Elige un medio de pago admitido para facturar esta venta.'
-        : null)
+  ) ?? (pendingBalance > 0 || !['CASH', 'TRANSFER'].includes(paymentMethod)
+    ? 'La factura electrónica está disponible para ventas de contado en efectivo o transferencia bancaria.'
+    : discountTotal > 0
+      ? 'La factura electrónica aún no admite ventas con descuento.'
+      : null)
+  const invoiceSelected = checkoutInvoice.isSelected(checkoutInvoiceIssue === null)
 
   function handleSearchChange(value: string) {
     startTransition(() => {
@@ -193,7 +187,7 @@ function StandardSalesPage() {
   }
 
   function resetCheckoutControls() {
-    checkoutInvoice.select(false)
+    checkoutInvoice.resetSelection()
     setSelectedCustomerId('')
     setPaymentMode('FULL')
     setPaymentMethod('CASH')
@@ -214,7 +208,7 @@ function StandardSalesPage() {
     clearCheckoutFeedback()
     setOfflineConfirmation(null)
 
-    if (checkoutInvoice.selected && checkoutInvoiceIssue) {
+    if (invoiceSelected && checkoutInvoiceIssue) {
       markCheckoutError(checkoutInvoiceIssue)
       return
     }
@@ -300,7 +294,7 @@ function StandardSalesPage() {
       resetCheckoutControls()
       setOfflineConfirmation(
         `La venta por ${formatCurrency(totalAmount)} quedó pendiente y se sincronizará automáticamente al recuperar internet.` +
-          (checkoutInvoice.selected && checkoutInvoice.mode === 'electronic'
+          (invoiceSelected && checkoutInvoice.mode === 'electronic'
             ? ' Solicita la factura desde Facturación después de sincronizar.'
             : ''),
       )
@@ -320,7 +314,7 @@ function StandardSalesPage() {
     try {
       const sale = await createSaleMutation.mutateAsync(saleInput)
 
-      if (checkoutInvoice.selected) checkoutInvoice.issue(sale.id)
+      if (invoiceSelected) checkoutInvoice.issue(sale.id)
       completeSale(sale)
       resetCheckoutControls()
     } catch (error) {
@@ -458,8 +452,7 @@ function StandardSalesPage() {
           completedSale={completedSale}
           checkoutInvoiceOption={
             <CheckoutInvoiceOption
-              checked={checkoutInvoice.selected}
-              sandbox={checkoutInvoice.mode === 'sandbox'}
+              checked={invoiceSelected}
               isSubmitting={createSaleMutation.isPending}
               reason={checkoutInvoiceIssue}
               onChange={checkoutInvoice.select}
@@ -489,7 +482,7 @@ function StandardSalesPage() {
           totalItems={totalItems}
           onClearCart={clearCart}
           onCustomerChange={(id) => {
-            checkoutInvoice.select(false)
+            checkoutInvoice.resetSelection()
             setSelectedCustomerId(id)
           }}
           onDecreaseQuantity={decreaseProductQuantity}

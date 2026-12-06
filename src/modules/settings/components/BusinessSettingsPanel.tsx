@@ -370,6 +370,19 @@ export function BusinessSettingsPanel({
               </label>
 
               <label className={styles.retailField}>
+                <span className={styles.retailLabel}>Nombre legal según el RUT</span>
+                <input
+                  aria-invalid={Boolean(errors.legalName)}
+                  className={styles.retailInput}
+                  disabled={isDisabled}
+                  placeholder="Nombre del titular o razón social"
+                  type="text"
+                  {...register('legalName')}
+                />
+                {errors.legalName && <span className={styles.errorMessage}>{errors.legalName.message}</span>}
+              </label>
+
+              <label className={styles.retailField}>
                 <span className={styles.retailLabel}>Número de documento</span>
                 <input
                   aria-invalid={Boolean(errors.taxId)}

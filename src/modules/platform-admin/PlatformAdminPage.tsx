@@ -13,7 +13,7 @@ import { SearchableSelect } from "@/shared/components/ui/SearchableSelect";
 import { getErrorMessage } from "@/shared/utils/get-error-message";
 import {
   listPlatformBusinessChanges,
-  authorizeAlanubeEmitter,
+  setElectronicBillingPermission,
   listPlatformBusinessEmployees,
   removePlatformBusinessEmployee,
   listPlatformBusinesses,
@@ -246,13 +246,14 @@ function BusinessEditor({ business, userId }: { business: PlatformBusiness; user
   const businessesKey = ["platform-businesses", userId];
   const changesKey = ["platform-business-changes", userId, business.id];
   const [draft, setDraft] = useState<CommercialSettings>(business.platformSettings ?? emptySettings);
-  const [emitterNit, setEmitterNit] = useState("");
-  const emitter = useMutation({
-    mutationFn: (nit: string) => authorizeAlanubeEmitter(business.id, nit),
-    onSuccess: (connection) => {
+  const electronicBilling = useMutation({
+    mutationFn: (enabled: boolean) => setElectronicBillingPermission(business.id, enabled),
+    onSuccess: ({ enabled }) => {
       queryClient.setQueryData<PlatformBusiness[]>(businessesKey, (list) =>
-        list?.map((item) => item.id === business.id ? { ...item, alanubeProductionConnection: connection } : item),
+        list?.map((item) => item.id === business.id ? { ...item, electronicBillingEnabled: enabled } : item),
       );
+      void queryClient.invalidateQueries({ queryKey: ["billing", "alanube-production", String(business.id)] });
+      void queryClient.invalidateQueries({ queryKey: ["checkout-invoice", String(business.id)] });
     },
   });
   const managed = Boolean(business.platformSettings?.managed);
@@ -350,28 +351,18 @@ function BusinessEditor({ business, userId }: { business: PlatformBusiness; user
         </div>
       </form>
       <div className={styles.history}>
-        <h3>Emisor electrónico · Alanube</h3>
-        {business.alanubeProductionConnection ? (
-          <p className={styles.secondary}>
-            NIT autorizado {business.alanubeProductionConnection.nit} · {business.alanubeProductionConnection.companyId ? "Vinculado" : "Pendiente de vincular"}
-          </p>
-        ) : (
-          <form className={styles.form} onSubmit={(event) => {
-            event.preventDefault();
-            if (/^\d{3,20}$/.test(emitterNit)) emitter.mutate(emitterNit);
-          }}>
-            <fieldset className={styles.fields} disabled={emitter.isPending}>
-              <label>
-                NIT del RUT verificado, sin dígito de verificación
-                <input inputMode="numeric" maxLength={20} pattern="[0-9]{3,20}" required value={emitterNit} onChange={(event) => setEmitterNit(event.target.value)} />
-              </label>
-            </fieldset>
-            {emitter.isError && <p className={styles.error} role="alert">{getErrorMessage(emitter.error, "No pudimos autorizar el emisor.")}</p>}
-            <div className={styles.actions}>
-              <AppButton type="submit" variant="secondary" isLoading={emitter.isPending}>Autorizar NIT</AppButton>
-            </div>
-          </form>
-        )}
+        <label className={styles.checkbox}>
+          <input
+            type="checkbox"
+            role="switch"
+            checked={business.electronicBillingEnabled ?? false}
+            disabled={electronicBilling.isPending}
+            onChange={(event) => electronicBilling.mutate(event.target.checked)}
+          />
+          <strong>Facturación electrónica</strong>
+        </label>
+        <p className={styles.secondary}>Permite que el negocio complete su habilitación DIAN y emita facturas desde CashGo.</p>
+        {electronicBilling.isError && <p className={styles.error} role="alert">{getErrorMessage(electronicBilling.error, "No pudimos actualizar el permiso.")}</p>}
       </div>
       {ownerInvitation ? (
         <div className={styles.history}>

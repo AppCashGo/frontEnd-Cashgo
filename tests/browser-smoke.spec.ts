@@ -1,5 +1,4 @@
 import { expect, type APIRequestContext, type Page, test } from "@playwright/test";
-import { strToU8, zipSync } from "fflate";
 
 test.setTimeout(90_000);
 
@@ -559,83 +558,33 @@ test("clears sales filters without changing the selected period", async ({
   await expect(week).toHaveAttribute("aria-pressed", "true");
 });
 
-test("previews an invoice and a credit note inside the Alanube drawer", async ({
-  page,
-  request,
-}) => {
-  await loginWithDevelopmentAccount(page, request);
-  await page.setContent("<h1>Factura de prueba</h1>");
-  const invoicePdf = await page.pdf();
-  await page.setContent("<h1>Nota crédito de prueba</h1>");
-  const notePdf = await page.pdf();
+test("uses production billing when opening an old testing link", async ({ page, request }) => {
+  const session = await loginWithDevelopmentAccount(page, request);
+  const headers = authHeaders(session);
+  expect((await request.get(apiUrl("/billing/alanube/sandbox/invoices"), { headers })).status()).toBe(404);
+  expect((await request.post(apiUrl("/billing/alanube/sandbox/checkout/sales/901234"), { headers })).status()).toBe(404);
+  expect((await request.post(apiUrl("/billing/dian-habilitation/buyers"), { headers })).status()).toBe(404);
+  expect((await request.get(apiUrl("/billing/alanube/production"), { headers })).ok()).toBe(true);
 
-  const saleId = 901234;
-  const number = "SETP901234";
-  const noteNumber = "NC901234";
-  const paths = "**/api/billing/alanube/sandbox/invoices";
-  const xml = strToU8("<Document />");
-  let showInvoicePdf = true;
+  const legacyCalls: string[] = [];
+  page.on("request", (call) => {
+    if (/\/billing\/(alanube\/sandbox|dian-habilitation)/.test(call.url())) {
+      legacyCalls.push(call.url());
+    }
+  });
 
-  await page.route(paths, (route) => route.fulfill({ json: {
-    enabled: true,
-    invoices: [{
-      saleId, number, saleNumber: "SAL-901234", customer: null,
-      status: "ACCEPTED", reference: "fixture", providerCode: null,
-      createdAt: "2026-12-04T10:00:00Z", total: 1200,
-      creditedTotal: 1200, balance: 0, adjustment: "CANCELLED", canRetry: false,
-    }],
-  } }));
-  await page.route(`${paths}/${saleId}/credit-notes`, (route) => route.fulfill({ json: {
-    configured: true, issuanceEnabled: false, canCancel: false, lines: [],
-    notes: [{
-      id: 7, number: noteNumber, kind: "CANCELLATION", reason: "Prueba",
-      status: "ACCEPTED", total: 1200, reference: "note-fixture",
-      providerCode: null, canRetry: false, appliedAt: "2026-12-04T10:00:00Z",
-    }],
-  } }));
-  await page.route(`${paths}/${saleId}/download`, (route) => route.fulfill({
-    contentType: "application/zip",
-    body: Buffer.from(zipSync(showInvoicePdf
-      ? { [`${number}.pdf`]: invoicePdf, [`${number}.xml`]: xml }
-      : { [`${number}.xml`]: xml })),
-  }));
-  await page.route(`${paths}/${saleId}/credit-notes/7/download`, (route) => route.fulfill({
-    contentType: "application/zip",
-    body: Buffer.from(zipSync({ [`${noteNumber}.pdf`]: notePdf, [`${noteNumber}.xml`]: xml })),
-  }));
-
-  await page.goto(`/billing?sandboxSale=${saleId}`);
-  const drawer = page.getByRole("dialog", { name: number });
-  const invoiceButton = drawer.getByRole("button", { name: "Ver factura", exact: true });
-  const goBack = drawer.getByRole("button", { name: "Volver al detalle" });
-
-  await invoiceButton.click();
-  await expect(drawer.getByTitle(`Factura ${number}`)).toHaveAttribute("src", /^blob:/);
-  const attachment = page.waitForEvent("download");
-  await drawer.getByRole("link", { name: "Descargar PDF" }).click();
-  expect((await attachment).suggestedFilename()).toBe(`${number}.pdf`);
-  await goBack.click();
-  await expect(invoiceButton).toBeFocused();
-  await expect(drawer.getByRole("button", { name: "Descargar factura (PDF y XML)" })).toBeVisible();
-
-  await page.setViewportSize({ width: 390, height: 844 });
-  await drawer.getByRole("button", { name: "Notas crédito y devoluciones" }).click();
-  await drawer.getByRole("button", { name: "Ver PDF", exact: true }).click();
-  await expect(drawer.getByTitle(`Nota crédito ${noteNumber}`)).toHaveAttribute("src", /^blob:/);
-  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
-  await goBack.click();
-  await expect(drawer.getByRole("button", { name: "Descargar nota crédito (PDF y XML)" })).toBeVisible();
-
-  showInvoicePdf = false;
-  await invoiceButton.click();
-  await expect(drawer.getByRole("alert")).toContainText("No pudimos mostrar este PDF");
-  await goBack.click();
-  await expect(drawer.getByRole("button", { name: "Descargar factura (PDF y XML)" })).toBeVisible();
-  await drawer.getByRole("button", { name: "Cerrar panel" }).click();
-  const billingViews = page.getByRole("group", { name: "Vistas de facturación" });
-  await expect(billingViews.getByRole("button", { name: "Pruebas de Alanube" })).toHaveAttribute("aria-pressed", "true");
-  await billingViews.getByRole("button", { name: "Documentos", exact: true }).click();
+  await page.goto("/billing?sandboxSale=901234");
   await expect(page.getByRole("heading", { name: "Resumen de facturación" })).toBeVisible();
+  await expect(page.getByRole("group", { name: "Vistas de facturación" })).toHaveCount(0);
+
+  await page.route("**/api/billing/alanube/production", (route) => route.fulfill({
+    json: { available: true, permitted: true, issuanceEnabled: false, autoInvoiceSales: false, testSetId: null, resolution: null },
+  }));
+  await page.goto("/settings?tab=billing");
+  const dian = page.getByRole("region", { name: "Habilitación de la DIAN" });
+  await expect(dian.getByLabel("TestSetId de la DIAN", { exact: false })).toBeVisible();
+  await expect(dian.getByRole("button", { name: "Guardar y verificar" })).toBeVisible();
+  expect(legacyCalls).toEqual([]);
 });
 
 test("loads the operational sales summary and opens the existing POS", async ({

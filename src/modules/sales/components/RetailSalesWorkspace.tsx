@@ -64,7 +64,7 @@ import { useSaleCart } from '@/modules/sales/hooks/use-sale-cart'
 import { SalesHistoryDrawer } from '@/modules/sales/components/SalesHistoryDrawer'
 import { SalesBusinessMark, SalesPaymentIcon, SalesProductPhoto } from '@/modules/sales/components/SalesVisuals'
 import { CheckoutInvoiceOption } from '@/modules/sales/components/CheckoutInvoiceOption'
-import { getCheckoutInvoiceIssue, isInvoiceCashPaymentSupported, useCheckoutInvoice, type CheckoutInvoiceProgress } from '@/modules/sales/hooks/use-checkout-invoice'
+import { getCheckoutInvoiceIssue, useCheckoutInvoice, type CheckoutInvoiceProgress } from '@/modules/sales/hooks/use-checkout-invoice'
 import { SaleCompletionActions } from '@/modules/sales/components/SaleCompletionActions'
 import { OfflineSalesQueuePanel } from '@/modules/sales/components/OfflineSalesQueuePanel'
 import { SaleQuantityInput } from '@/modules/sales/components/SaleQuantityInput'
@@ -1713,23 +1713,16 @@ export function RetailSalesWorkspace() {
     checkoutInvoice.mode,
     isOnline,
     customers.find((customer) => customer.id === selectedCustomerId),
-    settlement === 'PAID' && paymentOption === 'CASH' && !usesSplitPayments &&
-      discountTotal === 0 && cartItems.length > 0 &&
-      cartItems.every(({ product }) => !product.taxRate),
-    checkoutInvoice.alanubeEnabled,
-  ) ?? (checkoutInvoice.alanubeEnabled && (settlement !== 'PAID' || usesSplitPayments || !['CASH', 'TRANSFER'].includes(paymentOption))
-    ? 'La emisión con Alanube admite ventas de contado en efectivo o transferencia bancaria.'
-    : checkoutInvoice.mode === 'sandbox' ? null : discountTotal > 0
-    ? 'La factura electrónica aún no admite ventas con descuento.'
-    : settlement === 'CREDIT' && (!creditDueDate || creditDueDate < getTodayDateInput())
-      ? 'Indica una fecha de vencimiento vigente para la venta a crédito.'
-      : settlement === 'PAID' && (usesSplitPayments || !isInvoiceCashPaymentSupported(paymentOption))
-        ? 'Usa un solo medio de pago admitido para facturar esta venta.'
-        : null)
+  ) ?? (settlement !== 'PAID' || usesSplitPayments || !['CASH', 'TRANSFER'].includes(paymentOption)
+    ? 'La factura electrónica está disponible para ventas de contado en efectivo o transferencia bancaria.'
+    : discountTotal > 0
+      ? 'La factura electrónica aún no admite ventas con descuento.'
+      : null)
+  const invoiceSelected = checkoutInvoice.isSelected(checkoutInvoiceIssue === null)
 
   function resetPaymentStep() {
     setMobileCartOpen(false)
-    checkoutInvoice.select(false)
+    checkoutInvoice.resetSelection()
     setSelectedCustomerId('')
     setSettlement('PAID')
     setDiscountOpen(false)
@@ -2152,7 +2145,7 @@ export function RetailSalesWorkspace() {
   }
 
   async function handleCatalogSaleSubmit() {
-    if (checkoutInvoice.selected && checkoutInvoiceIssue) {
+    if (invoiceSelected && checkoutInvoiceIssue) {
       markCheckoutError(checkoutInvoiceIssue)
       return
     }
@@ -2188,7 +2181,7 @@ export function RetailSalesWorkspace() {
     clearCheckoutFeedback()
     setOfflineConfirmation(null)
 
-    if (checkoutInvoice.selected && checkoutInvoiceIssue) {
+    if (invoiceSelected && checkoutInvoiceIssue) {
       setChangeModalOpen(false)
       markCheckoutError(checkoutInvoiceIssue)
       return
@@ -2331,7 +2324,7 @@ export function RetailSalesWorkspace() {
       setChangeModalOpen(false)
       setOfflineConfirmation(
         `La venta por ${formatCurrency(totalAmount)} quedó guardada y se sincronizará automáticamente.` +
-          (checkoutInvoice.selected && checkoutInvoice.mode === 'electronic'
+          (invoiceSelected && checkoutInvoice.mode === 'electronic'
             ? ' Solicita la factura desde Facturación después de sincronizar.'
             : ''),
       )
@@ -2351,7 +2344,7 @@ export function RetailSalesWorkspace() {
     try {
       const sale = await createSaleMutation.mutateAsync(saleInput)
 
-      if (checkoutInvoice.selected) checkoutInvoice.issue(sale.id)
+      if (invoiceSelected) checkoutInvoice.issue(sale.id)
       completeSale(sale)
       setActiveHeldSaleId(null)
       if (saleCompletionSoundEnabled) {
@@ -3380,7 +3373,7 @@ export function RetailSalesWorkspace() {
                                   return
                                 }
 
-                                checkoutInvoice.select(false)
+                                checkoutInvoice.resetSelection()
                                 setSelectedCustomerId(event.target.value)
                               }}
                             >
@@ -3523,8 +3516,7 @@ export function RetailSalesWorkspace() {
                       )}
 
                       <CheckoutInvoiceOption
-                        checked={checkoutInvoice.selected}
-                        sandbox={checkoutInvoice.mode === 'sandbox'}
+                        checked={invoiceSelected}
                         isSubmitting={createSaleMutation.isPending}
                         reason={checkoutInvoiceIssue}
                         onChange={checkoutInvoice.select}

@@ -1,4 +1,4 @@
-import { useSearchParams } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { useAuthSessionStore } from "@/modules/auth/hooks/use-auth-session-store";
 import { getAlanubeProductionConfiguration } from "@/modules/billing/services/alanube-connection-api";
@@ -8,8 +8,6 @@ import workspaceVisual from "@/shared/components/retail/WorkspaceVisual.module.c
 import { SearchableSelect } from "@/shared/components/ui/SearchableSelect";
 import { useDeferredValue, useMemo, useState } from "react";
 import { Download, FileCog, ReceiptText } from "lucide-react";
-import { AlanubeSandboxInvoiceList } from "@/modules/billing/components/AlanubeSandboxInvoiceList";
-import { BillingConfigurationDrawer } from "@/modules/billing/components/BillingConfigurationDrawer";
 import { BillingDocumentDrawer } from "@/modules/billing/components/BillingDocumentDrawer";
 import { CreateBillingInvoiceDrawer } from "@/modules/billing/components/CreateBillingInvoiceDrawer";
 import {
@@ -27,11 +25,9 @@ import {
   useCreateBillingInvoiceMutation,
   useDownloadBillingReceiptMutation,
   useDownloadBillingReportMutation,
-  useUpdateBillingConfigurationMutation,
 } from "@/modules/billing/hooks/use-billing-query";
 import type {
   BillingCollectionInput,
-  BillingConfigurationInput,
   BillingDocumentStatus,
   BillingDocumentStatusFilter,
   BillingInvoiceStatus,
@@ -114,23 +110,9 @@ export function BillingPage() {
   const [fromDate, setFromDate] = useState("");
   const [toDate, setToDate] = useState("");
   const [activeDocumentId, setSelectedDocumentId] = useState<string | null>(null);
-  const [isConfigurationOpen, setIsConfigurationOpen] = useState(false);
   const [isCreateInvoiceOpen, setIsCreateInvoiceOpen] = useState(false);
   const [params, setParams] = useSearchParams();
-  const isSandboxView = params.get("view") === "sandbox" || params.has("sandboxSale");
-
-  function showBillingView(sandbox: boolean) {
-    setParams((current) => {
-      const next = new URLSearchParams(current);
-      if (sandbox) next.set("view", "sandbox");
-      else {
-        next.delete("view");
-        next.delete("sandboxSale");
-      }
-      return next;
-    });
-  }
-
+  const navigate = useNavigate();
   const linkedInvoiceId = params.get("invoice");
   const selectedDocumentId = activeDocumentId ?? (linkedInvoiceId && /^[1-9]\d{0,9}$/.test(linkedInvoiceId) ? linkedInvoiceId : null);
   const saleForInvoice = params.get("sale")?.trim().slice(0, 40) || "";
@@ -153,14 +135,13 @@ export function BillingPage() {
   const customersQuery = useCustomersQuery();
   const currentCashRegisterQuery = useCurrentCashRegisterQuery();
   const collectMutation = useCollectBillingDocumentMutation();
-  const updateConfigurationMutation = useUpdateBillingConfigurationMutation();
   const user = useAuthSessionStore((state) => state.user);
   const businessId = user?.businessId ?? "";
   const canManageAlegra = user?.role === "OWNER" || user?.role === "ADMIN";
   const alegraConfiguration = useQuery({
     queryKey: ["billing", "alegra", businessId],
     queryFn: () => getAlegraConnectionConfiguration(businessId),
-    enabled: Boolean(businessId && canManageAlegra),
+    enabled: import.meta.env.DEV && Boolean(businessId && canManageAlegra),
     retry: false,
   });
   const alanubeConfiguration = useQuery({
@@ -260,11 +241,6 @@ export function BillingPage() {
     });
   }
 
-  async function handleSaveConfiguration(input: BillingConfigurationInput) {
-    await updateConfigurationMutation.mutateAsync(input);
-    setIsConfigurationOpen(false);
-  }
-
   function closeCreateInvoice() {
     setIsCreateInvoiceOpen(false);
     if (saleForInvoice) {
@@ -295,7 +271,7 @@ export function BillingPage() {
           <button
             className={`${retailStyles.buttonOutline} ${styles.configurationButton}`}
             type="button"
-            onClick={() => setIsConfigurationOpen(true)}
+            onClick={() => navigate("/settings?tab=billing")}
           >
             <FileCog />
             {copy.configureButton}
@@ -319,25 +295,7 @@ export function BillingPage() {
         </div>
       </section>
 
-      <div className={styles.billingNav} role="group" aria-label={isEnglish ? "Billing views" : "Vistas de facturación"}>
-        <button aria-pressed={!isSandboxView} type="button" onClick={() => showBillingView(false)}>
-          <ReceiptText aria-hidden="true" /> {isEnglish ? "Documents" : "Documentos"}
-        </button>
-        <button aria-pressed={isSandboxView} type="button" onClick={() => showBillingView(true)}>
-          <FileCog aria-hidden="true" /> {isEnglish ? "Alanube sandbox" : "Pruebas de Alanube"}
-        </button>
-      </div>
-
-      <div hidden={!isSandboxView}>
-        <AlanubeSandboxInvoiceList
-          key={businessId}
-          businessId={businessId}
-          languageCode={languageCode}
-          showUnavailable={isSandboxView}
-          onConfigure={canManageAlegra ? () => setIsConfigurationOpen(true) : undefined}
-        />
-      </div>
-      <div hidden={isSandboxView}>
+      <div>
         <div className={styles.billingWork}>
           <section className={styles.billingInsights} aria-labelledby="billing-summary-heading">
             <section className={styles.billingRollup}>
@@ -638,17 +596,6 @@ export function BillingPage() {
           </div>
         </div>
       </div>
-
-      <BillingConfigurationDrawer
-        businessId={businessId}
-        configuration={configuration}
-        isLoading={billingConfigurationQuery.isLoading}
-        isOpen={isConfigurationOpen}
-        isSubmitting={updateConfigurationMutation.isPending}
-        languageCode={languageCode}
-        onClose={() => setIsConfigurationOpen(false)}
-        onSubmit={handleSaveConfiguration}
-      />
 
       <CreateBillingInvoiceDrawer
         key={saleForInvoice || "create-invoice"}

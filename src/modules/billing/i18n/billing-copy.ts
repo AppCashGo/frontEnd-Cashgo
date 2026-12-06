@@ -1,4 +1,3 @@
-import type { AlanubeSandboxInvoice } from "../services/alanube-connection-api";
 import type { CashRegisterPaymentMethod } from "@/modules/cash-register/types/cash-register";
 import type {
   BillingDocumentStatus,
@@ -421,18 +420,4 @@ export function getBillingInvoiceStatusLabel(
   languageCode: AppLanguageCode,
 ) {
   return invoiceStatusLabels[languageCode][status];
-}
-
-const alanubeStatusLabels = {
-  PENDING: { es: "Pendiente de confirmación", en: "Awaiting confirmation" },
-  ACCEPTED: { es: "Aceptada por la DIAN", en: "Accepted by DIAN" },
-  ACCEPTED_WITH_OBSERVATIONS: { es: "Aceptada con observaciones", en: "Accepted with observations" },
-  REJECTED: { es: "Rechazada", en: "Rejected" },
-} as const;
-
-export function getAlanubeSandboxInvoiceStatusLabel(
-  status: AlanubeSandboxInvoice["status"],
-  languageCode: AppLanguageCode = "es",
-) {
-  return alanubeStatusLabels[status][languageCode === "en" ? "en" : "es"];
 }
