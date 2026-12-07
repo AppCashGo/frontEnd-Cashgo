@@ -14,6 +14,10 @@ Se recorrió el router local con Chromium en 1440 y 390 px. El recorrido utiliz�
 
 La base utiliza los tokens de `src/shared/styles/global.css`, la cabecera reutilizable de `WorkspaceVisual`, `RetailTableShell` y los paneles compartidos. Las vistas que comparten estos componentes reciben las mejoras de foco y espaciado. La navegación móvil oculta del teclado la barra lateral cerrada. Clientes y Proveedores usan los mismos accesos por sección. Las preferencias de movimiento reducido se conservan en los paneles e indicadores.
 
+Administración CashGo usa el ancho disponible para la cabecera, el listado de empresas y la ficha comercial. La navegación de restaurante y la navegación genérica también usan todo el ancho del área principal, con los márgenes del contenedor común. Las pantallas públicas y los paneles flotantes conservan sus propios tamaños.
+
+Se verificó el ancho y el desbordamiento horizontal de 17 rutas principales del comercio en 390, 768 y 1920 px. Se comprobó Configuraciones en negocios de restaurante y de navegación genérica en 390 y 1920 px, y Administración CashGo con datos simulados en 320 y 1920 px.
+
 ## Hojas de cálculo
 
 | Rutas | Archivo | Revisión |

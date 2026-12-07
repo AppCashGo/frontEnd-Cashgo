@@ -40,14 +40,11 @@
 }
 
 .mainInner {
-  width: min(100%, 1480px);
-  margin: 0 auto;
+  min-width: 0;
 }
 
 .mainInnerRetail {
-  width: 100%;
   min-height: 100%;
-  margin: 0;
 }
 
 @media (max-width: 760px) {

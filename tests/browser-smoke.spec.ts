@@ -2543,15 +2543,25 @@ test("renders core retail routes across desktop, tablet and mobile widths", asyn
   const viewports = [
     { width: 390, height: 844 },
     { width: 768, height: 1024 },
-    { width: 1366, height: 768 },
+    { width: 1920, height: 950 },
   ];
   const routes = [
+    { path: "/dashboard", heading: "Tu negocio hoy" },
+    { path: "/products", heading: "Productos" },
     { path: "/sales", heading: "Ventas" },
     { path: "/sales/new", heading: "Punto de venta" },
     { path: "/inventory", heading: "Inventario" },
+    { path: "/inventory/purchase-orders", heading: "Abastecimiento" },
     { path: "/billing", heading: "Facturación" },
+    { path: "/quotes", heading: "Cotizaciones" },
+    { path: "/deliveries", heading: "Domicilios" },
+    { path: "/cash-register", heading: "Caja" },
+    { path: "/expenses", heading: "Gastos" },
     { path: "/customers", heading: "Clientes" },
+    { path: "/suppliers", heading: "Proveedores" },
+    { path: "/employees", heading: "Empleados" },
     { path: "/movements", heading: "Movimientos" },
+    { path: "/reports", heading: "Estadísticas" },
     { path: "/settings", heading: "Configuraciones" },
   ];
 
@@ -2570,6 +2580,11 @@ test("renders core retail routes across desktop, tablet and mobile widths", asyn
       const heading = page.getByRole("heading", { level: 1 });
       await expect(heading).toBeVisible();
       await expect(heading).toContainText(route.heading);
+      const width = await page.locator('main[tabindex="-1"] > div > :first-child').first().evaluate((workspace) => {
+        return workspace.getBoundingClientRect().width / workspace.parentElement!.getBoundingClientRect().width;
+      });
+      expect(width, route.path).toBeGreaterThanOrEqual(0.96);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth), route.path).toBeLessThanOrEqual(viewport.width + 1);
       const sections = sectionOrder[route.path];
       if (sections) {
         const [summaryName, listName] = sections;
@@ -2586,6 +2601,35 @@ test("renders core retail routes across desktop, tablet and mobile widths", asyn
   }
 
   expect(browserErrors).toEqual([]);
+});
+
+test("uses the full workspace in restaurants and businesses with generic navigation", async ({ page, request }) => {
+  const session = await loginWithDevelopmentAccount(page, request);
+  const user = session.user as { businessId: string; businesses: { id: string }[] };
+  for (const businessCategory of ["restaurant_fast_food", "marketing_advertising"]) {
+    await page.unroute("**/api/auth/me");
+    await page.route("**/api/auth/me", (route) => route.fulfill({ json: {
+      ...user,
+      businessCategory,
+      businesses: user.businesses.map((business) => String(business.id) === String(user.businessId)
+        ? { ...business, businessCategory } : business),
+    } }));
+    for (const width of [1920, 390]) {
+      await page.setViewportSize({ width, height: 950 });
+      await page.goto("/settings");
+      await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+      // General and restaurant navigation use the settings page without retail tabs.
+      await expect(page.getByRole("tablist", { name: "Secciones de configuración" })).toHaveCount(0);
+      const main = page.locator('main[tabindex="-1"]').first();
+      const inset = await main.evaluate((element) => {
+        const workspace = element.firstElementChild!;
+        const styles = getComputedStyle(element);
+        return element.clientWidth - parseFloat(styles.paddingLeft) - parseFloat(styles.paddingRight) - workspace.getBoundingClientRect().width;
+      });
+      expect(Math.abs(inset), businessCategory).toBeLessThanOrEqual(1);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width + 1);
+    }
+  }
 });
 
 test("keeps every inventory workspace responsive without page overflow", async ({
@@ -2997,9 +3041,19 @@ test("lets a platform admin find a mock business and reach its mobile editor", a
     _count: { memberships: 1 }, platformSettings: null, ownerInvitations: [],
   }] }));
   await page.route("**/api/platform-admin/businesses/9001/*", (route) => route.fulfill({ json: [] }));
+  await page.setViewportSize({ width: 1920, height: 950 });
   await page.goto("/platform-admin");
   await expect(page.getByRole("heading", { name: "Administración CashGo" })).toBeVisible();
   await expect(page.getByRole("searchbox", { name: "Buscar empresa" })).toBeVisible();
+  const header = page.locator("header").filter({ has: page.getByRole("heading", { name: "Administración CashGo" }) });
+  const headerWidth = (await header.boundingBox())!.width;
+  await page.getByRole("button", { name: /Comercio de prueba/ }).click();
+  const list = page.getByRole("region", { name: "Empresas", exact: true });
+  const detail = page.getByRole("region", { name: "Ficha comercial de la empresa" });
+  const listBox = (await list.boundingBox())!;
+  const detailBox = (await detail.boundingBox())!;
+  expect(headerWidth).toBeGreaterThan(1920 * 0.95);
+  expect(detailBox.x + detailBox.width - listBox.x).toBeGreaterThan(headerWidth * 0.95);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   await page.setViewportSize({ width: 320, height: 700 });
   await page.getByRole("searchbox", { name: "Buscar empresa" }).fill("9001");

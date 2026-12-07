@@ -453,9 +453,7 @@ export function PlatformAdminPage() {
   return (
     <main className={styles.page}>
       <RetailPageLayout
-        className={workspaceVisual.managementPage}
-        bodyClassName={workspaceVisual.managementBody}
-        headerClassName={`${workspaceVisual.hero} ${workspaceVisual.managementHeader}`}
+        headerClassName={workspaceVisual.hero}
         title={<span className={styles.workspaceTitle}><ShieldCheck aria-hidden="true" /> Administración CashGo</span>}
         meta="Empresas y condiciones comerciales"
         actions={<Link className={styles.backLink} to="/"><ArrowLeft aria-hidden="true" /> Volver a mi negocio</Link>}

@@ -1,6 +1,6 @@
 .page {
   min-height: 100dvh;
-  padding-block: var(--ui-control-padding);
+  padding: var(--ui-control-padding) clamp(0.75rem, 2vw, 1.5rem);
   background: var(--ui-canvas);
   color: var(--ui-text);
 }
