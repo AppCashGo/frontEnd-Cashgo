@@ -67,7 +67,7 @@ export function CashRegisterReportDrawer({
     <CashRegisterRetailDrawer
       isOpen={isOpen}
       title="Descargar reporte"
-      description="Exporta los movimientos visibles o el histórico de cierres en formato CSV."
+      description="Exporta los movimientos o el histórico de cierres en Excel."
       onClose={onClose}
       footer={
         <button

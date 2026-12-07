@@ -30,7 +30,7 @@ import { getProductAvailabilityLabel } from '@/modules/products/utils/product-sa
 import { getErrorMessage } from '@/shared/utils/get-error-message'
 import { formatCurrency } from '@/shared/utils/format-currency'
 import { formatDateTime } from '@/shared/utils/format-date-time'
-import { downloadBlobFile } from '@/shared/utils/download-blob-file'
+import { downloadWorkbook } from '@/shared/utils/download-workbook'
 import styles from './BakeryDailyOperationsPanel.module.css'
 
 type Operation = 'PLAN' | 'PRODUCTION' | 'WASTE' | 'RECIPES' | 'CLOSE' | 'COSTS'
@@ -77,11 +77,6 @@ function getMovementBusinessDate(value: string) {
   }).format(new Date(value))
 }
 
-function escapeCsv(value: string | number) {
-  const normalized = String(value).replace(/"/g, '""')
-  return /[",\n]/.test(normalized) ? `"${normalized}"` : normalized
-}
-
 function getAuthorizedOperation(requested: Operation, canManageInventory: boolean, canOperateBakery: boolean): Operation {
   if ((requested === 'PRODUCTION' || requested === 'WASTE') && !canOperateBakery) return 'PLAN'
   if (requested === 'RECIPES' && !canManageInventory) return 'PLAN'
@@ -118,6 +113,8 @@ export function BakeryDailyOperationsPanel({ canManageInventory, canOperateBaker
   const [quantities, setQuantities] = useState<Record<string, string>>({})
   const [reason, setReason] = useState('')
   const [feedback, setFeedback] = useState<string | null>(null)
+  const [isExportingClose, setIsExportingClose] = useState(false)
+  const [closeExportError, setCloseExportError] = useState<string | null>(null)
   const [recipeProductId, setRecipeProductId] = useState<string | null>(null)
   const [closeDate, setCloseDate] = useState(getBusinessDate)
   const [costHistoryDays, setCostHistoryDays] = useState(7)
@@ -170,26 +167,29 @@ export function BakeryDailyOperationsPanel({ canManageInventory, canOperateBaker
     selectOperation('PRODUCTION')
   }
 
-  function downloadDailyClose() {
+  async function downloadDailyClose() {
     const summary = dailySummaryQuery.data
     if (!summary) return
-    const rows = [
-      ['Producto', 'Producido', 'Vendido', 'Devuelto', 'Merma', 'Existencia final', 'Balance', 'Estado'],
-      ...summary.products.map((product) => [
-        product.name,
-        product.produced,
-        product.sold,
-        product.returned,
-        product.waste,
-        product.stock,
-        product.netDailyFlow,
-        product.status,
-      ]),
-      [],
-      ['Totales', summary.totals.produced, summary.totals.sold, summary.totals.returned, summary.totals.waste, '', summary.totals.netDailyFlow, `Merma ${summary.totals.wasteRate}%`],
-    ]
-    const csv = `\uFEFF${rows.map((row) => row.map((value) => escapeCsv(value)).join(',')).join('\n')}`
-    downloadBlobFile(new Blob([csv], { type: 'text/csv;charset=utf-8' }), `cierre-panaderia-${closeDate}.csv`)
+    setCloseExportError(null)
+    setIsExportingClose(true)
+    try {
+      await downloadWorkbook({
+        title: `Cierre de panadería · ${closeDate}`,
+        filename: `cierre-panaderia-${closeDate}.xlsx`,
+        headers: ['Producto', 'Producido', 'Vendido', 'Devuelto', 'Merma', 'Existencia final', 'Balance', 'Estado'],
+        rows: summary.products.map((product) => [
+          product.name, product.produced, product.sold, product.returned,
+          product.waste, product.stock, product.netDailyFlow, product.status,
+        ]),
+        formats: { 1: 'number', 2: 'number', 3: 'number', 4: 'number', 5: 'number', 6: 'number' },
+        totals: ['Totales', summary.totals.produced, summary.totals.sold, summary.totals.returned,
+          summary.totals.waste, '', summary.totals.netDailyFlow, `Merma ${summary.totals.wasteRate}%`],
+      })
+    } catch {
+      setCloseExportError('No pudimos descargar el cierre en Excel.')
+    } finally {
+      setIsExportingClose(false)
+    }
   }
 
   async function submit() {
@@ -321,11 +321,12 @@ export function BakeryDailyOperationsPanel({ canManageInventory, canOperateBaker
             <div><strong>Cierre operativo</strong><span>Compara lo producido, vendido y desperdiciado para ajustar el siguiente día.</span></div>
             <div className={styles.closeActions}>
               <label><span>Fecha</span><input aria-label="Fecha del cierre diario" max={getBusinessDate()} type="date" value={closeDate} onChange={(event) => setCloseDate(event.target.value)} /></label>
-              <button disabled={!dailySummaryQuery.data} type="button" onClick={downloadDailyClose}><FileDown aria-hidden="true" /> Descargar CSV</button>
+              <button disabled={!dailySummaryQuery.data || isExportingClose} type="button" onClick={() => void downloadDailyClose()}><FileDown aria-hidden="true" /> {isExportingClose ? 'Preparando Excel…' : 'Descargar Excel'}</button>
             </div>
           </div>
           {dailySummaryQuery.isLoading ? <p className={styles.empty}>Preparando el cierre del día…</p> : null}
           {dailySummaryQuery.isError ? <p className={styles.feedback}>No pudimos preparar el cierre. Intenta actualizar la página.</p> : null}
+          {closeExportError && <p className={styles.feedback} role="alert">{closeExportError}</p>}
           {dailySummaryQuery.data ? (
             <>
               <div className={styles.closeMetrics}>

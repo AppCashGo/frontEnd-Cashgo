@@ -79,7 +79,7 @@ import { useConfirmDialog } from '@/shared/hooks/use-confirm-dialog'
 import { matchesCustomerSearch } from '@/modules/customers/utils/matches-customer-search'
 import { exportCustomerAgingReport } from '@/modules/customers/services/customers-api'
 import { formatCurrency } from '@/shared/utils/format-currency'
-import { downloadBlobFile } from '@/shared/utils/download-blob-file'
+import { downloadCsvAsWorkbook } from '@/shared/utils/download-workbook'
 import { getErrorMessage } from '@/shared/utils/get-error-message'
 import styles from './CustomersPage.module.css'
 
@@ -409,9 +409,11 @@ export function CustomersPage() {
     setExportFeedback(null)
 
     try {
-      const { blob, filename } = await exportCustomerAgingReport()
-
-      downloadBlobFile(blob, filename ?? 'cartera-por-antiguedad.csv')
+      await downloadCsvAsWorkbook(exportCustomerAgingReport(), {
+        title: 'Cartera por antigüedad',
+        filename: 'cartera-por-antiguedad.xlsx',
+        formats: { 3: 'money', 4: 'money', 5: 'money', 6: 'money', 7: 'money', 8: 'money', 9: 'date' },
+      })
       setExportFeedback('Reporte de cartera descargado correctamente.')
     } catch (error) {
       setExportFeedback(getErrorMessage(error, 'No fue posible descargar el reporte de cartera.'))

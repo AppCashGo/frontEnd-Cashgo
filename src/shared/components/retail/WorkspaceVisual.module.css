@@ -103,3 +103,23 @@
 }
 .sectionLinks a:hover { background: var(--ui-accent-soft); }
 .anchorTarget { scroll-margin-top: 4.4rem; }
+
+.managementPage {
+  --management-width: 87rem;
+  --management-gutter: clamp(0.75rem, 2vw, 1.75rem);
+}
+
+.managementHeader {
+  width: min(calc(100% - 2 * var(--management-gutter)), var(--management-width));
+  margin-inline: auto;
+}
+
+.managementBody {
+  padding: var(--management-gutter);
+}
+
+.managementBody > * {
+  width: min(100%, var(--management-width));
+  min-width: 0;
+  margin-inline: auto;
+}

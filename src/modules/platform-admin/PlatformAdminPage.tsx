@@ -1,6 +1,6 @@
 import { useRef, useState, type FormEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowLeft, Building2, Check, Circle, History, Plus, RefreshCw, Search, ShieldCheck, Trash2, Users } from "lucide-react";
+import { ArrowLeft, Building2, Check, Circle, History, Plus, ReceiptText, RefreshCw, Search, ShieldCheck, Trash2, Users } from "lucide-react";
 import { Link } from "react-router-dom";
 import { useAuthSessionStore } from "@/modules/auth/hooks/use-auth-session-store";
 import { appDictionary } from "@/shared/i18n/app-dictionary";
@@ -9,6 +9,8 @@ import { businessCategoryOptions } from "@/shared/constants/business-categories"
 import { useConfirmDialog } from "@/shared/hooks/use-confirm-dialog";
 import { AppButton } from "@/shared/components/ui/AppButton";
 import { PageLoadingState } from "@/shared/components/states/PageLoadingState";
+import { RetailPageLayout } from "@/shared/components/retail/RetailPageLayout";
+import workspaceVisual from "@/shared/components/retail/WorkspaceVisual.module.css";
 import { SearchableSelect } from "@/shared/components/ui/SearchableSelect";
 import { getErrorMessage } from "@/shared/utils/get-error-message";
 import {
@@ -311,8 +313,13 @@ function BusinessEditor({ business, userId }: { business: PlatformBusiness; user
   return (
     <section className={styles.card} aria-labelledby="platform-business-heading">
       {confirmationDialog}
-      <h2 id="platform-business-heading">{business.businessName}</h2>
-      <p className={styles.secondary}>Empresa #{business.id} · {business._count.memberships} usuarios vinculados</p>
+      <div className={styles.detailHeading}>
+        <span className={styles.panelIcon}><Building2 aria-hidden="true" /></span>
+        <div>
+          <h2 id="platform-business-heading">{business.businessName}</h2>
+          <p className={styles.secondary}>Empresa #{business.id} · {business._count.memberships} usuarios vinculados</p>
+        </div>
+      </div>
       <BusinessActivation progress={business.setupProgress} />
       <form className={styles.form} onSubmit={(event) => void submit(event)}>
         <fieldset disabled={save.isPending} className={styles.fields}>
@@ -350,18 +357,24 @@ function BusinessEditor({ business, userId }: { business: PlatformBusiness; user
           <AppButton type="submit" isLoading={save.isPending}>Guardar cambios</AppButton>
         </div>
       </form>
-      <div className={styles.history}>
-        <label className={styles.checkbox}>
-          <input
-            type="checkbox"
-            role="switch"
-            checked={business.electronicBillingEnabled ?? false}
-            disabled={electronicBilling.isPending}
-            onChange={(event) => electronicBilling.mutate(event.target.checked)}
-          />
-          <strong>Facturación electrónica</strong>
+      <div className={styles.billingAccess}>
+        <label className={styles.permissionRow}>
+          <span className={styles.panelIcon}><ReceiptText aria-hidden="true" /></span>
+          <span>
+            <strong>Facturación electrónica</strong>
+            <small>Permite completar la habilitación DIAN y emitir facturas desde CashGo.</small>
+          </span>
+          <span className={styles.checkbox}>
+            <input
+              aria-label="Facturación electrónica"
+              type="checkbox"
+              role="switch"
+              checked={business.electronicBillingEnabled ?? false}
+              disabled={electronicBilling.isPending}
+              onChange={(event) => electronicBilling.mutate(event.target.checked)}
+            />
+          </span>
         </label>
-        <p className={styles.secondary}>Permite que el negocio complete su habilitación DIAN y emita facturas desde CashGo.</p>
         {electronicBilling.isError && <p className={styles.error} role="alert">{getErrorMessage(electronicBilling.error, "No pudimos actualizar el permiso.")}</p>}
       </div>
       {ownerInvitation ? (
@@ -439,13 +452,14 @@ export function PlatformAdminPage() {
 
   return (
     <main className={styles.page}>
-      <header className={styles.header}>
-        <Link to="/"><ArrowLeft aria-hidden="true" /> Volver a mi negocio</Link>
-        <div className={styles.heading}>
-          <span><ShieldCheck aria-hidden="true" /></span>
-          <div><h1>Administración CashGo</h1><p>Empresas y condiciones comerciales</p></div>
-        </div>
-      </header>
+      <RetailPageLayout
+        className={workspaceVisual.managementPage}
+        bodyClassName={workspaceVisual.managementBody}
+        headerClassName={`${workspaceVisual.hero} ${workspaceVisual.managementHeader}`}
+        title={<span className={styles.workspaceTitle}><ShieldCheck aria-hidden="true" /> Administración CashGo</span>}
+        meta="Empresas y condiciones comerciales"
+        actions={<Link className={styles.backLink} to="/"><ArrowLeft aria-hidden="true" /> Volver a mi negocio</Link>}
+      >
       {access.isError ? (
         <section className={`${styles.card} ${styles.accessState}`} aria-labelledby="platform-access-error">
           <h2 id="platform-access-error">No pudimos verificar tu acceso</h2>
@@ -461,7 +475,10 @@ export function PlatformAdminPage() {
       ) : (
         <div className={styles.workspace}>
           <section className={styles.card} aria-labelledby="platform-companies-heading">
-            <h2 id="platform-companies-heading">Empresas</h2>
+            <div className={styles.detailHeading}>
+              <span className={styles.panelIcon}><Building2 aria-hidden="true" /></span>
+              <h2 id="platform-companies-heading">Empresas</h2>
+            </div>
             <div className={styles.companyActions}>
               <AppButton disabled={businesses.isFetching} size="sm" variant="secondary" startIcon={<RefreshCw aria-hidden="true" />} onClick={() => void businesses.refetch()}>Actualizar</AppButton>
               <AppButton startIcon={<Plus aria-hidden="true" />} onClick={() => { setCreating(true); setInvitation(undefined); revealMobileDetail(); }}>Nueva empresa</AppButton>
@@ -511,6 +528,7 @@ export function PlatformAdminPage() {
           </section>
         </div>
       )}
+      </RetailPageLayout>
     </main>
   );
 }

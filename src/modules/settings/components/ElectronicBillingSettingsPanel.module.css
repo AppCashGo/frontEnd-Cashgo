@@ -5,8 +5,8 @@
 }
 
 .status[data-enabled] {
-  background: #e6f7ed;
-  color: #1f6847;
+  background: var(--ui-success-soft);
+  color: #146648;
 }
 
 .card {
@@ -18,14 +18,45 @@
 }
 
 .intro {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
+  position: relative;
+  isolation: isolate;
+  display: flex;
   align-items: center;
-  gap: 0.8rem;
-  padding: clamp(1rem, 3vw, 1.55rem);
-  border: 1px solid #cbdcf1;
-  border-radius: 1.1rem;
-  background: linear-gradient(115deg, #f1f7ff, #f8fbff 62%, #edf8f5);
+  min-height: clamp(8.6rem, 15vw, 11.5rem);
+  padding: clamp(1rem, 3vw, 2rem);
+  overflow: hidden;
+  border-radius: var(--ui-radius-lg);
+  background: var(--ui-workspace-gradient);
+}
+
+.introArtwork {
+  position: absolute;
+  z-index: -2;
+  inset: 0 0 0 auto;
+  width: 62%;
+  height: 100%;
+  object-fit: cover;
+  object-position: right 63%;
+}
+
+.intro::after {
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  background: linear-gradient(90deg, var(--ui-workspace-ink) 30%, #122d3bf0 47%, #122d3b35 100%);
+  content: "";
+}
+
+.introLead {
+  display: flex;
+  align-items: center;
+  gap: clamp(0.7rem, 2vw, 1rem);
+  min-width: 0;
+}
+
+.introLead > div {
+  display: grid;
+  gap: 0.6rem;
 }
 
 .introIcon {
@@ -34,8 +65,9 @@
   height: 2.9rem;
   place-items: center;
   border-radius: 0.75rem;
-  background: #193e69;
-  color: #fff;
+  flex: 0 0 auto;
+  background: #ffffff22;
+  color: var(--ui-workspace-text);
 }
 
 .introIcon svg {
@@ -50,8 +82,88 @@
 }
 
 .intro h2 {
-  font-size: clamp(1.18rem, 2.5vw, 1.5rem);
+  font-size: clamp(1.3rem, 3vw, 2rem);
+  color: var(--ui-workspace-text);
+}
+
+.billingLayout,
+.billingAside {
+  display: grid;
+  align-content: start;
+  align-items: start;
+  min-width: 0;
+  gap: 1rem;
+}
+
+@container retail-page (min-width: 58rem) {
+  .billingLayout {
+    grid-template-columns: minmax(0, 2fr) minmax(18rem, 1fr);
+  }
+}
+
+.sectionHeading {
+  display: flex;
+  align-items: center;
+  gap: 0.7rem;
+}
+
+.sectionHeading p {
+  color: var(--ui-text-secondary);
+  font-size: 0.85rem;
+}
+
+.sectionIcon {
+  display: grid;
+  place-items: center;
+  flex: 0 0 auto;
+  width: 2.25rem;
+  height: 2.25rem;
+  border-radius: var(--ui-radius-sm);
+  background: var(--ui-primary-soft);
+  color: var(--ui-primary);
+}
+
+.sectionIcon[data-tone="success"] {
+  background: var(--ui-success-soft);
+  color: #146648;
+}
+
+.sectionIcon svg,
+.numberingSummary svg {
+  width: 1.05rem;
+  height: 1.05rem;
+}
+
+.numberingSummary svg {
+  flex: none;
+  color: var(--ui-primary);
+}
+
+.numberingSummary {
+  display: grid;
+  gap: 0.6rem;
+}
+
+.numberingSummary > div {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  padding: 0.72rem;
+  border-radius: var(--ui-radius-sm);
+  background: var(--ui-surface-subtle);
+}
+
+.numberingSummary p {
+  color: var(--ui-text-secondary);
+  font-size: 0.8rem;
+}
+
+.numberingSummary strong {
+  display: block;
   color: var(--ui-text);
+  font-size: 1.13rem;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
 }
 
 .intro p,
@@ -280,12 +392,8 @@
 }
 
 @media (max-width: 620px) {
-  .intro {
-    grid-template-columns: auto minmax(0, 1fr);
-  }
-
-  .intro .status {
-    grid-column: 2;
+  .intro::after {
+    background: linear-gradient(90deg, var(--ui-workspace-ink) 26%, #122d3bd9 72%, #122d3b80);
   }
 
   .form {
@@ -336,7 +444,8 @@
   overflow-wrap: anywhere;
 }
 
-.testBuyerFields {
+.testBuyerFields,
+.fiscalGrid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
   gap: 0.65rem;
@@ -441,8 +550,7 @@
 
 .documentHeading h4,
 .documentHeading p,
-.fiscalFields p,
-.fileName {
+.fiscalFields p {
   margin: 0;
 }
 
@@ -469,41 +577,103 @@
 
 .documentTile {
   display: grid;
-  justify-items: start;
   align-content: start;
-  gap: 0.65rem;
+  gap: 0.5rem;
   min-width: 0;
-  padding: 0.8rem;
-  border: 1px dashed #8cafd8;
-  border-radius: 0.75rem;
-  background: #fff;
 }
 
-.documentTile label {
+.filePicker {
   position: relative;
   display: grid;
-  gap: 0.35rem;
-  width: 100%;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.75rem;
   min-width: 0;
+  padding: 0.9rem;
+  border: 1px dashed var(--ui-border-strong);
+  border-radius: var(--ui-radius-md);
+  background: var(--ui-surface);
+  cursor: pointer;
 }
 
-.documentTile label:focus-within {
-  outline: 2px solid #2361a5;
-  outline-offset: 3px;
+.filePicker:hover,
+.filePicker:focus-within,
+.documentTile[data-dragging] .filePicker {
+  border-color: var(--ui-primary);
+  background: var(--ui-primary-soft);
 }
 
-.documentTile input {
-  max-width: 100%;
+.filePicker:focus-within {
+  box-shadow: var(--ui-focus-ring);
 }
 
-.documentTile svg {
-  width: 1rem;
-  color: #195697;
+.filePicker[data-disabled] {
+  cursor: wait;
+}
+
+.fileInput {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  opacity: 0;
+}
+
+.fileIcon {
+  display: grid;
+  place-items: center;
+  width: 2.55rem;
+  height: 2.55rem;
+  border-radius: var(--ui-radius-sm);
+  background: var(--ui-primary-soft);
+  color: var(--ui-primary);
+}
+
+.fileIcon svg {
+  width: 1.2rem;
+  height: 1.2rem;
+}
+
+.fileCopy {
+  display: grid;
+  gap: 0.2rem;
+  min-width: 0;
+  color: var(--ui-text);
+}
+
+.fileCopy small {
+  color: var(--ui-text-secondary);
 }
 
 .fileName {
-  max-width: 100%;
   overflow-wrap: anywhere;
+}
+
+.filePickerAction {
+  padding: 0.48rem 0.7rem;
+  border: 1px solid var(--ui-border);
+  border-radius: var(--ui-radius-sm);
+  background: var(--ui-surface);
+  color: var(--ui-primary-strong);
+  font-weight: 750;
+}
+
+.fileActions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 0.5rem;
+}
+
+@media (max-width: 540px) {
+  .filePicker {
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+
+  .filePickerAction {
+    grid-column: 2;
+    justify-self: start;
+  }
 }
 
 .fiscalFields {
@@ -526,9 +696,39 @@
   justify-self: start;
 }
 
+.fiscalGrid {
+  align-items: start;
+}
+
+.fiscalGrid input,
+.fiscalGrid select {
+  min-block-size: 2.75rem;
+}
+
+.responsibilityHelp summary {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  width: fit-content;
+  color: #215c9b;
+  cursor: pointer;
+  font-weight: 650;
+}
+
+.responsibilityHelp summary svg {
+  width: 1rem;
+  height: 1rem;
+  flex: none;
+}
+
+.responsibilityHelp[open] p {
+  max-width: 64ch;
+  margin-top: 0.45rem;
+  padding-inline-start: 1.4rem;
+}
+
 .fiscalFields select {
   min-width: 0;
-  min-height: 2.75rem;
   padding: 0.45rem 0.6rem;
   border: 1px solid #bbcae0;
   border-radius: 0.55rem;

@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { FileText, Sparkles, Upload } from "lucide-react";
+import { FileCheck2, FileText, Info, Sparkles, Upload, X } from "lucide-react";
 import { AppButton } from "@/shared/components/ui/AppButton";
 import { FormValidationAlert } from "@/shared/components/ui/FormValidationAlert";
 import { getErrorMessage } from "@/shared/utils/get-error-message";
@@ -31,6 +31,7 @@ export function FiscalDocumentSetup({
 }: Props) {
   const [file, setFile] = useState<File>();
   const [reading, setReading] = useState(false);
+  const [dragging, setDragging] = useState(false);
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
 
@@ -91,23 +92,45 @@ export function FiscalDocumentSetup({
         <a href="https://micrositios.dian.gov.co/sistema-de-facturacion-electronica/proceso-de-registro-y-habilitacion-como-facturador-electronico/" target="_blank" rel="noreferrer">Consultar guía de la DIAN</a>
       </details>
       <div className={styles.documentTile}
-        onDragOver={(event) => event.preventDefault()}
+        data-dragging={dragging || undefined}
+        onDragOver={(event) => {
+          event.preventDefault();
+          if (!reading && event.dataTransfer.types.includes("Files")) {
+            event.dataTransfer.dropEffect = "copy";
+            setDragging(true);
+          }
+        }}
+        onDragLeave={(event) => {
+          if (!event.relatedTarget || !event.currentTarget.contains(event.relatedTarget as Node)) {
+            setDragging(false);
+          }
+        }}
         onDrop={(event) => {
           event.preventDefault();
+          setDragging(false);
           if (!reading) selectFile(event.dataTransfer.files[0]);
         }}>
-        <label>
-          <Upload aria-hidden="true" />
-          <strong>Registro Único Tributario (RUT)</strong>
-          <small>Arrastra o selecciona un PDF de hasta 5 MB</small>
-          <input type="file" accept=".pdf,application/pdf" disabled={reading}
-            onChange={(event) => { selectFile(event.target.files?.[0]); event.target.value = ""; }} />
+        <label className={styles.filePicker} data-disabled={reading || undefined}>
+          <span className={styles.fileIcon}>{file ? <FileCheck2 aria-hidden="true" /> : <Upload aria-hidden="true" />}</span>
+          <span className={styles.fileCopy}>
+            <strong>Registro Único Tributario (RUT)</strong>
+            <small className={file ? styles.fileName : undefined}>
+              {file ? file.name : "Arrastra tu PDF aquí · Hasta 5 MB"}
+            </small>
+          </span>
+          <span className={styles.filePickerAction} aria-hidden="true">{file ? "Cambiar PDF" : "Elegir PDF"}</span>
+          <input className={styles.fileInput} type="file" accept=".pdf,application/pdf" disabled={reading}
+            aria-label="Registro Único Tributario (RUT)"
+            onChange={(event) => { if (event.target.files?.[0]) selectFile(event.target.files[0]); event.target.value = ""; }} />
         </label>
-        {file && <p className={styles.fileName}>{file.name}</p>}
-        <AppButton type="button" variant="secondary" disabled={!file || reading}
-          isLoading={reading} startIcon={<Sparkles aria-hidden="true" />} onClick={() => void readDocument()}>
-          Leer RUT con IA
-        </AppButton>
+        {file && (
+          <div className={styles.fileActions}>
+            <AppButton type="button" variant="secondary" disabled={reading} startIcon={<X aria-hidden="true" />}
+              onClick={() => selectFile()}>Quitar PDF</AppButton>
+            <AppButton type="button" isLoading={reading} startIcon={<Sparkles aria-hidden="true" />}
+              onClick={() => void readDocument()}>Leer RUT con IA</AppButton>
+          </div>
+        )}
       </div>
       <small>Al elegir «Leer con IA», el PDF se envía al servicio de lectura. Tú confirmas los datos antes de guardarlos.</small>
       {error && <FormValidationAlert message={error} />}
@@ -115,7 +138,7 @@ export function FiscalDocumentSetup({
       <fieldset className={styles.fiscalFields} disabled={reading}>
         <legend>Datos del emisor</legend>
         <p>Completa esta sección si vas a registrar o actualizar la ficha fiscal del emisor.</p>
-        <div className={styles.testBuyerFields}>
+        <div className={styles.fiscalGrid}>
           {fields.map(({ name, label, ...field }) => (
             <label className={styles.field} key={name}>
               <span>{label}</span>
@@ -124,22 +147,18 @@ export function FiscalDocumentSetup({
             </label>
           ))}
           <label className={styles.field}>
-            <span>Responsabilidad para facturación electrónica</span>
+            <span>Responsabilidad fiscal</span>
             <input required={profileSelected} value={profile.regimeCode} list="invoice-responsibility-codes"
-              pattern={responsibilityPattern} maxLength={48} aria-describedby="invoice-responsibility-help"
+              pattern={responsibilityPattern} maxLength={48}
               onChange={(event) => onProfileChange({ ...profile, regimeCode: event.target.value.toUpperCase() })} />
-            <small id="invoice-responsibility-help">
-              Revisa la casilla 53 del RUT. Usa R-99-PN si ninguna de las cuatro responsabilidades aplica.
-              Si aplica más de una, sepáralas con punto y coma. El 49 corresponde al IVA.
-            </small>
-            <datalist id="invoice-responsibility-codes">
-              <option value="O-13">Gran contribuyente</option>
-              <option value="O-15">Autorretenedor</option>
-              <option value="O-23">Agente de retención de IVA</option>
-              <option value="O-47">Régimen Simple de Tributación</option>
-              <option value="R-99-PN">No aplica ninguna de las anteriores</option>
-            </datalist>
           </label>
+          <datalist id="invoice-responsibility-codes">
+            <option value="O-13">Gran contribuyente</option>
+            <option value="O-15">Autorretenedor</option>
+            <option value="O-23">Agente de retención de IVA</option>
+            <option value="O-47">Régimen Simple de Tributación</option>
+            <option value="R-99-PN">No aplica ninguna de las anteriores</option>
+          </datalist>
           <label className={styles.field}>
             <span>Tipo de organización</span>
             <select required={profileSelected} value={profile.organizationType}
@@ -150,6 +169,10 @@ export function FiscalDocumentSetup({
             </select>
           </label>
         </div>
+        <details className={styles.responsibilityHelp}>
+          <summary><Info aria-hidden="true" /> Ayuda con el código fiscal</summary>
+          <p>Consulta la casilla 53 del RUT. Usa <strong>R-99-PN</strong> si no figura 13, 15, 23 ni 47. Separa varios códigos con punto y coma. El 49 corresponde al IVA.</p>
+        </details>
         {profileSelected && <AppButton type="button" variant="secondary" onClick={() => onProfileChange({ ...emptyFiscalProfile })}>
           Descartar cambios del emisor
         </AppButton>}

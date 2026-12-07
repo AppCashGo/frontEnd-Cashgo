@@ -11,6 +11,7 @@ import { AppButton } from '@/shared/components/ui/AppButton'
 import { ConfirmationArtwork } from '@/shared/components/ui/ConfirmationArtwork'
 import {
   getProductImportTemplateRows,
+  productImportColumns,
   productImportTemplateCopy,
 } from '@/modules/products/i18n/product-import-template'
 import type {
@@ -18,11 +19,12 @@ import type {
   ProductImportResult,
   ProductImportRowInput,
 } from '@/modules/products/types/product'
+import { productUnits } from '@/modules/products/types/product'
 import {
   MAX_PRODUCT_IMPORT_ROWS,
   parseProductsImportFile,
 } from '@/modules/products/utils/parse-products-import-csv'
-import { downloadBlobFile } from '@/shared/utils/download-blob-file'
+import { downloadImportWorkbook } from '@/shared/utils/download-workbook'
 import { getProductUnitLabel } from '@/modules/products/utils/product-unit-options'
 import { getErrorMessage } from '@/shared/utils/get-error-message'
 import { useLanguageStore } from '@/shared/i18n/use-language-store'
@@ -67,7 +69,7 @@ export function ProductImportPanel({
   const search = normalizePreviewText(query.trim())
   const matchingRows = search
     ? rows.filter((row) =>
-        [row.name, row.sku, row.barcode].some((value) =>
+        [row.variantName ? `${row.name} ${row.variantName}` : row.name, row.sku, row.barcode].some((value) =>
           value && normalizePreviewText(value).includes(search),
         ),
       )
@@ -116,21 +118,19 @@ export function ProductImportPanel({
     setTemplateError('')
     setDownloading(true)
     try {
-      const XLSX = await import('xlsx')
-      const { headers, example } = getProductImportTemplateRows(language)
-      const book = XLSX.utils.book_new()
-      const sheet = XLSX.utils.aoa_to_sheet([headers, example])
-      sheet['!cols'] = headers.map((header, index) => ({
-        wch: Math.max(header.length, String(example[index]).length, 13) + 3,
-      }))
-      XLSX.utils.book_append_sheet(book, sheet, templateCopy.sheetName)
-      const bytes = XLSX.write(book, { bookType: 'xlsx', type: 'array' })
-      downloadBlobFile(
-        new Blob([bytes], {
-          type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-        }),
-        templateCopy.fileName,
-      )
+      const { headers, examples } = getProductImportTemplateRows(language)
+      await downloadImportWorkbook({
+        ...templateCopy,
+        filename: templateCopy.fileName,
+        headers,
+        rows: examples,
+        maxRows: MAX_PRODUCT_IMPORT_ROWS,
+        dropdowns: [
+          { column: productImportColumns.findIndex(({ key }) => key === 'importType') + 1, choices: templateCopy.types },
+          { column: productImportColumns.findIndex(({ key }) => key === 'unit') + 1, choices: productUnits },
+        ],
+        formats: { 2: 'text', 3: 'text', 4: 'money', 5: 'money', 6: 'number', 7: 'number' },
+      })
     } catch {
       setTemplateError(templateCopy.error)
     } finally {
@@ -384,9 +384,10 @@ export function ProductImportPanel({
               {matchingRows.slice(0, visibleRows).map((row) => (
                 <li className={styles.previewRow} key={row.rowNumber}>
                   <div className={styles.product}>
-                    <strong>{row.name}</strong>
+                    <strong>{row.variantName ? `${row.name} · ${row.variantName}` : row.name}</strong>
                     <span>
                       Fila {row.rowNumber}
+                      {row.importType ? ` · ${templateCopy.types[{ BASIC: 0, VARIANT: 1, MEASURED: 2 }[row.importType]]}` : ''}
                       {row.sku ? ` · SKU ${row.sku}` : ''}
                       {row.barcode ? ` · Código ${row.barcode}` : ''}
                     </span>

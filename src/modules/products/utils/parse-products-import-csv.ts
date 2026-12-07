@@ -1,3 +1,4 @@
+import { parseCsvRows } from '@/shared/utils/parse-csv-rows'
 import { productImportColumns } from '@/modules/products/i18n/product-import-template'
 import {
   productImportRowSchema,
@@ -42,6 +43,7 @@ const legacyHeaders = {
   unidad: 'unit',
   activo: 'isActive',
   estado: 'isActive',
+  importtype: 'importType',
 } as const
 
 const supportedHeaders = new Map<string, string>(Object.entries(legacyHeaders))
@@ -64,7 +66,7 @@ const acceptedUnits = new Set<ProductUnit>([
 ])
 
 export function parseProductsImportCsv(csvContent: string): ParsedImportData {
-  const table = parseCsvRows(csvContent.replace(/^\uFEFF/, ''))
+  const table = parseCsvRows(csvContent)
   return table
     ? parseProductsImportRows(table)
     : {
@@ -204,20 +206,17 @@ function parseProductsImportRows(parsedRows: string[][]): ParsedImportData {
     const row = toImportRowInput(parsed.data)
     const nameKey = normalizeKey(row.name)
     const hasIdentifier = Boolean(row.sku || row.barcode)
-    const sameName = names.get(nameKey)
+    const sameName = row.variantName ? undefined : names.get(nameKey)
     if (sameName && (!hasIdentifier || !sameName.hasIdentifier)) {
       issues.push(
         `Fila ${rowNumber}: comparte nombre con la fila ${sameName.rowNumber}. Incluye identificadores distintos en ambas filas.`,
       )
       return
     }
-    const keys =
-      row.sku || row.barcode
-        ? [
-            ['SKU', row.sku],
-            ['código de barras', row.barcode],
-          ]
-        : [['nombre', row.name]]
+    const keys = [['SKU', row.sku], ['código de barras', row.barcode]]
+    if (row.variantName) {
+      keys.push(['grupo y variante', JSON.stringify([nameKey, normalizeKey(row.variantName)])])
+    } else if (!hasIdentifier) keys.push(['nombre', row.name])
     for (const [label, value] of keys) {
       if (!value) continue
       const key = `${label}:${normalizeKey(value)}`
@@ -232,70 +231,11 @@ function parseProductsImportRows(parsedRows: string[][]): ParsedImportData {
     for (const [label, value] of keys) {
       if (value) identifiers.set(`${label}:${normalizeKey(value)}`, rowNumber)
     }
-    names.set(nameKey, { rowNumber, hasIdentifier })
+    if (!row.variantName) names.set(nameKey, { rowNumber, hasIdentifier })
     rows.push(row)
   })
 
   return { rows, issues }
-}
-
-function parseCsvRows(csvContent: string) {
-  const header = csvContent.split(/\r?\n|\r/).find((line) => line.trim()) ?? ''
-  const unquotedHeader = header.replace(/"(?:""|[^"])*"/g, '')
-  const separators = [',', ';', '\t']
-  const delimiter = separators.reduce((best, candidate) =>
-    unquotedHeader.split(candidate).length > unquotedHeader.split(best).length
-      ? candidate
-      : best,
-  )
-  const rows: string[][] = []
-  let currentRow: string[] = []
-  let currentValue = ''
-  let insideQuotes = false
-
-  for (let index = 0; index < csvContent.length; index += 1) {
-    const character = csvContent[index]
-    const nextCharacter = csvContent[index + 1]
-
-    if (character === '"') {
-      if (insideQuotes && nextCharacter === '"') {
-        currentValue += '"'
-        index += 1
-      } else {
-        insideQuotes = !insideQuotes
-      }
-      continue
-    }
-
-    if (character === delimiter && !insideQuotes) {
-      currentRow.push(currentValue)
-      currentValue = ''
-      continue
-    }
-
-    if ((character === '\n' || character === '\r') && !insideQuotes) {
-      if (character === '\r' && nextCharacter === '\n') {
-        index += 1
-      }
-
-      currentRow.push(currentValue)
-      rows.push(currentRow)
-      currentRow = []
-      currentValue = ''
-      continue
-    }
-
-    currentValue += character
-  }
-
-  if (insideQuotes) return null
-  currentRow.push(currentValue)
-
-  if (currentRow.some((cell) => cell.length > 0)) {
-    rows.push(currentRow)
-  }
-
-  return rows
 }
 
 function normalizeKey(value: string) {
@@ -344,6 +284,16 @@ function mapRowToRecord(
 
     if (header === 'unit') {
       record[header] = normalizeUnitValue(rawValue)
+      return
+    }
+
+    if (header === 'importType') {
+      const types: Record<string, string> = {
+        basico: 'BASIC', basic: 'BASIC',
+        variante: 'VARIANT', 'con variantes': 'VARIANT', variant: 'VARIANT', 'with variants': 'VARIANT',
+        medidas: 'MEASURED', 'con medidas': 'MEASURED', measured: 'MEASURED', 'with measures': 'MEASURED',
+      }
+      record[header] = types[normalizeKey(rawValue)] ?? rawValue
       return
     }
 
@@ -428,6 +378,8 @@ function toImportRowInput(
   return {
     rowNumber: parsedRow.rowNumber,
     name: parsedRow.name.trim(),
+    importType: parsedRow.importType,
+    variantName: parsedRow.variantName,
     description: normalizeOptionalText(parsedRow.description),
     sku: normalizeOptionalText(parsedRow.sku),
     barcode: normalizeOptionalText(parsedRow.barcode),

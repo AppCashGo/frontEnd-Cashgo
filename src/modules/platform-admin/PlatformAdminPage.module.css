@@ -1,64 +1,66 @@
 .page {
-  min-height: 100vh;
-  padding: clamp(1rem, 4vw, 3rem);
-  background: var(--ui-surface-muted);
-  color: #172033;
+  min-height: 100dvh;
+  padding-block: var(--ui-control-padding);
+  background: var(--ui-canvas);
+  color: var(--ui-text);
 }
 
-.header,
-.workspace {
-  max-width: 76rem;
-  margin-inline: auto;
-}
-
-.header > a,
-.heading,
+.backLink,
+.workspaceTitle,
+.detailHeading,
 .history h3 {
   display: flex;
   align-items: center;
   gap: 0.65rem;
 }
 
-.header > a {
+.backLink {
   width: fit-content;
-  color: var(--ui-primary);
+  min-height: var(--ui-control-height-sm);
+  padding: 0.45rem 0.75rem;
+  border: 1px solid #ffffff45;
+  border-radius: var(--ui-radius-sm);
+  background: #ffffff14;
+  color: var(--ui-workspace-text);
   font-weight: 700;
   text-decoration: none;
 }
 
-.header > a svg,
+.backLink:hover {
+  background: #ffffff26;
+}
+
+.backLink svg,
 .history h3 svg {
+  flex: 0 0 auto;
   width: 1.15rem;
   height: 1.15rem;
 }
 
-.heading {
-  gap: 1rem;
-  margin-block: 1.3rem;
-  padding: clamp(.85rem, 2.8vw, 1.4rem);
-  border-radius: var(--ui-radius-lg);
-  background: var(--ui-workspace-gradient);
-  color: var(--ui-workspace-text);
+.workspaceTitle svg {
+  flex: 0 0 auto;
+  width: 1.5rem;
+  height: 1.5rem;
 }
 
-.heading > span {
+.panelIcon {
   display: grid;
-  flex: 0 0 3rem;
-  height: 3rem;
+  flex: 0 0 2.3rem;
+  height: 2.3rem;
   place-items: center;
-  border-radius: 0.8rem;
-  background: #e5edff;
-  color: #284cb6;
+  border-radius: var(--ui-radius-sm);
+  background: var(--ui-primary-soft);
+  color: var(--ui-primary);
 }
 
-.heading h1,
+.panelIcon svg {
+  width: 1.1rem;
+  height: 1.1rem;
+}
+
 .card h2,
 .history h3 {
   margin: 0;
-}
-
-.heading h1 {
-  font-size: clamp(1.35rem, 3vw, 2rem);
 }
 
 .secondary {
@@ -69,7 +71,7 @@
 
 .workspace {
   display: grid;
-  grid-template-columns: minmax(15rem, 1fr) minmax(0, 2fr);
+  grid-template-columns: minmax(15rem, 23rem) minmax(0, 1fr);
   align-items: start;
   gap: 1rem;
 }
@@ -80,6 +82,7 @@
   border: 1px solid var(--ui-border);
   border-radius: 1rem;
   background: var(--ui-surface);
+  box-shadow: var(--ui-shadow-xs);
   overflow-wrap: anywhere;
 }
 
@@ -399,25 +402,46 @@
   overflow-wrap: anywhere;
 }
 
-.heading p {
-  margin: .35rem 0 0;
-  color: var(--ui-workspace-muted);
-  font-size: .9rem;
-}
-
 .accessState {
   display: grid;
   justify-items: start;
   gap: .55rem;
-  width: min(100%, 76rem);
-  margin-inline: auto;
 }
 
 .accessState a { font-weight: 750; }
 .detail:focus-visible { outline: 2px solid var(--ui-primary); outline-offset: .35rem; }
 
+.billingAccess {
+  display: grid;
+  gap: 0.55rem;
+  margin-top: 1.25rem;
+  padding: 0.8rem;
+  border: 1px solid var(--ui-border);
+  border-radius: var(--ui-radius-md);
+  background: var(--ui-surface-subtle);
+}
+
+.permissionRow {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  cursor: pointer;
+}
+
+.permissionRow > span:nth-child(2) {
+  flex: 1;
+  min-width: 0;
+}
+
+.permissionRow small {
+  display: block;
+  margin-top: 0.2rem;
+  color: var(--ui-text-secondary);
+}
+
 .checkbox {
   display: inline-flex;
+  flex: 0 0 auto;
   align-items: center;
   gap: 0.65rem;
   cursor: pointer;

@@ -103,7 +103,7 @@ import { ModalShell } from '@/shared/components/ui/ModalShell'
 import { DrawerActionFooter } from '@/shared/components/ui/DrawerActionFooter'
 import { FormValidationAlert } from '@/shared/components/ui/FormValidationAlert'
 import { SideDrawer } from '@/shared/components/ui/SideDrawer'
-import { downloadBlobFile } from '@/shared/utils/download-blob-file'
+import { downloadCsvAsWorkbook } from '@/shared/utils/download-workbook'
 import { formatCurrency } from '@/shared/utils/format-currency'
 import { ApiError } from '@/shared/services/api-client'
 import { getErrorMessage } from '@/shared/utils/get-error-message'
@@ -1447,13 +1447,15 @@ export function RetailInventoryWorkspace() {
     resetFeedback()
 
     try {
-      const { blob, filename } = await exportInventoryReport({
+      await downloadCsvAsWorkbook(exportInventoryReport({
         search: searchTerm,
         categoryId: activeCategoryId ?? undefined,
         lowStockOnly: activeInventoryFilter === 'LOW',
+      }), {
+        title: languageCode === 'en' ? 'Inventory report' : 'Reporte de inventario',
+        filename: 'inventory-report.xlsx',
+        formats: { 3: 'money', 4: 'money', 5: 'number', 6: 'money', 7: 'percent', 9: 'percent' },
       })
-
-      downloadBlobFile(blob, filename ?? 'inventory-report.csv')
       setFeedbackMessage({
         tone: 'success',
         text: copy.exportSuccess,

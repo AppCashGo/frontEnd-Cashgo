@@ -589,6 +589,7 @@ test("uses production billing when opening an old testing link", async ({ page, 
 
 test("uses a DIAN resolution number and reviews only the RUT before saving", async ({ page, request }) => {
   await loginWithDevelopmentAccount(page, request);
+  await page.setViewportSize({ width: 1440, height: 900 });
   let saved: unknown;
   await page.route("**/api/billing/alanube/production", (route) => route.fulfill({
     json: { available: true, permitted: true, issuanceEnabled: true, autoInvoiceSales: false, testSetId: null,
@@ -605,6 +606,12 @@ test("uses a DIAN resolution number and reviews only the RUT before saving", asy
     return route.fulfill({ json: { status: "ready" } });
   });
   await page.goto("/settings?tab=billing");
+  const dian = page.getByRole("region", { name: "Habilitación de la DIAN" });
+  const numbering = page.getByRole("region", { name: "Numeración autorizada" });
+  await expect(numbering).toBeVisible();
+  const dianBox = await dian.boundingBox();
+  const numberingBox = await numbering.boundingBox();
+  expect(numberingBox?.x ?? 0).toBeGreaterThan((dianBox?.x ?? 0) + (dianBox?.width ?? 0));
   await page.getByLabel("Número de resolución", { exact: false }).click();
   const assistant = page.getByRole("region", { name: "Asistente de configuración fiscal" });
   const pdf = { name: "ficticio.pdf", mimeType: "application/pdf", buffer: Buffer.from("%PDF-1.7") };
@@ -612,11 +619,23 @@ test("uses a DIAN resolution number and reviews only the RUT before saving", asy
   await expect(assistant.getByLabel("Prefijo de la resolución")).toHaveCount(0);
   await page.getByLabel("Número de resolución", { exact: false }).fill("18760000000002");
   await expect(page.getByLabel("Próximo consecutivo", { exact: false })).toHaveValue("");
-  await assistant.getByLabel(/Registro Único Tributario/).setInputFiles(pdf);
+  const upload = assistant.getByLabel("Registro Único Tributario (RUT)", { exact: true });
+  await expect(assistant.getByRole("button", { name: "Leer RUT con IA" })).toHaveCount(0);
+  await upload.focus();
+  await expect(upload).toBeFocused();
+  await upload.setInputFiles(pdf);
+  await expect(assistant.getByText(pdf.name, { exact: true })).toBeVisible();
+  await assistant.getByRole("button", { name: "Quitar PDF" }).click();
+  await expect(assistant.getByText(pdf.name, { exact: true })).toHaveCount(0);
+  await upload.setInputFiles(pdf);
   await assistant.getByRole("button", { name: "Leer RUT con IA" }).click();
   await expect(assistant.getByLabel("Nombre legal según el RUT")).toHaveValue("Comercio ficticio");
-  const responsibility = assistant.getByLabel(/Responsabilidad para facturación electrónica/);
+  const responsibility = assistant.getByLabel("Responsabilidad fiscal", { exact: true });
   await expect(responsibility).toHaveValue("R-99-PN");
+  const guidance = assistant.getByText(/Consulta la casilla 53 del RUT/);
+  await expect(guidance).toBeHidden();
+  await assistant.getByText("Ayuda con el código fiscal", { exact: true }).click();
+  await expect(guidance).toBeVisible();
   expect(saved).toBeUndefined();
   await page.setViewportSize({ width: 390, height: 844 });
   expect(await assistant.evaluate((el) => el.getBoundingClientRect().width)).toBeLessThanOrEqual(390);
@@ -2347,10 +2366,15 @@ test("shows movements statistics first and separates collections from obligation
 test("downloads the movements balance report from the retail drawer", async ({
   page,
   request,
-}) => {
+}, testInfo) => {
   const browserErrors = collectBrowserErrors(page);
 
   await loginWithDevelopmentAccount(page, request);
+  await page.route("**/api/movements/report?*", (route) => route.fulfill({
+    contentType: "text/csv",
+    headers: { "access-control-allow-origin": "*" },
+    body: '\uFEFFFecha,Alcance,Dirección,Tipo,Origen,Concepto,Detalle,Productos,Cantidad,Stock anterior,Stock nuevo,Valor,Método de pago,Usuario,Estado\r\n2026-12-01T19:05:00.000Z,FINANCE,OUT,EXPENSE,EXTERNAL,=1+1,"Flete, cajas\ny bolsas",,0,,,-13400.50,Efectivo,Operador,CONFIRMED',
+  }));
 
   await page.goto("/movements");
   await expect(page).toHaveURL(/\/movements$/);
@@ -2370,8 +2394,142 @@ test("downloads the movements balance report from the retail drawer", async ({
     .getByRole("button", { name: /descargar balance en excel/i })
     .click();
   const download = await downloadPromise;
-  expect(download.suggestedFilename()).toMatch(/cash-register|movements|csv/i);
+  expect(download.suggestedFilename()).toBe("movements-transactions.xlsx");
+  const exportedPath = testInfo.outputPath("movimientos.xlsx");
+  await download.saveAs(exportedPath);
+  const { default: ExcelJS } = await import("exceljs");
+  const workbook = new ExcelJS.Workbook();
+  await workbook.xlsx.readFile(exportedPath);
+  const sheet = workbook.getWorksheet(1)!;
+  expect(sheet.getCell("A2").text).toBe("Reporte de movimientos");
+  expect(sheet.getCell("A5").value).toEqual(new Date("2026-12-01T19:05:00.000Z"));
+  expect(sheet.getCell("F5").value).toBe("=1+1");
+  expect(sheet.getCell("G5").value).toBe("Flete, cajas\ny bolsas");
+  expect(sheet.getCell("I5").value).toBe(0);
+  expect(sheet.getCell("J5").value).toBeNull();
+  expect(sheet.getCell("L5").value).toBe(-13400.5);
+  expect(sheet.getCell("L5").numFmt).toContain("#,##0.00");
+  expect(sheet.views[0].state).toBe("frozen");
   expect(browserErrors).toEqual([]);
+});
+
+test("downloads styled Excel files from inventory, billing, receivables and cash closures", async ({ page, request }) => {
+  await loginWithDevelopmentAccount(page, request);
+  const reports = [
+    { pagePath: "/inventory", apiPath: /\/api\/inventory\/export(?:\?|$)/, button: "Descargar inventario",
+      header: "Producto,SKU,Categoría,Precio,Costo,Cantidad,Ganancia,Margen %,Impuesto,Impuesto %,Catálogo",
+      row: "Café,000123,Alimentos,20000,12000,4,8000,40,IVA,19,Sí", cell: "H5", value: 0.4 },
+    { pagePath: "/billing", apiPath: /\/api\/billing\/report\/export(?:\?|$)/, button: "Descargar reporte",
+      header: "Documento,Venta,Cliente,Tipo,Estado,Total,Créditos,Neto,Pagado,Saldo,Método,Fecha",
+      row: "00015,00111,Cliente,Factura,Pagada,18000,0,18000,18000,0,Efectivo,2026-12-01T10:00:00.000Z", cell: "F5", value: 18000 },
+    { pagePath: "/customers", apiPath: /\/api\/customers\/receivables\/aging\/export(?:\?|$)/, button: "Exportar cartera",
+      header: "Cliente,Documento,Celular,Total,Por vencer,1-30,31-60,60+,Sin fecha,Vencimiento",
+      row: "Cliente,NIT 00001,0312345678,21000,0,21000,0,0,0,2026-12-01", cell: "C5", value: "0312345678" },
+    { pagePath: "/cash-register", apiPath: /\/api\/cash-register\/report\?/, button: "Descargar cierres",
+      header: "Fecha,Responsable,Inicial,Esperado,Contado,Diferencia,Ventas,Gastos,Nota",
+      row: "2026-12-01 19:00,Operador,10000,20000,21000,1000,10000,0,Verificado", cell: "F5", value: 1000 },
+  ];
+  const { default: ExcelJS } = await import("exceljs");
+  for (const report of reports) {
+    await page.route(report.apiPath, (route) => route.fulfill({
+      contentType: "text/csv", headers: { "access-control-allow-origin": "*" },
+      body: `${report.header}\n${report.row}`,
+    }));
+    await page.goto(report.pagePath);
+    if (report.pagePath === "/cash-register") {
+      await page.getByRole("navigation", { name: "Secciones de caja" }).getByRole("link", { name: "Cierres de caja" }).click();
+    }
+    const pending = page.waitForEvent("download");
+    await page.getByRole("button", { name: report.button, exact: true }).click();
+    const file = await pending;
+    expect(file.suggestedFilename()).toMatch(/\.xlsx$/);
+    const path = await file.path();
+    const workbook = new ExcelJS.Workbook();
+    await workbook.xlsx.readFile(path);
+    expect(workbook.worksheets[0].getCell(report.cell).value).toEqual(report.value);
+  }
+});
+
+test("downloads the bakery daily close with a totals row on mobile", async ({ page, request }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const session = await loginWithDevelopmentAccount(page, request);
+  const user = session.user as { businessId: string; businesses: { id: string }[] };
+  await page.route("**/api/auth/me", (route) => route.fulfill({ json: {
+    ...user,
+    businessCategory: "bakery_pastry",
+    businesses: user.businesses.map((business) => business.id === user.businessId
+      ? { ...business, businessCategory: "bakery_pastry" }
+      : business),
+  } }));
+  await page.route("**/api/inventory/bakery-daily-summary?*", (route) => {
+    const date = new URL(route.request().url()).searchParams.get("date");
+    const totals = { produced: 15, sold: 12, returned: 0, waste: 1, netDailyFlow: 2, wasteRate: 6.67 };
+    return route.fulfill({ json: {
+      date, generatedAt: `${date}T00:00:00.000Z`, totals,
+      products: [{ ...totals, productId: "1", name: "Pan", stock: 2, salesVsProductionRate: 80, status: "BALANCED" }],
+    } });
+  });
+  await page.goto("/inventory");
+  await page.getByRole("button", { name: "Cierre diario", exact: true }).click();
+  const pending = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Descargar Excel", exact: true }).click();
+  const file = await pending;
+  expect(file.suggestedFilename()).toMatch(/^cierre-panaderia-.*\.xlsx$/);
+  const { default: ExcelJS } = await import("exceljs");
+  const workbook = new ExcelJS.Workbook();
+  await workbook.xlsx.readFile(await file.path());
+  const [sheet] = workbook.worksheets;
+  expect(sheet.getCell("A5").value).toBe("Pan");
+  expect(sheet.getCell("A6").value).toBe("Totales");
+  expect(sheet.getCell("B6").value).toBe(15);
+  expect(sheet.getCell("H6").value).toBe("Merma 6.67%");
+});
+
+test("downloads a branded product template and imports its data sheet", async ({ page, request }, testInfo) => {
+  const session = await loginWithDevelopmentAccount(page, request);
+  const user = session.user as { businessId: string; businesses: { id: string }[] };
+  const { randomUUID } = await import("node:crypto");
+  const { mkdir, unlink, writeFile } = await import("node:fs/promises");
+  const { resolve, dirname } = await import("node:path");
+  const logoUrl = `/uploads/${user.businessId}/business-logos/excel-smoke-${randomUUID()}.png`;
+  const logoPath = resolve(process.cwd(), `../BackEnd-Cashgo/public${logoUrl}`);
+  await mkdir(dirname(logoPath), { recursive: true });
+  await writeFile(logoPath, Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAAC0lEQVR4nGNgAAIAAAQAAfYXdasAAAAASUVORK5CYII=", "base64"));
+  try {
+    await page.route("**/api/auth/me", (route) => route.fulfill({ json: {
+      ...user,
+      businessName: "Comercio Excel",
+      logoUrl,
+      businesses: user.businesses.map((business) => String(business.id) === String(user.businessId)
+        ? { ...business, businessName: "Comercio Excel", logoUrl } : business),
+    } }));
+    await page.goto("/products?mode=import");
+    const importer = page.getByRole("dialog", { name: "Carga masiva de productos" });
+    await expect(page.getByText("Comercio Excel", { exact: true }).first()).toBeVisible();
+    const pending = page.waitForEvent("download");
+    await importer.getByRole("button", { name: "Descargar plantilla Excel" }).click();
+    const file = await pending;
+    const path = testInfo.outputPath("plantilla-productos.xlsx");
+    await file.saveAs(path);
+    expect(file.suggestedFilename()).toBe("cashgo-plantilla-productos.xlsx");
+    const { default: ExcelJS } = await import("exceljs");
+    const workbook = new ExcelJS.Workbook();
+    await workbook.xlsx.readFile(path);
+    expect(workbook.worksheets.map((sheet) => sheet.name)).toEqual(["Productos", "Instrucciones"]);
+    expect(workbook.views[0].activeTab).toBe(1);
+    expect(workbook.worksheets[0].getCell("A1").text).toBe("Nombre del producto");
+    expect(workbook.worksheets[0].getCell("D2").value).toBe("0770000000001");
+    expect(workbook.worksheets[0].getCell("K2").dataValidation.formulae).toEqual(['"Básico,Con variantes,Con medidas"']);
+    expect(workbook.worksheets[0].getCell("L3").value).toBe("Azul / M");
+    expect(workbook.worksheets[1].getCell("B1").text).toBe("Comercio Excel");
+    expect(workbook.worksheets[1].getImages()).toHaveLength(1);
+    await importer.getByLabel("Archivo de productos").setInputFiles(path);
+    await expect(importer.getByRole("button", { name: "Importar 4 productos" })).toBeVisible();
+    await expect(importer.getByText("Camiseta cuello redondo · Azul / M")).toBeVisible();
+    await expect(importer.getByText(/Fila 5 · Con medidas/)).toBeVisible();
+  } finally {
+    await unlink(logoPath);
+  }
 });
 
 test("renders core retail routes across desktop, tablet and mobile widths", async ({
@@ -2833,7 +2991,6 @@ test("filters the complete purchase history and jumps to delivery stages", async
 
 test("lets a platform admin find a mock business and reach its mobile editor", async ({ page, request }) => {
   await loginWithDevelopmentAccount(page, request);
-  await page.setViewportSize({ width: 320, height: 700 });
   await page.route("**/api/platform-admin/access", (route) => route.fulfill({ json: { allowed: true } }));
   await page.route("**/api/platform-admin/businesses", (route) => route.fulfill({ json: [{
     id: 9001, businessName: "Comercio de prueba", businessCategory: "minimarket",
@@ -2841,11 +2998,17 @@ test("lets a platform admin find a mock business and reach its mobile editor", a
   }] }));
   await page.route("**/api/platform-admin/businesses/9001/*", (route) => route.fulfill({ json: [] }));
   await page.goto("/platform-admin");
+  await expect(page.getByRole("heading", { name: "Administración CashGo" })).toBeVisible();
+  await expect(page.getByRole("searchbox", { name: "Buscar empresa" })).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  await page.setViewportSize({ width: 320, height: 700 });
   await page.getByRole("searchbox", { name: "Buscar empresa" }).fill("9001");
   await page.getByRole("button", { name: /Comercio de prueba/ }).click();
   const editor = page.getByRole("region", { name: "Ficha comercial de la empresa" });
   await expect(editor).toBeFocused();
   await expect(editor.getByRole("heading", { name: "Comercio de prueba" })).toBeVisible();
+  await expect(editor.getByRole("switch", { name: "Facturación electrónica" })).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
 });
 
 test("clears product filters from the empty catalog view on mobile", async ({ page, request }) => {
@@ -3183,6 +3346,68 @@ test("reviews and converts a quote safely on mobile and desktop with a mock API"
 
 test.describe("isolated MySQL audit", () => {
   test.skip(process.env.CASHGO_ISOLATED_AUDIT !== "1", "Requires an isolated CashGo API and database");
+
+  test("imports and updates basic, variant and measured products from the generated workbook", async ({ page, request }) => {
+    const session = await loginWithDevelopmentAccount(page, request);
+    const suffix = String(Date.now());
+    const { default: ExcelJS } = await import("exceljs");
+    let firstVariantId: SmokeProductRecord["id"] | undefined;
+    let firstGroupId: string | undefined;
+    for (const width of [390, 1440]) {
+      await page.setViewportSize({ width, height: 850 });
+      await page.goto("/products?mode=import");
+      const importer = page.getByRole("dialog", { name: "Carga masiva de productos" });
+      const downloaded = page.waitForEvent("download");
+      await importer.getByRole("button", { name: "Descargar plantilla Excel" }).click();
+      const file = await downloaded;
+      const workbook = new ExcelJS.Workbook();
+      await workbook.xlsx.readFile(await file.path());
+      const [sheet] = workbook.worksheets;
+      for (const row of [2, 3, 4, 5]) {
+        sheet.getCell(`A${row}`).value = `${sheet.getCell(`A${row}`).text} ${suffix}`;
+        sheet.getCell(`C${row}`).value = row === 3 ? null : `TIPOS-${suffix}-${row}`;
+      }
+      sheet.getCell("D2").value = `0${suffix}`;
+      sheet.getCell("G3").value = width === 390 ? 9 : 14;
+      const buffer = Buffer.from(await workbook.xlsx.writeBuffer());
+      await importer.getByLabel("Archivo de productos").setInputFiles({ name: "tipos.xlsx", mimeType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", buffer });
+      await importer.getByRole("button", { name: "Importar 4 productos", exact: true }).click();
+      await expect(importer.getByRole("heading", { name: "Importación completada" })).toBeFocused();
+
+      const products = await apiGet<Array<SmokeProductRecord & {
+        name: string; barcode: string | null; unit: string; productType: string;
+        variantName: string | null; parentProductId: string | null;
+      }>>(request, session, "/products");
+      const imported = products.filter((product) => product.name.includes(suffix));
+      expect(imported).toHaveLength(4);
+      expect(imported).toContainEqual(expect.objectContaining({ productType: "BASIC", unit: "PACK", barcode: `0${suffix}` }));
+      const measured = imported.find((product) => product.unit === "KG");
+      expect(measured).toEqual(expect.objectContaining({ productType: "BASIC", stock: 25 }));
+      expect(Number(measured?.price)).toBe(3900);
+      const first = imported.find((product) => product.variantName === "Azul / M");
+      const second = imported.find((product) => product.variantName === "Negra / L");
+      expect(first).toEqual(expect.objectContaining({ productType: "VARIANT", parentProductId: expect.anything(), stock: width === 390 ? 9 : 14 }));
+      expect(second).toEqual(expect.objectContaining({ productType: "VARIANT", parentProductId: first?.parentProductId, stock: 6 }));
+      if (width === 1440) {
+        expect(first?.id).toBe(firstVariantId);
+        expect(first?.parentProductId).toBe(firstGroupId);
+      }
+      firstVariantId = first?.id;
+      firstGroupId = first?.parentProductId ?? undefined;
+    }
+
+    const rejected = await request.post(apiUrl("/products/import"), {
+      headers: authHeaders(session),
+      data: { rows: [
+        { rowNumber: 2, name: `Importación inválida ${suffix}`, price: 1000, stock: 1 },
+        { rowNumber: 3, name: `Variante incompleta ${suffix}`, importType: "VARIANT", price: 1000, stock: 1 },
+      ] },
+    });
+    expect(rejected.status()).toBe(400);
+    expect(await rejected.text()).toContain("ingresa el nombre de la variante");
+    const products = await apiGet<Array<{ name: string }>>(request, session, "/products");
+    expect(products.some(({ name }) => name === `Importación inválida ${suffix}`)).toBe(false);
+  });
 
   test("persists paid and credit quotation sales through the real API", async ({ page, request }, testInfo) => {
     page.setDefaultTimeout(10_000);

@@ -110,7 +110,7 @@ import {
   toDateOnlyRequestDate,
   toOperationDateTime,
 } from "@/shared/utils/date-input";
-import { downloadBlobFile } from "@/shared/utils/download-blob-file";
+import { downloadCsvAsWorkbook } from "@/shared/utils/download-workbook";
 import { getErrorMessage } from "@/shared/utils/get-error-message";
 import { joinClassNames } from "@/shared/utils/join-class-names";
 import { routePaths } from "@/routes/route-paths";
@@ -713,7 +713,7 @@ function ReportsDrawer({
           </button>
           <div className={styles.infoBox}>
             <strong>Período: {periodLabel}</strong>
-            <div>El CSV aplica la búsqueda y el tipo disponibles en el servidor. Los filtros avanzados de la pantalla se consultan en el registro.</div>
+            <div>El Excel incluye la búsqueda y el tipo de movimiento. Los filtros avanzados se aplican en el registro de la pantalla.</div>
           </div>
           {downloadError && <p role="alert" className={styles.infoBox}>{downloadError}</p>}
           <button
@@ -731,7 +731,7 @@ function ReportsDrawer({
                   ? "Descargar balance en Excel"
                   : "Descargar deudas en Excel"}
               </strong>
-              <small>{isSubmitting ? "Preparando archivo..." : "Archivo CSV compatible con Excel"}</small>
+              <small>{isSubmitting ? "Preparando archivo..." : "Libro de Excel (.xlsx)"}</small>
             </span>
             <Download className={styles.reportArrow} />
           </button>
@@ -835,6 +835,7 @@ export function CashRegisterPage({
   const createOwnerLoanPaymentMutation = useCreateOwnerLoanPaymentMutation();
   const downloadReportMutation = useDownloadCashRegisterReportMutation();
   const downloadMovementsReportMutation = useDownloadMovementsReportMutation();
+  const [isPreparingReport, setIsPreparingReport] = useState(false);
   const currentSession = currentSessionQuery.data ?? null;
   const history = historyQuery.data;
   const movementsOverview = movementsOverviewQuery.data ?? null;
@@ -1171,23 +1172,29 @@ export function CashRegisterPage({
   }
 
   async function handleDownloadReport(input: CashRegisterReportDownloadInput) {
-    const report =
-      input.view === "transactions"
-        ? await downloadMovementsReportMutation.mutateAsync({
+    setIsPreparingReport(true);
+    try {
+      if (input.view === "transactions") {
+        await downloadCsvAsWorkbook(downloadMovementsReportMutation.mutateAsync({
             from: input.from,
             to: input.to,
             search: input.search,
             type: input.type,
-          })
-        : await downloadReportMutation.mutateAsync(input);
-
-    downloadBlobFile(
-      report.blob,
-      report.filename ??
-        (input.view === "transactions"
-          ? "movements-transactions.csv"
-          : `cash-register-${input.view}.csv`),
-    );
+        }), {
+          title: "Reporte de movimientos",
+          filename: "movements-transactions.xlsx",
+          formats: { 0: "utc", 8: "number", 9: "number", 10: "number", 11: "money" },
+        });
+      } else {
+        await downloadCsvAsWorkbook(downloadReportMutation.mutateAsync(input), {
+          title: "Histórico de cierres de caja",
+          filename: "cash-register-closures.xlsx",
+          formats: { 0: "dateTime", 2: "money", 3: "money", 4: "money", 5: "money", 6: "money", 7: "money" },
+        });
+      }
+    } finally {
+      setIsPreparingReport(false);
+    }
   }
 
   function clearFilters() {
@@ -1613,12 +1620,12 @@ export function CashRegisterPage({
               <h2 id="cash-closures-title" className={workspaceVisual.anchorTarget} tabIndex={-1}><History aria-hidden="true" /> Cierres de caja</h2>
               <button
                 className={styles.topReportButton}
-                disabled={downloadReportMutation.isPending}
+                disabled={isPreparingReport}
                 type="button"
                 onClick={() => void downloadClosures()}
               >
                 <Download aria-hidden="true" />
-                {downloadReportMutation.isPending ? "Descargando…" : "Descargar cierres"}
+                {isPreparingReport ? "Descargando…" : "Descargar cierres"}
               </button>
             </div>
             <div className={styles.closureFilters}>{periodFields}</div>
@@ -1738,7 +1745,7 @@ export function CashRegisterPage({
       <ReportsDrawer
         isOpen={isReportDrawerOpen}
         isSubmitting={
-          downloadReportMutation.isPending || downloadMovementsReportMutation.isPending
+          isPreparingReport
         }
         reportStep={reportStep}
         periodLabel={validRange ? formatPeriodLabel(dateRange.from, dateRange.to, periodOption) : "—"}

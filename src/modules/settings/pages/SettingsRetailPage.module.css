@@ -1,7 +1,6 @@
 .header {
   gap: 1rem;
   min-height: 7rem;
-  margin-inline: clamp(0.75rem, 2vw, 2rem);
 }
 
 .tabs {
@@ -45,16 +44,6 @@
 .tab[aria-selected="true"] {
   background: #ffffff;
   color: #17457a;
-}
-
-.body {
-  padding: clamp(0.75rem, 2vw, 1.75rem);
-}
-
-.body > * {
-  width: min(100%, 72rem);
-  min-width: 0;
-  margin-inline: auto;
 }
 
 .stack {

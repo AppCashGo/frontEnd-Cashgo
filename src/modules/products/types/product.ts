@@ -85,6 +85,8 @@ export type ProductMutationInput = {
 
 export type ProductImportRowInput = ProductMutationInput & {
   rowNumber: number;
+  importType?: "BASIC" | "VARIANT" | "MEASURED";
+  variantName?: string;
 };
 
 export type ProductImportMutationInput = {

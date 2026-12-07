@@ -8,11 +8,23 @@ Se recorrió el router local con Chromium en 1440 y 390 px. El recorrido utiliz�
 - La gráfica se construye con los registros de caja identificables que devuelve el backend, agrupados según la fecha de Bogotá. Tiene vista de entradas y salidas, flujo neto y cifras diarias accesibles. Se ofrece comparación de balance cuando el período anterior tiene actividad.
 - Una venta a crédito se presenta como venta y solo aporta al flujo el importe cobrado en la venta. Los abonos posteriores figuran por separado. Se excluyen obligaciones pendientes y movimientos de inventario. Las transferencias y movimientos de reserva se consultan aparte.
 - El backend conserva sus fórmulas. Sus saldos pendientes son actuales para todo el negocio. Existen casos en los que el balance incluye registros que la respuesta de listado no desglosa. La interfaz señala esta diferencia. El riesgo de duplicar documentos y asientos auxiliares cuando tienen fechas distintas está descrito en [la revisión financiera](docs/modernizacion.md).
-- El rango personalizado admite validación de fechas, y los filtros activos de búsqueda y clasificación se pueden quitar. Los movimientos y transferencias abren detalle con su importe y medio de pago. El formulario presenta el tipo y un resumen antes de registrar. El CSV usa el reporte existente del servidor y sus propios criterios de exportación.
+- El rango personalizado admite validación de fechas, y los filtros activos de búsqueda y clasificación se pueden quitar. Los movimientos y transferencias abren detalle con su importe y medio de pago. El formulario presenta el tipo y un resumen antes de registrar. La descarga en Excel usa el reporte existente del servidor y sus criterios de exportación.
 
 ## Sistema de diseño
 
 La base utiliza los tokens de `src/shared/styles/global.css`, la cabecera reutilizable de `WorkspaceVisual`, `RetailTableShell` y los paneles compartidos. Las vistas que comparten estos componentes reciben las mejoras de foco y espaciado. La navegación móvil oculta del teclado la barra lateral cerrada. Clientes y Proveedores usan los mismos accesos por sección. Las preferencias de movimiento reducido se conservan en los paneles e indicadores.
+
+## Hojas de cálculo
+
+| Rutas | Archivo | Revisión |
+| --- | --- | --- |
+| `/products`, `/inventory` | Plantilla de productos | La hoja de instrucciones incluye el logo, el nombre del negocio y los tres tipos de producto. La hoja de datos mantiene los códigos como texto e incluye ejemplos y listas para tipo y unidad. Las variantes se agrupan por nombre de producto y se asignan al grupo existente si es único. Para medidas se conserva la unidad de venta del catálogo. Los archivos anteriores siguen admitidos. |
+| `/inventory`, `/billing`, `/customers`, `/movements`, `/cash-register` | Inventario, facturación, cartera, balance, deudas y cierres de caja | Las descargas en Excel comparten cabecera, logo, filtros y filas alternadas. Los reportes usan los datos y filtros que entrega la API CSV. Cada columna conserva su tipo al abrir el archivo. |
+| `/inventory` en panaderías | Cierre diario | El Excel formatea las cantidades como números, destaca la fila de totales y mantiene los filtros en las filas de productos. |
+
+Si el logo está vacío o la imagen no carga, la cabecera conserva el nombre del negocio activo. El servidor aplica las reglas CORS que ya usa la API antes de servir imágenes públicas. Se validó la plantilla con un logo de prueba y se comprobó que vuelve a importar. Las pruebas de navegador comprobaron la descarga y los tipos de celda con respuestas aisladas de inventario, facturación, cartera, movimientos y cierres de caja. El cierre de panadería se probó en 390 px.
+
+Se importaron los tres tipos desde la plantilla descargada en una base MySQL aislada, en 390 y 1440 px. Se verificaron la unidad y el precio del producto con medidas, el grupo compartido por dos variantes, el ajuste de stock al volver a importar y el rechazo de una carga incompleta sin guardar las demás filas. También se comprobó la carga con los encabezados anteriores.
 
 ## Rutas
 

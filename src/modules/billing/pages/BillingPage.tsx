@@ -46,6 +46,7 @@ import { RetailEmptyState } from "@/shared/components/retail/RetailEmptyState";
 import retailStyles from "@/shared/components/retail/RetailUI.module.css";
 import { useAppTranslation } from "@/shared/i18n/use-app-translation";
 import { downloadBlobFile } from "@/shared/utils/download-blob-file";
+import { downloadCsvAsWorkbook } from "@/shared/utils/download-workbook";
 import styles from "./BillingPage.module.css";
 
 function getPaymentStatusClassName(status: BillingDocumentStatus) {
@@ -111,6 +112,8 @@ export function BillingPage() {
   const [toDate, setToDate] = useState("");
   const [activeDocumentId, setSelectedDocumentId] = useState<string | null>(null);
   const [isCreateInvoiceOpen, setIsCreateInvoiceOpen] = useState(false);
+  const [isExportingReport, setIsExportingReport] = useState(false);
+  const [reportError, setReportError] = useState<string>();
   const [params, setParams] = useSearchParams();
   const navigate = useNavigate();
   const linkedInvoiceId = params.get("invoice");
@@ -184,9 +187,19 @@ export function BillingPage() {
     currentCashRegisterQuery.error;
 
   async function handleDownloadReport() {
-    const { blob, filename } = await reportMutation.mutateAsync(filters);
-
-    downloadBlobFile(blob, filename ?? "billing-report.csv");
+    setIsExportingReport(true);
+    setReportError(undefined);
+    try {
+      await downloadCsvAsWorkbook(reportMutation.mutateAsync(filters), {
+        title: isEnglish ? "Billing report" : "Reporte de facturación",
+        filename: "billing-report.xlsx",
+        formats: { 5: "money", 6: "money", 7: "money", 8: "money", 9: "money", 11: "utc" },
+      });
+    } catch {
+      setReportError(isEnglish ? "We could not download the Excel report." : "No pudimos descargar el reporte en Excel.");
+    } finally {
+      setIsExportingReport(false);
+    }
   }
 
   async function handleDownloadReceipt(documentId: string) {
@@ -278,11 +291,12 @@ export function BillingPage() {
           </button>
           <button
             className={`${retailStyles.buttonOutline} ${styles.exportButton}`}
+            disabled={isExportingReport}
             type="button"
             onClick={() => void handleDownloadReport()}
           >
             <Download />
-            {copy.exportButton}
+            {isExportingReport ? (isEnglish ? "Preparing Excel…" : "Preparando Excel…") : copy.exportButton}
           </button>
           <button
             className={`${retailStyles.buttonDark} ${styles.invoiceButton}`}
@@ -469,6 +483,7 @@ export function BillingPage() {
               </label>
             </div>
 
+            {reportError && <p className={styles.errorBanner} role="alert">{reportError}</p>}
             {hasError && error ? (
               <div className={styles.errorBanner}>
                 {error instanceof Error && error.message ? error.message : copy.loadError}

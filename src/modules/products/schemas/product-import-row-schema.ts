@@ -26,6 +26,10 @@ const count = (label: string) =>
 
 export const productImportRowSchema = z.object({
   rowNumber: z.number().int().positive(),
+  importType: z.enum(['BASIC', 'VARIANT', 'MEASURED'], {
+    error: 'Usa Básico, Con variantes o Con medidas en Tipo de producto.',
+  }).optional(),
+  variantName: z.string().trim().max(80, 'La variante supera los 80 caracteres.').optional(),
   name: z
     .string({
       error: (issue) =>
@@ -59,6 +63,17 @@ export const productImportRowSchema = z.object({
       error: 'Usa Sí o No para indicar si el producto está activo.',
     })
     .optional(),
+}).superRefine((row, context) => {
+  function report(message: string) {
+    context.addIssue({ code: 'custom', message })
+  }
+  if (row.importType === 'VARIANT') {
+    if (!row.variantName) report('Ingresa el nombre de la variante.')
+    else if (`${row.name} ${row.variantName}`.length > 120) {
+      report('El nombre del producto y la variante juntos superan los 120 caracteres.')
+    }
+  } else if (row.variantName) report('Selecciona Con variantes para indicar el nombre de la variante.')
+  if (row.importType === 'MEASURED' && !row.unit) report('Selecciona la unidad de medida para este producto.')
 })
 
 export type ProductImportRowSchemaValues = z.infer<
