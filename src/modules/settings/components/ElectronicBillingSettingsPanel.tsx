@@ -2,10 +2,11 @@ import { useState, type FormEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { FileCog, Info, Printer, ReceiptText, Save, Settings2 } from "lucide-react";
 import { useElectronicBillingSetupQuery, useUpdateElectronicBillingSetupMutation } from "@/modules/billing/hooks/use-billing-query";
-import { configureElectronicIssuance, getAlanubeProductionConfiguration } from "@/modules/billing/services/alanube-connection-api";
+import { configureElectronicIssuance, emptyFiscalProfile, getAlanubeProductionConfiguration } from "@/modules/billing/services/alanube-connection-api";
 import { AppButton } from "@/shared/components/ui/AppButton";
 import { FormValidationAlert } from "@/shared/components/ui/FormValidationAlert";
 import { getErrorMessage } from "@/shared/utils/get-error-message";
+import { FiscalDocumentSetup } from "./FiscalDocumentSetup";
 import styles from "./ElectronicBillingSettingsPanel.module.css";
 
 const statusMessages = {
@@ -15,7 +16,7 @@ const statusMessages = {
   needs_test_set: "Ingresa el TestSetId de factura electrónica que obtuviste en la DIAN.",
   range_not_found: "Verifica que la resolución esté vigente y que su prefijo esté asociado al software de facturación en la DIAN.",
   needs_numbering: "Ingresa el número de resolución y el próximo consecutivo para verificar la numeración.",
-  pending_fiscal_profile: "La numeración fue verificada. El registro fiscal de tu negocio requiere revisión de soporte de CashGo antes de emitir.",
+  pending_fiscal_profile: "La numeración fue verificada. Completa los datos del emisor o lee el RUT para continuar.",
 };
 
 export function ElectronicBillingSettingsPanel({ businessId }: { businessId: string }) {
@@ -31,10 +32,19 @@ export function ElectronicBillingSettingsPanel({ businessId }: { businessId: str
   const preferences = useUpdateElectronicBillingSetupMutation(businessId);
   const [numberingDraft, setNumberingDraft] = useState<{ resolution: string; next: string; testSetId: string }>();
   const [salesDraft, setSalesDraft] = useState<{ autoInvoiceSales: boolean; autoPrintSaleTicket: boolean }>();
+  const [showAssistant, setShowAssistant] = useState(false);
+  const [readingDocument, setReadingDocument] = useState(false);
+  const [profile, setProfile] = useState(emptyFiscalProfile);
+  const [prefix, setPrefix] = useState<string>();
   const configure = useMutation({
     mutationFn: (input: Parameters<typeof configureElectronicIssuance>[1]) => configureElectronicIssuance(businessId, input),
     onSuccess: (result) => {
-      if (result.status === "ready") setNumberingDraft(undefined);
+      if (result.status === "ready") {
+        setNumberingDraft(undefined);
+        setProfile(emptyFiscalProfile);
+        setPrefix(undefined);
+      }
+      if (result.status === "pending_fiscal_profile") setShowAssistant(true);
     },
     onSettled: () => Promise.all([
       queryClient.invalidateQueries({ queryKey: configurationKey }),
@@ -46,6 +56,8 @@ export function ElectronicBillingSettingsPanel({ businessId }: { businessId: str
   const resolution = data?.resolution;
   const permitted = data?.available && data.permitted;
   const issuanceEnabled = data?.issuanceEnabled === true;
+  const profileSelected = Object.values(profile).some((value) => value.trim());
+  const assistantVisible = showAssistant || !resolution?.verified;
   const numbering = numberingDraft ?? {
     resolution: resolution?.number ?? "",
     next: resolution ? String(resolution.nextNumber) : "",
@@ -68,6 +80,12 @@ export function ElectronicBillingSettingsPanel({ businessId }: { businessId: str
       ...(number && { resolutionNumber: number }),
       ...(next && { nextNumber: Number(next) }),
       ...(testSetId && { testSetId }),
+      ...(number && prefix && { expectedPrefix: prefix }),
+      ...(profileSelected && { fiscalProfile: {
+        ...profile,
+        organizationType: Number(profile.organizationType),
+        regimeCode: profile.regimeCode.trim().toUpperCase(),
+      } }),
     });
   }
 
@@ -113,7 +131,12 @@ export function ElectronicBillingSettingsPanel({ businessId }: { businessId: str
               <label className={styles.field}>
                 <span>Número de resolución</span>
                 <input inputMode="numeric" pattern="[0-9]{1,14}" maxLength={14} required={Boolean(numbering.next)} value={numbering.resolution}
-                  onChange={(event) => setNumberingDraft({ ...numbering, resolution: event.target.value })} />
+                  onFocus={() => setShowAssistant(true)}
+                  onChange={(event) => {
+                    const number = event.target.value;
+                    setNumberingDraft({ ...numbering, resolution: number, next: "" });
+                    setPrefix(undefined);
+                  }} />
                 <small>Lo encuentras en la autorización de numeración de la DIAN.</small>
               </label>
               <label className={styles.field}>
@@ -129,6 +152,26 @@ export function ElectronicBillingSettingsPanel({ businessId }: { businessId: str
                 <small>Complétalo si tu habilitación en la DIAN requiere un set de pruebas.</small>
               </label>
             </div>
+            {assistantVisible ? (
+              <FiscalDocumentSetup
+                businessId={businessId} profile={profile} profileSelected={profileSelected}
+                prefix={prefix ?? resolution?.prefix} onPrefixChange={setPrefix}
+                onProfileChange={setProfile} onReadingChange={setReadingDocument}
+                onResolutionRead={(number, nextPrefix) => {
+                  if (number && /^[0-9]{1,14}$/.test(number)) {
+                    setNumberingDraft((previous) => {
+                      const current = previous ?? numbering;
+                      return { ...current, resolution: number, next: number === current.resolution ? current.next : "" };
+                    });
+                  }
+                  if (typeof nextPrefix === "string" && /^[A-Za-z0-9]{0,4}$/.test(nextPrefix)) {
+                    setPrefix(nextPrefix.toUpperCase());
+                  }
+                }}
+              />
+            ) : (
+              <AppButton type="button" variant="secondary" onClick={() => setShowAssistant(true)}>Actualizar resolución o datos fiscales</AppButton>
+            )}
             {resolution?.verified && (
               <div className={styles.range}>
                 <Info aria-hidden="true" />
@@ -141,7 +184,7 @@ export function ElectronicBillingSettingsPanel({ businessId }: { businessId: str
               {statusMessages[configure.data.status]}
             </p>}
             <div className={styles.actions}>
-              <AppButton type="submit" isLoading={configure.isPending} startIcon={<Save aria-hidden="true" />}>
+              <AppButton type="submit" disabled={readingDocument} isLoading={configure.isPending} startIcon={<Save aria-hidden="true" />}>
                 Guardar y verificar
               </AppButton>
             </div>

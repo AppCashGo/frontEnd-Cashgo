@@ -417,3 +417,128 @@
 .alegraResolutionGrid > div:first-child {
   grid-column: auto;
 }
+.documentSetup {
+  display: grid;
+  gap: 1rem;
+  padding: clamp(0.8rem, 2vw, 1.35rem);
+  border: 1px solid #cddff3;
+  border-radius: 1rem;
+  background: #f5f9ff;
+  color: #233754;
+}
+
+.documentHeading {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.7rem;
+}
+
+.documentHeading > svg {
+  width: 1.2rem;
+  flex: none;
+  color: #195697;
+}
+
+.documentHeading h4,
+.documentHeading p,
+.fiscalFields p,
+.fileName {
+  margin: 0;
+}
+
+.documentHeading p,
+.fiscalFields p {
+  color: #4b607d;
+}
+
+.guide {
+  padding: 0.7rem 0.85rem;
+  border: 1px solid #d5e2f1;
+  border-radius: 0.65rem;
+  background: #fff;
+}
+
+.guide summary {
+  cursor: pointer;
+  font-weight: 650;
+}
+
+.guide li + li {
+  margin-top: 0.4rem;
+}
+
+.documentGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr));
+  gap: 0.8rem;
+}
+
+.documentTile {
+  display: grid;
+  justify-items: start;
+  align-content: start;
+  gap: 0.65rem;
+  min-width: 0;
+  padding: 0.8rem;
+  border: 1px dashed #8cafd8;
+  border-radius: 0.75rem;
+  background: #fff;
+}
+
+.documentTile label {
+  position: relative;
+  display: grid;
+  gap: 0.35rem;
+  width: 100%;
+  min-width: 0;
+}
+
+.documentTile label:focus-within {
+  outline: 2px solid #2361a5;
+  outline-offset: 3px;
+}
+
+.documentTile input {
+  max-width: 100%;
+}
+
+.documentTile svg {
+  width: 1rem;
+  color: #195697;
+}
+
+.fileName {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+
+.fiscalFields {
+  display: grid;
+  gap: 0.75rem;
+  min-width: 0;
+  margin: 0;
+  padding: 0.75rem;
+  border: 1px solid #d5e2f1;
+  border-radius: 0.75rem;
+  background: #fff;
+}
+
+.fiscalFields legend {
+  padding-inline: 0.35rem;
+  font-weight: 700;
+}
+
+.fiscalFields > button {
+  justify-self: start;
+}
+
+.fiscalFields select {
+  min-width: 0;
+  min-height: 2.75rem;
+  padding: 0.45rem 0.6rem;
+  border: 1px solid #bbcae0;
+  border-radius: 0.55rem;
+  background: #fff;
+  color: inherit;
+  font: inherit;
+}

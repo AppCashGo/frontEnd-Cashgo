@@ -587,6 +587,45 @@ test("uses production billing when opening an old testing link", async ({ page, 
   expect(legacyCalls).toEqual([]);
 });
 
+test("reviews fiscal PDFs before saving a resolution and issuer profile", async ({ page, request }) => {
+  await loginWithDevelopmentAccount(page, request);
+  await page.route("**/api/billing/alanube/production", (route) => route.fulfill({
+    json: { available: true, permitted: true, issuanceEnabled: true, autoInvoiceSales: false, testSetId: null,
+      resolution: { number: "18760000000001", prefix: "CG", nextNumber: 10, remaining: 90, verified: true } },
+  }));
+  await page.route("**/api/billing/alanube/production/fiscal-documents/resolution/review", (route) => route.fulfill({
+    json: { resolutionNumber: "18760000000002", prefix: "CG" },
+  }));
+  await page.route("**/api/billing/alanube/production/fiscal-documents/rut/review", (route) => route.fulfill({
+    json: { nit: "900123456", verificationDigit: "8", name: "Comercio ficticio", address: "Calle 1",
+      email: "fiscal@example.test", city: "11001", department: "11", regimeCode: "R-99-PN", organizationType: "2" },
+  }));
+  let saved: unknown;
+  await page.route("**/api/billing/alanube/production/setup", (route) => {
+    saved = route.request().postDataJSON();
+    return route.fulfill({ json: { status: "ready" } });
+  });
+  await page.goto("/settings?tab=billing");
+  await page.getByLabel("Número de resolución", { exact: false }).click();
+  const assistant = page.getByRole("region", { name: "Asistente de configuración fiscal" });
+  const pdf = { name: "ficticio.pdf", mimeType: "application/pdf", buffer: Buffer.from("%PDF-1.7") };
+  await assistant.getByLabel(/Resolución DIAN/).setInputFiles(pdf);
+  await assistant.getByRole("button", { name: "Leer resolución con IA" }).click();
+  await expect(page.getByLabel("Número de resolución", { exact: false })).toHaveValue("18760000000002");
+  await expect(page.getByLabel("Próximo consecutivo", { exact: false })).toHaveValue("");
+  await assistant.getByLabel(/Registro Único Tributario/).setInputFiles(pdf);
+  await assistant.getByRole("button", { name: "Leer RUT con IA" }).click();
+  await expect(assistant.getByLabel("Nombre legal según el RUT")).toHaveValue("Comercio ficticio");
+  expect(saved).toBeUndefined();
+  await page.setViewportSize({ width: 390, height: 844 });
+  expect(await assistant.evaluate((el) => el.getBoundingClientRect().width)).toBeLessThanOrEqual(390);
+  await page.getByLabel("Próximo consecutivo", { exact: false }).fill("11");
+  await page.getByRole("button", { name: "Guardar y verificar" }).click();
+  await expect(page.getByText("La numeración fue verificada. Ya puedes facturar desde Caja.")).toBeVisible();
+  expect(saved).toMatchObject({ resolutionNumber: "18760000000002", nextNumber: 11, expectedPrefix: "CG",
+    fiscalProfile: { nit: "900123456", name: "Comercio ficticio", organizationType: 2 } });
+});
+
 test("loads the operational sales summary and opens the existing POS", async ({
   page,
   request,
