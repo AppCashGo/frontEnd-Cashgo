@@ -57,6 +57,7 @@ export type CustomerPaymentMethod =
 export type CustomerReceivablePayment = {
   id: string
   paymentBatchId: string | null
+  paymentOrigin: string | null
   amount: number
   method: CustomerPaymentMethod
   reference: string | null
@@ -198,8 +199,10 @@ export type CustomerOldestPaymentInput = CustomerPaymentInput & {
 }
 
 export type CustomerPaymentMethodCorrectionInput = {
-  method: CustomerPaymentMethod
+  method?: CustomerPaymentMethod
   reason: string
+  applyToBatch?: boolean
+  paymentOrigin?: string | null
 }
 
 export type CustomerPaymentAllocation = {

@@ -1467,6 +1467,7 @@
   gap: 0.45rem;
 }
 
+.paymentMovementEdit,
 .paymentMovementDisclosure > summary {
   display: flex;
   align-items: center;
@@ -1488,14 +1489,26 @@
   display: none;
 }
 
+.paymentMovementEdit:hover,
 .paymentMovementDisclosure > summary:hover {
   background: #e2eefb;
 }
 
+.paymentMovementEdit svg,
 .paymentMovementDisclosure > summary svg {
   width: 0.95rem;
   height: 0.95rem;
   flex: 0 0 auto;
+}
+
+.paymentMovementEdit {
+  font-family: inherit;
+  justify-self: start;
+}
+
+.paymentMovementEdit:disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
 }
 
 .paymentMovementDisclosure[open] > summary svg:last-child {

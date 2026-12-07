@@ -139,6 +139,7 @@ function normalizeCustomerReceivablePayment(
     ...payment,
     id: String(payment.id),
     amount: normalizeNumber(payment.amount),
+    paymentOrigin: payment.paymentOrigin ?? null,
   }
 }
 

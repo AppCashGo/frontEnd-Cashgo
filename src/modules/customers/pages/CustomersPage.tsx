@@ -1051,6 +1051,7 @@ export function CustomersPage() {
         </RetailPageLayout>
 
         <RetailCustomerDrawer
+          canCorrectPayments={canRegisterPayment}
           currentCashRegisterId={currentCashRegisterQuery.data?.id ?? null}
           customer={selectedCustomer}
           errorMessage={

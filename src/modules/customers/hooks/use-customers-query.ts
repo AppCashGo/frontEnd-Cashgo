@@ -2,6 +2,7 @@ import { dashboardSummaryQueryKey } from '@/modules/dashboard/hooks/use-dashboar
 import { useEffect } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useAuthSessionStore } from '@/modules/auth/hooks/use-auth-session-store'
+import { salesQueryKey } from '@/modules/sales/hooks/use-create-sale-mutation'
 import { readOfflineSnapshot, writeOfflineSnapshot } from '@/shared/services/offline-snapshot'
 import {
   createCustomer,
@@ -272,6 +273,7 @@ export function useUpdateCustomerPaymentMethodMutation() {
         queryClient.invalidateQueries({ queryKey: customersQueryKey }),
         queryClient.invalidateQueries({ queryKey: cashRegisterCurrentQueryKey }),
         queryClient.invalidateQueries({ queryKey: movementsOverviewQueryKey }),
+        queryClient.invalidateQueries({ queryKey: salesQueryKey }),
       ])
     },
   })

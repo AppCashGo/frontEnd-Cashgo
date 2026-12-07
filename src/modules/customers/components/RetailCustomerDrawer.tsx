@@ -142,7 +142,6 @@ type CustomerPaymentMovement = {
   entries: CustomerPaymentHistoryEntry[]
   amount: number
   createdAt: string
-  method: CustomerPaymentMethod
   reference: string | null
   notes: string | null
 }
@@ -229,6 +228,7 @@ function allocatePaymentAcrossProducts(
 }
 
 type RetailCustomerDrawerProps = {
+  canCorrectPayments: boolean
   canSendConfirmedEmail: boolean
   customer: CustomerDetail | null
   currentCashRegisterId: string | null
@@ -407,6 +407,7 @@ function buildGeneralCollectionReminder(
 }
 
 export function RetailCustomerDrawer({
+  canCorrectPayments,
   canSendConfirmedEmail,
   customer,
   currentCashRegisterId,
@@ -538,7 +539,6 @@ export function RetailCustomerDrawer({
         entries: [entry],
         amount: entry.payment.amount,
         createdAt: entry.payment.createdAt,
-        method: entry.payment.method,
         reference: entry.payment.reference,
         notes: entry.payment.notes,
       })
@@ -2027,10 +2027,20 @@ export function RetailCustomerDrawer({
             {paymentMovements.length > 0 ? (
               <div className={styles.customerPaymentList}>
                 {paymentMovements.map((movement, movementIndex) => {
-                  const movementMethodLabel =
-                    COLLECTED_PAYMENT_METHOD_OPTIONS.find(
-                      (option) => option.value === movement.method,
-                    )?.label ?? movement.method
+                  const firstPayment = movement.entries[0].payment
+                  const mixedMethods = movement.entries.some(
+                    ({ payment }) => payment.method !== firstPayment.method,
+                  )
+                  const mixedOrigins = movement.entries.some(
+                    ({ payment }) => payment.paymentOrigin !== firstPayment.paymentOrigin,
+                  )
+                  const movementMethodLabel = mixedMethods
+                    ? 'Varios medios de pago'
+                    : PAYMENT_METHOD_OPTIONS.find(
+                        (option) => option.value === firstPayment.method,
+                      )?.label ?? firstPayment.method
+                  const canEditMovement = canCorrectPayments &&
+                    (Boolean(firstPayment.paymentBatchId) || movement.entries.length === 1)
 
                   return (
                     <article className={styles.paymentMovementCard} key={movement.id}>
@@ -2050,13 +2060,26 @@ export function RetailCustomerDrawer({
                           </small>
                         </div>
                       </div>
-                      {movement.reference || movement.notes ? (
+                      {mixedOrigins || firstPayment.paymentOrigin || movement.reference || movement.notes ? (
                         <div className={styles.paymentMovementNotes}>
+                          {mixedOrigins || firstPayment.paymentOrigin ? (
+                            <span>Origen del dinero: {mixedOrigins ? 'Varios orígenes' : firstPayment.paymentOrigin}</span>
+                          ) : null}
                           {movement.reference ? (
                             <span>Referencia: {movement.reference}</span>
                           ) : null}
                           {movement.notes ? <span>Nota: {movement.notes}</span> : null}
                         </div>
+                      ) : null}
+                      {canEditMovement ? (
+                        <PaymentCorrectionEditor
+                          applyToBatch={Boolean(firstPayment.paymentBatchId)}
+                          currentMethod={mixedMethods ? '' : firstPayment.method}
+                          currentOrigin={mixedOrigins ? null : firstPayment.paymentOrigin}
+                          mixedOrigins={mixedOrigins}
+                          isSubmitting={isPaymentCorrectionSubmitting}
+                          onSave={(input) => onUpdatePaymentMethod(firstPayment.id, input)}
+                        />
                       ) : null}
                       <details className={styles.paymentMovementDisclosure}>
                         <summary>
@@ -2100,6 +2123,12 @@ export function RetailCustomerDrawer({
                                       <span>Medio de pago</span>
                                       <strong>{methodLabel}</strong>
                                     </div>
+                                    {payment.paymentOrigin ? (
+                                      <div>
+                                        <span>Origen del dinero</span>
+                                        <strong>{payment.paymentOrigin}</strong>
+                                      </div>
+                                    ) : null}
                                     <div>
                                       <span>Total de la factura</span>
                                       <strong>{formatCurrency(receivable.amount)}</strong>
@@ -2230,6 +2259,14 @@ export function RetailCustomerDrawer({
                                       },
                                     ]}
                                   />
+                                  {canCorrectPayments && !canEditMovement ? (
+                                    <PaymentCorrectionEditor
+                                      currentMethod={payment.method}
+                                      currentOrigin={payment.paymentOrigin}
+                                      isSubmitting={isPaymentCorrectionSubmitting}
+                                      onSave={(input) => onUpdatePaymentMethod(payment.id, input)}
+                                    />
+                                  ) : null}
                                 </section>
                               )
                             },
@@ -2551,6 +2588,134 @@ function MetricTile({ icon, label, value }: { icon: ReactNode; label: string; va
       <span>{label}</span>
       <strong>{value}</strong>
     </article>
+  )
+}
+
+function PaymentCorrectionEditor({
+  applyToBatch,
+  currentMethod,
+  currentOrigin,
+  isSubmitting,
+  mixedOrigins = false,
+  onSave,
+}: {
+  applyToBatch?: boolean
+  currentMethod: CustomerPaymentMethod | ''
+  currentOrigin: string | null
+  isSubmitting: boolean
+  mixedOrigins?: boolean
+  onSave: (input: CustomerPaymentMethodCorrectionInput) => Promise<unknown>
+}) {
+  const [isEditing, setEditing] = useState(false)
+  const [method, setMethod] = useState(currentMethod)
+  const [origin, setOrigin] = useState(currentOrigin ?? '')
+  const [originEdited, setOriginEdited] = useState(false)
+  const [reason, setReason] = useState('')
+  const [errorMessage, setErrorMessage] = useState<string | null>(null)
+  const paymentOrigin = origin.trim() || null
+  const changedMethod = method && method !== currentMethod ? method : undefined
+  const originChanged = originEdited && (mixedOrigins || paymentOrigin !== currentOrigin)
+  const canSave = (Boolean(changedMethod) || originChanged) && reason.trim().length >= 3
+
+  async function save(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    if (isSubmitting || !canSave) return
+
+    setErrorMessage(null)
+    try {
+      await onSave({
+        reason: reason.trim(),
+        applyToBatch,
+        ...(changedMethod ? { method: changedMethod } : {}),
+        ...(originChanged ? { paymentOrigin } : {}),
+      })
+      setEditing(false)
+    } catch (error) {
+      setErrorMessage(getErrorMessage(error, 'No pudimos guardar la corrección del abono.'))
+    }
+  }
+
+  if (!isEditing) {
+    return (
+      <button
+        className={styles.paymentMovementEdit}
+        disabled={isSubmitting}
+        type="button"
+        onClick={() => {
+          setMethod(currentMethod)
+          setOrigin(currentOrigin ?? '')
+          setOriginEdited(false)
+          setReason('')
+          setErrorMessage(null)
+          setEditing(true)
+        }}
+      >
+        <Pencil aria-hidden="true" /> Editar abono
+      </button>
+    )
+  }
+
+  return (
+    <form className={styles.paymentCorrectionForm} onSubmit={(event) => void save(event)}>
+      <strong>Editar abono</strong>
+      <label className={styles.field}>
+        <span>Medio de pago</span>
+        <SearchableSelect
+          disabled={isSubmitting}
+          value={method}
+          onChange={(event) => setMethod(event.target.value as CustomerPaymentMethod | '')}
+        >
+          <option value="" disabled>Varios medios de pago</option>
+          {PAYMENT_METHOD_OPTIONS.map(({ label, value }) => (
+            <option key={value} value={value}>{label}</option>
+          ))}
+        </SearchableSelect>
+      </label>
+      <label className={styles.field}>
+        <span>Origen del dinero</span>
+        <input
+          className={styles.input}
+          disabled={isSubmitting}
+          maxLength={120}
+          placeholder={mixedOrigins ? 'Varios orígenes' : 'Ej. Bancolombia o Nequi'}
+          value={origin}
+          onChange={(event) => {
+            setOrigin(event.target.value)
+            setOriginEdited(true)
+          }}
+        />
+      </label>
+      <label className={styles.field}>
+        <span>Motivo de la corrección</span>
+        <input
+          className={styles.input}
+          disabled={isSubmitting}
+          maxLength={255}
+          minLength={3}
+          required
+          value={reason}
+          onChange={(event) => setReason(event.target.value)}
+        />
+      </label>
+      {errorMessage ? (
+        <p className={styles.paymentCorrectionError} role="alert">{errorMessage}</p>
+      ) : null}
+      <p className={styles.paymentCorrectionNotice}>
+        La corrección está disponible mientras la caja original siga abierta.
+        {applyToBatch ? ' Se aplica a todas las facturas de este movimiento.' : null}
+      </p>
+      <div className={styles.paymentCorrectionActions}>
+        <button disabled={isSubmitting} type="button" onClick={() => setEditing(false)}>
+          Cancelar
+        </button>
+        <button
+          disabled={isSubmitting || !canSave}
+          type="submit"
+        >
+          {isSubmitting ? 'Guardando…' : 'Guardar corrección'}
+        </button>
+      </div>
+    </form>
   )
 }
 
