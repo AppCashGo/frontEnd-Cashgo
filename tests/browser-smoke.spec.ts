@@ -3095,6 +3095,50 @@ test("opens settings directly and keeps the general section anchors usable", asy
   await expect(page.getByRole("heading", { name: "Preferencias", exact: true })).toBeFocused();
 });
 
+test("gives settings the same workspace width as reports on desktop and mobile", async ({ page, request }, testInfo) => {
+  await loginWithDevelopmentAccount(page, request);
+  await page.route("**/api/billing/alanube/production", (route) => route.fulfill({ json: {
+    available: true, permitted: true, issuanceEnabled: true, autoInvoiceSales: false,
+    testSetId: null, resolution: { number: "18760000000001", prefix: "CG", nextNumber: 10, remaining: 90, verified: true },
+  } }));
+
+  for (const width of [1920, 1440, 390, 320]) {
+    await page.setViewportSize({ width, height: 950 });
+    await page.goto("/reports");
+    const reportsHeader = page.locator("header").filter({ has: page.getByRole("heading", { name: "Estadísticas", level: 1 }) });
+    await expect(reportsHeader).toBeVisible();
+    const reportsBox = (await reportsHeader.boundingBox())!;
+    await page.goto("/settings?tab=billing");
+    const settingsHeader = page.locator("header").filter({ has: page.getByRole("heading", { name: "Configuraciones", level: 1 }) });
+    await expect(settingsHeader).toBeVisible();
+    const settingsBox = (await settingsHeader.boundingBox())!;
+    expect(Math.abs(settingsBox.width - reportsBox.width)).toBeLessThanOrEqual(1);
+    expect(Math.abs(settingsBox.x - reportsBox.x)).toBeLessThanOrEqual(1);
+    const dian = page.getByRole("region", { name: "Habilitación de la DIAN" });
+    const numbering = page.getByRole("region", { name: "Numeración autorizada" });
+    await expect(numbering).toBeVisible();
+    const dianBox = (await dian.boundingBox())!;
+    const numberingBox = (await numbering.boundingBox())!;
+    if (width > 1000) expect(numberingBox.x).toBeGreaterThan(dianBox.x + dianBox.width);
+    else expect(numberingBox.y).toBeGreaterThan(dianBox.y + dianBox.height);
+
+    for (const name of ["Facturación electrónica", "General", "Impresión"]) {
+      const tab = page.getByRole("tab", { name, exact: true });
+      await tab.click();
+      const panel = page.getByRole("tabpanel", { name, exact: true });
+      await expect(panel).toBeVisible();
+      const box = (await panel.boundingBox())!;
+      expect(box.width).toBeGreaterThan(settingsBox.width * 0.85);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+    }
+    if (width === 1920 || width === 390) {
+      await page.getByRole("tab", { name: "Facturación electrónica", exact: true }).click();
+      await expect(numbering).toBeVisible();
+      await page.screenshot({ path: testInfo.outputPath(`configuraciones-${width}.png`) });
+    }
+  }
+});
+
 test("shows discrepancies while counting a cash-register closing without closing the shift", async ({ page, request }) => {
   await loginWithDevelopmentAccount(page, request);
   await page.setViewportSize({ width: 320, height: 700 });

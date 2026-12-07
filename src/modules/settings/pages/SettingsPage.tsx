@@ -208,9 +208,7 @@ export function SettingsPage() {
   if (isRetailPreset) {
     return (
       <RetailPageLayout
-        className={workspaceVisual.managementPage}
-        bodyClassName={workspaceVisual.managementBody}
-        headerClassName={`${workspaceVisual.hero} ${workspaceVisual.managementHeader} ${retailStyles.header}`}
+        headerClassName={`${workspaceVisual.hero} ${retailStyles.header}`}
         title={<WorkspaceBusinessTitle>Configuraciones</WorkspaceBusinessTitle>}
         meta="Ajusta los datos, la operación y los comprobantes de tu negocio."
         actions={
