@@ -587,20 +587,19 @@ test("uses production billing when opening an old testing link", async ({ page, 
   expect(legacyCalls).toEqual([]);
 });
 
-test("reviews fiscal PDFs before saving a resolution and issuer profile", async ({ page, request }) => {
+test("uses a DIAN resolution number and reviews only the RUT before saving", async ({ page, request }) => {
   await loginWithDevelopmentAccount(page, request);
+  let saved: unknown;
   await page.route("**/api/billing/alanube/production", (route) => route.fulfill({
     json: { available: true, permitted: true, issuanceEnabled: true, autoInvoiceSales: false, testSetId: null,
-      resolution: { number: "18760000000001", prefix: "CG", nextNumber: 10, remaining: 90, verified: true } },
-  }));
-  await page.route("**/api/billing/alanube/production/fiscal-documents/resolution/review", (route) => route.fulfill({
-    json: { resolutionNumber: "18760000000002", prefix: "CG" },
+      resolution: saved
+        ? { number: "18760000000002", prefix: "FAC", nextNumber: 11, remaining: 90, verified: true }
+        : { number: "18760000000001", prefix: "CG", nextNumber: 10, remaining: 90, verified: true } },
   }));
   await page.route("**/api/billing/alanube/production/fiscal-documents/rut/review", (route) => route.fulfill({
     json: { nit: "900123456", verificationDigit: "8", name: "Comercio ficticio", address: "Calle 1",
       email: "fiscal@example.test", city: "11001", department: "11", regimeCode: "R-99-PN", organizationType: "2" },
   }));
-  let saved: unknown;
   await page.route("**/api/billing/alanube/production/setup", (route) => {
     saved = route.request().postDataJSON();
     return route.fulfill({ json: { status: "ready" } });
@@ -609,21 +608,25 @@ test("reviews fiscal PDFs before saving a resolution and issuer profile", async 
   await page.getByLabel("Número de resolución", { exact: false }).click();
   const assistant = page.getByRole("region", { name: "Asistente de configuración fiscal" });
   const pdf = { name: "ficticio.pdf", mimeType: "application/pdf", buffer: Buffer.from("%PDF-1.7") };
-  await assistant.getByLabel(/Resolución DIAN/).setInputFiles(pdf);
-  await assistant.getByRole("button", { name: "Leer resolución con IA" }).click();
-  await expect(page.getByLabel("Número de resolución", { exact: false })).toHaveValue("18760000000002");
+  await expect(assistant.locator('input[type="file"]')).toHaveCount(1);
+  await expect(assistant.getByLabel("Prefijo de la resolución")).toHaveCount(0);
+  await page.getByLabel("Número de resolución", { exact: false }).fill("18760000000002");
   await expect(page.getByLabel("Próximo consecutivo", { exact: false })).toHaveValue("");
   await assistant.getByLabel(/Registro Único Tributario/).setInputFiles(pdf);
   await assistant.getByRole("button", { name: "Leer RUT con IA" }).click();
   await expect(assistant.getByLabel("Nombre legal según el RUT")).toHaveValue("Comercio ficticio");
+  const responsibility = assistant.getByLabel(/Responsabilidad para facturación electrónica/);
+  await expect(responsibility).toHaveValue("R-99-PN");
   expect(saved).toBeUndefined();
   await page.setViewportSize({ width: 390, height: 844 });
   expect(await assistant.evaluate((el) => el.getBoundingClientRect().width)).toBeLessThanOrEqual(390);
   await page.getByLabel("Próximo consecutivo", { exact: false }).fill("11");
   await page.getByRole("button", { name: "Guardar y verificar" }).click();
   await expect(page.getByText("La numeración fue verificada. Ya puedes facturar desde Caja.")).toBeVisible();
-  expect(saved).toMatchObject({ resolutionNumber: "18760000000002", nextNumber: 11, expectedPrefix: "CG",
-    fiscalProfile: { nit: "900123456", name: "Comercio ficticio", organizationType: 2 } });
+  await expect(page.getByText("Próximo número en CashGo FAC11")).toBeVisible();
+  expect(saved).not.toHaveProperty("expectedPrefix");
+  expect(saved).toMatchObject({ resolutionNumber: "18760000000002", nextNumber: 11,
+    fiscalProfile: { nit: "900123456", name: "Comercio ficticio", organizationType: 2, regimeCode: "R-99-PN" } });
 });
 
 test("loads the operational sales summary and opens the existing POS", async ({

@@ -467,12 +467,6 @@
   margin-top: 0.4rem;
 }
 
-.documentGrid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr));
-  gap: 0.8rem;
-}
-
 .documentTile {
   display: grid;
   justify-items: start;

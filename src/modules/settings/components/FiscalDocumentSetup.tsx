@@ -3,75 +3,71 @@ import { FileText, Sparkles, Upload } from "lucide-react";
 import { AppButton } from "@/shared/components/ui/AppButton";
 import { FormValidationAlert } from "@/shared/components/ui/FormValidationAlert";
 import { getErrorMessage } from "@/shared/utils/get-error-message";
-import { emptyFiscalProfile, reviewFiscalDocument, type FiscalProfileDraft } from "@/modules/billing/services/alanube-connection-api";
+import { emptyFiscalProfile, reviewRut, type FiscalProfileDraft } from "@/modules/billing/services/alanube-connection-api";
 import styles from "./ElectronicBillingSettingsPanel.module.css";
 
 const fields = [
   { name: "nit", label: "NIT sin dígito de verificación", pattern: "[0-9]{3,20}" },
   { name: "verificationDigit", label: "Dígito de verificación", pattern: "[0-9]", maxLength: 1 },
   { name: "name", label: "Nombre legal según el RUT" },
-  { name: "regimeCode", label: "Código de responsabilidad fiscal", placeholder: "p. ej., R-99-PN" },
   { name: "email", label: "Correo fiscal", type: "email" },
   { name: "address", label: "Dirección fiscal" },
   { name: "department", label: "Código de departamento", pattern: "[0-9]{2}", maxLength: 2 },
   { name: "city", label: "Código de municipio", pattern: "[0-9]{5}", maxLength: 5 },
 ] as const satisfies readonly { name: keyof FiscalProfileDraft; label: string; type?: string; pattern?: string; maxLength?: number; placeholder?: string }[];
 
-type Kind = "rut" | "resolution";
+const responsibilityPattern = "(?:R-99-PN|O-(?:13|15|23|47)(?:;O-(?:13|15|23|47))*;?)";
+
 type Props = {
   businessId: string;
   profile: FiscalProfileDraft;
   profileSelected: boolean;
-  prefix: string | undefined;
   onProfileChange: (profile: FiscalProfileDraft) => void;
-  onResolutionRead: (number: string | null | undefined, prefix: string | null | undefined) => void;
-  onPrefixChange: (prefix: string) => void;
   onReadingChange: (reading: boolean) => void;
 };
 
 export function FiscalDocumentSetup({
-  businessId, profile, profileSelected, prefix, onProfileChange, onResolutionRead, onPrefixChange, onReadingChange,
+  businessId, profile, profileSelected, onProfileChange, onReadingChange,
 }: Props) {
-  const [files, setFiles] = useState<Partial<Record<Kind, File>>>({});
-  const [reading, setReading] = useState<Kind>();
+  const [file, setFile] = useState<File>();
+  const [reading, setReading] = useState(false);
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
 
-  function selectFile(kind: Kind, file?: File) {
+  function selectFile(file?: File) {
     setMessage("");
     if (file && (file.size > 5 * 1024 * 1024 || !/\.pdf$/i.test(file.name))) {
-      setFiles((current) => ({ ...current, [kind]: undefined }));
+      setFile(undefined);
       setError("Selecciona un PDF de máximo 5 MB.");
       return;
     }
-    setFiles((current) => ({ ...current, [kind]: file }));
+    setFile(file);
     setError("");
   }
 
-  async function readDocument(kind: Kind) {
-    const file = files[kind];
+  async function readDocument() {
     if (!file || reading) return;
-    setReading(kind);
+    setReading(true);
     onReadingChange(true);
     setError("");
     setMessage("");
     try {
-      const result = await reviewFiscalDocument(businessId, kind, file);
-      if (kind === "resolution") {
-        onResolutionRead(result.resolutionNumber, result.prefix);
-      } else {
-        const draft = { ...profile };
-        for (const key of Object.keys(draft) as (keyof FiscalProfileDraft)[]) {
-          const value = result[key];
-          if (value) draft[key] = value;
+      const result = await reviewRut(businessId, file);
+      const draft = { ...profile, regimeCode: "" };
+      for (const key of Object.keys(draft) as (keyof FiscalProfileDraft)[]) {
+        const value = result[key];
+        if (value && (key !== "regimeCode" || new RegExp(`^${responsibilityPattern}$`).test(value))) {
+          draft[key] = value;
         }
-        onProfileChange(draft);
       }
-      setMessage("Revisa los datos extraídos y completa los que falten antes de guardar.");
+      onProfileChange(draft);
+      setMessage(!draft.regimeCode
+        ? "Revisa la responsabilidad fiscal en la casilla 53 del RUT y completa los datos que falten."
+        : "Revisa los datos extraídos y completa los que falten antes de guardar.");
     } catch (error) {
       setError(getErrorMessage(error, "No pudimos leer el PDF. Puedes ingresar los datos manualmente."));
     } finally {
-      setReading(undefined);
+      setReading(false);
       onReadingChange(false);
     }
   }
@@ -81,8 +77,8 @@ export function FiscalDocumentSetup({
       <div className={styles.documentHeading}>
         <FileText aria-hidden="true" />
         <div>
-          <h4>Documentos y datos fiscales</h4>
-          <p>Usa los PDF para completar el formulario o ingresa los datos manualmente.</p>
+          <h4>RUT y datos fiscales</h4>
+          <p>Lee el RUT en PDF para completar la ficha del emisor o ingresa los datos manualmente.</p>
         </div>
       </div>
       <details className={styles.guide}>
@@ -94,39 +90,29 @@ export function FiscalDocumentSetup({
         </ol>
         <a href="https://micrositios.dian.gov.co/sistema-de-facturacion-electronica/proceso-de-registro-y-habilitacion-como-facturador-electronico/" target="_blank" rel="noreferrer">Consultar guía de la DIAN</a>
       </details>
-      <div className={styles.documentGrid}>
-        {([["resolution", "Resolución DIAN"], ["rut", "Registro Único Tributario (RUT)"]] as const).map(([kind, label]) => (
-          <div className={styles.documentTile} key={kind}
-            onDragOver={(event) => event.preventDefault()}
-            onDrop={(event) => {
-              event.preventDefault();
-              if (!reading) selectFile(kind, event.dataTransfer.files[0]);
-            }}>
-            <label>
-              <Upload aria-hidden="true" />
-              <strong>{label}</strong>
-              <small>Arrastra o selecciona un PDF de hasta 5 MB</small>
-              <input type="file" accept=".pdf,application/pdf" disabled={Boolean(reading)}
-                onChange={(event) => { selectFile(kind, event.target.files?.[0]); event.target.value = ""; }} />
-            </label>
-            {files[kind] && <p className={styles.fileName}>{files[kind]?.name}</p>}
-            <AppButton type="button" variant="secondary" disabled={!files[kind] || Boolean(reading)}
-              isLoading={reading === kind} startIcon={<Sparkles aria-hidden="true" />} onClick={() => void readDocument(kind)}>
-              Leer {kind === "rut" ? "RUT" : "resolución"} con IA
-            </AppButton>
-          </div>
-        ))}
+      <div className={styles.documentTile}
+        onDragOver={(event) => event.preventDefault()}
+        onDrop={(event) => {
+          event.preventDefault();
+          if (!reading) selectFile(event.dataTransfer.files[0]);
+        }}>
+        <label>
+          <Upload aria-hidden="true" />
+          <strong>Registro Único Tributario (RUT)</strong>
+          <small>Arrastra o selecciona un PDF de hasta 5 MB</small>
+          <input type="file" accept=".pdf,application/pdf" disabled={reading}
+            onChange={(event) => { selectFile(event.target.files?.[0]); event.target.value = ""; }} />
+        </label>
+        {file && <p className={styles.fileName}>{file.name}</p>}
+        <AppButton type="button" variant="secondary" disabled={!file || reading}
+          isLoading={reading} startIcon={<Sparkles aria-hidden="true" />} onClick={() => void readDocument()}>
+          Leer RUT con IA
+        </AppButton>
       </div>
       <small>Al elegir «Leer con IA», el PDF se envía al servicio de lectura. Tú confirmas los datos antes de guardarlos.</small>
       {error && <FormValidationAlert message={error} />}
       {message && <p role="status" className={styles.notice}>{message}</p>}
-      <label className={styles.field}>
-        <span>Prefijo de la resolución</span>
-        <input maxLength={4} pattern="[A-Za-z0-9]{0,4}" value={prefix ?? ""} placeholder="Se consulta con el número de resolución"
-          onChange={(event) => onPrefixChange(event.target.value.toUpperCase())} />
-        <small>CashGo verifica el prefijo contra la resolución vigente.</small>
-      </label>
-      <fieldset className={styles.fiscalFields} disabled={Boolean(reading)}>
+      <fieldset className={styles.fiscalFields} disabled={reading}>
         <legend>Datos del emisor</legend>
         <p>Completa esta sección si vas a registrar o actualizar la ficha fiscal del emisor.</p>
         <div className={styles.testBuyerFields}>
@@ -137,6 +123,23 @@ export function FiscalDocumentSetup({
                 onChange={(event) => onProfileChange({ ...profile, [name]: event.target.value })} />
             </label>
           ))}
+          <label className={styles.field}>
+            <span>Responsabilidad para facturación electrónica</span>
+            <input required={profileSelected} value={profile.regimeCode} list="invoice-responsibility-codes"
+              pattern={responsibilityPattern} maxLength={48} aria-describedby="invoice-responsibility-help"
+              onChange={(event) => onProfileChange({ ...profile, regimeCode: event.target.value.toUpperCase() })} />
+            <small id="invoice-responsibility-help">
+              Revisa la casilla 53 del RUT. Usa R-99-PN si ninguna de las cuatro responsabilidades aplica.
+              Si aplica más de una, sepáralas con punto y coma. El 49 corresponde al IVA.
+            </small>
+            <datalist id="invoice-responsibility-codes">
+              <option value="O-13">Gran contribuyente</option>
+              <option value="O-15">Autorretenedor</option>
+              <option value="O-23">Agente de retención de IVA</option>
+              <option value="O-47">Régimen Simple de Tributación</option>
+              <option value="R-99-PN">No aplica ninguna de las anteriores</option>
+            </datalist>
+          </label>
           <label className={styles.field}>
             <span>Tipo de organización</span>
             <select required={profileSelected} value={profile.organizationType}

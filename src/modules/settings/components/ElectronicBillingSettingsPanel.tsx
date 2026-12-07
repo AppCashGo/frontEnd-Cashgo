@@ -35,14 +35,12 @@ export function ElectronicBillingSettingsPanel({ businessId }: { businessId: str
   const [showAssistant, setShowAssistant] = useState(false);
   const [readingDocument, setReadingDocument] = useState(false);
   const [profile, setProfile] = useState(emptyFiscalProfile);
-  const [prefix, setPrefix] = useState<string>();
   const configure = useMutation({
     mutationFn: (input: Parameters<typeof configureElectronicIssuance>[1]) => configureElectronicIssuance(businessId, input),
     onSuccess: (result) => {
       if (result.status === "ready") {
         setNumberingDraft(undefined);
         setProfile(emptyFiscalProfile);
-        setPrefix(undefined);
       }
       if (result.status === "pending_fiscal_profile") setShowAssistant(true);
     },
@@ -80,7 +78,6 @@ export function ElectronicBillingSettingsPanel({ businessId }: { businessId: str
       ...(number && { resolutionNumber: number }),
       ...(next && { nextNumber: Number(next) }),
       ...(testSetId && { testSetId }),
-      ...(number && prefix && { expectedPrefix: prefix }),
       ...(profileSelected && { fiscalProfile: {
         ...profile,
         organizationType: Number(profile.organizationType),
@@ -135,9 +132,8 @@ export function ElectronicBillingSettingsPanel({ businessId }: { businessId: str
                   onChange={(event) => {
                     const number = event.target.value;
                     setNumberingDraft({ ...numbering, resolution: number, next: "" });
-                    setPrefix(undefined);
                   }} />
-                <small>Lo encuentras en la autorización de numeración de la DIAN.</small>
+                <small>Ingresa el número de la autorización. CashGo consulta el prefijo y el rango al verificar.</small>
               </label>
               <label className={styles.field}>
                 <span>Próximo consecutivo</span>
@@ -155,19 +151,7 @@ export function ElectronicBillingSettingsPanel({ businessId }: { businessId: str
             {assistantVisible ? (
               <FiscalDocumentSetup
                 businessId={businessId} profile={profile} profileSelected={profileSelected}
-                prefix={prefix ?? resolution?.prefix} onPrefixChange={setPrefix}
                 onProfileChange={setProfile} onReadingChange={setReadingDocument}
-                onResolutionRead={(number, nextPrefix) => {
-                  if (number && /^[0-9]{1,14}$/.test(number)) {
-                    setNumberingDraft((previous) => {
-                      const current = previous ?? numbering;
-                      return { ...current, resolution: number, next: number === current.resolution ? current.next : "" };
-                    });
-                  }
-                  if (typeof nextPrefix === "string" && /^[A-Za-z0-9]{0,4}$/.test(nextPrefix)) {
-                    setPrefix(nextPrefix.toUpperCase());
-                  }
-                }}
               />
             ) : (
               <AppButton type="button" variant="secondary" onClick={() => setShowAssistant(true)}>Actualizar resolución o datos fiscales</AppButton>

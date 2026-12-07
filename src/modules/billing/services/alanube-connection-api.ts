@@ -16,7 +16,6 @@ type ElectronicIssuanceInput = {
   resolutionNumber?: string;
   nextNumber?: number;
   testSetId?: string;
-  expectedPrefix?: string;
   fiscalProfile?: Omit<FiscalProfileDraft, "organizationType"> & { organizationType: number };
 };
 
@@ -37,11 +36,11 @@ export const emptyFiscalProfile: FiscalProfileDraft = {
   regimeCode: "", email: "", address: "", city: "", department: "",
 };
 
-export function reviewFiscalDocument(businessId: string, kind: "rut" | "resolution", file: File) {
+export function reviewRut(businessId: string, file: File) {
   const body = new FormData();
   body.append("file", file);
-  return postFormData<Partial<Record<keyof FiscalProfileDraft | "resolutionNumber" | "prefix", string | null>>>(
-    `${path}/production/fiscal-documents/${kind}/review`, body,
+  return postFormData<Partial<Record<keyof FiscalProfileDraft, string | null>>>(
+    `${path}/production/fiscal-documents/rut/review`, body,
     { businessId, suppressWriteErrorNotification: true },
   );
 }
