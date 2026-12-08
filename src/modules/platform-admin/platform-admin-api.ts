@@ -61,6 +61,31 @@ export function listPlatformBusinesses() {
   });
 }
 
+export type AssistantUsageFeature = 'CHAT' | 'PURCHASE_INVOICE' | 'PRODUCT_PHOTO' | 'FISCAL_DOCUMENT' | 'TRANSCRIPTION';
+
+export type AssistantUsageFilters = { from: string; to: string; businessId: string; feature: string };
+
+type AssistantUsageTotals = {
+  providerCalls: number;
+  localQueries: number;
+  inputTokens: number;
+  cachedInputTokens: number;
+  outputTokens: number;
+  estimatedUsd: number | null;
+  callsWithoutEstimate: number;
+};
+
+export function listAssistantUsage({ from, to, businessId, feature }: AssistantUsageFilters) {
+  const params = new URLSearchParams({ from, to });
+  if (businessId) params.set('businessId', businessId);
+  if (feature) params.set('feature', feature);
+  return getJson<{
+    totals: AssistantUsageTotals;
+    rows: Array<AssistantUsageTotals & { businessId: number; businessName: string; feature: AssistantUsageFeature }>;
+    businesses: Array<{ id: number; businessName: string }>;
+  }>(`/platform-admin/assistant-usage?${params}`, { accessToken: getAuthAccessToken() });
+}
+
 export function setElectronicBillingPermission(businessId: number, enabled: boolean) {
   return putJson<{ enabled: boolean }, { enabled: boolean }>(
     `/platform-admin/businesses/${businessId}/electronic-billing`,

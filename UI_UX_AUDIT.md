@@ -18,6 +18,10 @@ Administración CashGo usa el ancho disponible para la cabecera, el listado de e
 
 Se verificó el ancho y el desbordamiento horizontal de 17 rutas principales del comercio en 390, 768 y 1920 px. Se comprobó Configuraciones en negocios de restaurante y de navegación genérica en 390 y 1920 px, y Administración CashGo con datos simulados en 320 y 1920 px.
 
+En `/platform-admin?tab=ai-usage`, solo los superadministradores consultan los eventos de IA registrados desde la activación. Los filtros cubren fecha, negocio y función. El panel muestra llamadas, tokens, respuestas locales y costos estimados. El registro conserva métricas de uso y omite el contenido de las consultas, archivos y transcripciones.
+
+El Asistente CashGo admite grabaciones de hasta 20 segundos desde su panel. El audio se transcribe en una llamada que cuenta para los límites de IA existentes. El usuario revisa el texto antes de enviarlo y puede cancelar la grabación. Se verificaron la captura, la liberación del micrófono y el envío del texto en Chromium a 390 y 1440 px con el proveedor simulado.
+
 ## Hojas de cálculo
 
 | Rutas | Archivo | Revisión |

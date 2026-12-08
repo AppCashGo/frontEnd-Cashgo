@@ -12,6 +12,7 @@ import {
   HandCoins,
   LoaderCircle,
   MessageCircleMore,
+  Mic,
   Package,
   PackagePlus,
   Pencil,
@@ -19,6 +20,7 @@ import {
   ReceiptText,
   Send,
   ShoppingCart,
+  Square,
   Trash2,
   TriangleAlert,
   Truck,
@@ -39,8 +41,10 @@ import { joinClassNames } from '@/shared/utils/join-class-names'
 import { formatCurrency } from '@/shared/utils/format-currency'
 import { confirmAssistantAction, analyzeProductPhoto, analyzePurchaseInvoice, sendAssistantMessage, type AssistantProductPreview, type AssistantPendingAction } from './assistant-api'
 import styles from './ExperienceCenter.module.css'
+import { assistantRecordingSeconds, useAssistantAudio } from './use-assistant-audio'
 
 type CenterView = 'activity' | 'assistant' | null
+const maxAssistantMessageLength = 1500
 
 type ActivityItem = {
   actionLabel: string
@@ -127,6 +131,8 @@ export function ExperienceCenter({ assistantEnabled = true }: { assistantEnabled
 
   const [activeView, setActiveView] = useState<CenterView>(null)
   const [question, setQuestion] = useState('')
+  const [hasVoiceDraft, setHasVoiceDraft] = useState(false)
+  const voiceDraftRef = useRef<HTMLTextAreaElement>(null)
   const [messages, setMessages] = useState<AssistantMessage[]>(initialMessages)
   const [isAssistantThinking, setAssistantThinking] = useState(false)
   const [isAnalyzingInvoice, setAnalyzingInvoice] = useState(false)
@@ -139,6 +145,17 @@ export function ExperienceCenter({ assistantEnabled = true }: { assistantEnabled
   const summaryQuery = useDashboardSummaryQuery()
   const summary = summaryQuery.data
   const hasAssistantConversation = messages.length > 1
+  const audio = useAssistantAudio(assistantEnabled && activeView === 'assistant', (text) => {
+    setQuestion((draft) => [draft.trim(), text].filter(Boolean).join(' '))
+    setHasVoiceDraft(true)
+  })
+  const audioBusy = audio.status !== 'idle'
+  const assistantBusy = isAssistantThinking || audioBusy
+  const questionTooLong = question.length > maxAssistantMessageLength
+
+  useEffect(() => {
+    if (hasVoiceDraft && !audioBusy && activeView === 'assistant') voiceDraftRef.current?.focus()
+  }, [activeView, audioBusy, hasVoiceDraft])
 
   useEffect(() => {
     if (activeView !== 'assistant') return
@@ -229,17 +246,18 @@ export function ExperienceCenter({ assistantEnabled = true }: { assistantEnabled
 
   async function askAssistant(rawQuestion: string) {
     const trimmedQuestion = rawQuestion.trim()
-    if (!trimmedQuestion || isAssistantThinking || assistantRequestInFlight.current) return
+    if (!trimmedQuestion || trimmedQuestion.length > maxAssistantMessageLength || assistantBusy || assistantRequestInFlight.current) return
     assistantRequestInFlight.current = true
 
     const timestamp = Date.now()
     const history = messages
       .filter((message) => message.id !== 'welcome')
       .slice(-6)
-      .map((message) => ({ role: message.role, content: message.text.slice(0, 1500) }))
+      .map((message) => ({ role: message.role, content: message.text.slice(0, maxAssistantMessageLength) }))
 
     setMessages((currentMessages) => [...currentMessages, { id: `user-${timestamp}`, role: 'user', text: trimmedQuestion }])
     setQuestion('')
+    setHasVoiceDraft(false)
     setAssistantThinking(true)
 
     try {
@@ -275,7 +293,7 @@ export function ExperienceCenter({ assistantEnabled = true }: { assistantEnabled
   async function handleInvoiceSelected(event: ChangeEvent<HTMLInputElement>) {
     const file = event.target.files?.[0]
     event.target.value = ''
-    if (!file || isAssistantThinking) return
+    if (!file || assistantBusy) return
 
     const timestamp = Date.now()
     if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type)) {
@@ -345,7 +363,7 @@ export function ExperienceCenter({ assistantEnabled = true }: { assistantEnabled
     const file = event.target.files?.[0]
     event.target.value = ''
     setCameraMenuOpen(false)
-    if (!file || isAssistantThinking) return
+    if (!file || assistantBusy) return
 
     const timestamp = Date.now()
     if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type)) {
@@ -405,7 +423,7 @@ export function ExperienceCenter({ assistantEnabled = true }: { assistantEnabled
   }
 
   async function confirmAction(messageId: string, token: string) {
-    if (isAssistantThinking) return
+    if (assistantBusy) return
 
     setAssistantThinking(true)
     setMessages((currentMessages) =>
@@ -660,6 +678,19 @@ export function ExperienceCenter({ assistantEnabled = true }: { assistantEnabled
         }
         footer={
           <form className={styles.assistantForm} onSubmit={submitQuestion}>
+            {audioBusy || audio.error || hasVoiceDraft ? (
+              <div className={styles.voiceNotice}>
+                {audio.error ? <span role="alert">{audio.error}</span> : null}
+                <span role="status">
+                  {audio.status === 'requesting' ? 'Esperando permiso del micrófono…' :
+                    audio.status === 'recording' ? `Grabando · máximo ${assistantRecordingSeconds} s` :
+                    audio.status === 'transcribing' ? 'Transcribiendo audio…' :
+                    questionTooLong ? `Acorta el texto a ${maxAssistantMessageLength} caracteres.` :
+                    hasVoiceDraft ? 'Revisa el texto antes de enviarlo.' : ''}
+                </span>
+                {audioBusy ? <button type="button" onClick={audio.cancel}>Cancelar audio</button> : null}
+              </div>
+            ) : null}
             <input
               ref={invoiceInputRef}
               accept="image/jpeg,image/png,image/webp"
@@ -680,7 +711,7 @@ export function ExperienceCenter({ assistantEnabled = true }: { assistantEnabled
               <AppButton
                 aria-expanded={isCameraMenuOpen}
                 aria-label="Adjuntar una foto"
-                disabled={isAssistantThinking}
+                disabled={assistantBusy}
                 iconOnly
                 startIcon={<Camera aria-hidden="true" />}
                 type="button"
@@ -700,16 +731,30 @@ export function ExperienceCenter({ assistantEnabled = true }: { assistantEnabled
                 </div>
               ) : null}
             </div>
-            <input
-              aria-label="Escribe tu pregunta"
-              disabled={isAssistantThinking}
-              placeholder="Ej: ¿Cuánta comida para perro hay?"
-              value={question}
-              onChange={(event) => setQuestion(event.target.value)}
+            <AppButton
+              aria-label={audio.status === 'recording' ? 'Detener y transcribir' : 'Grabar audio'}
+              disabled={isAssistantThinking || (audioBusy && audio.status !== 'recording')}
+              iconOnly
+              startIcon={audio.status === 'recording' ? <Square aria-hidden="true" /> : <Mic aria-hidden="true" />}
+              type="button"
+              variant={audio.status === 'recording' ? 'danger' : 'secondary'}
+              onClick={() => {
+                setCameraMenuOpen(false)
+                if (audio.status === 'recording') audio.stop()
+                else void audio.start()
+              }}
             />
+            {hasVoiceDraft ? (
+              <textarea aria-label="Escribe tu pregunta" disabled={assistantBusy} ref={voiceDraftRef}
+                rows={3} value={question} onChange={(event) => setQuestion(event.target.value)} />
+            ) : (
+              <input aria-label="Escribe tu pregunta" disabled={assistantBusy} maxLength={maxAssistantMessageLength}
+                placeholder="Ej: ¿Cuánta comida para perro hay?" value={question}
+                onChange={(event) => setQuestion(event.target.value)} />
+            )}
             <AppButton
               aria-label="Enviar pregunta"
-              disabled={!question.trim() || isAssistantThinking}
+              disabled={!question.trim() || questionTooLong || assistantBusy}
               iconOnly
               isLoading={isAssistantThinking}
               loadingLabel="Consultando"
@@ -733,16 +778,16 @@ export function ExperienceCenter({ assistantEnabled = true }: { assistantEnabled
             </div>
 
             <div className={styles.quickQuestions}>
-              <button className={styles.invoiceQuickAction} disabled={isAssistantThinking} type="button" onClick={() => productPhotoInputRef.current?.click()}>
+              <button className={styles.invoiceQuickAction} disabled={assistantBusy} type="button" onClick={() => productPhotoInputRef.current?.click()}>
                 <PackagePlus aria-hidden="true" />
                 Crear producto con foto
               </button>
-              <button className={styles.invoiceQuickAction} disabled={isAssistantThinking} type="button" onClick={() => invoiceInputRef.current?.click()}>
+              <button className={styles.invoiceQuickAction} disabled={assistantBusy} type="button" onClick={() => invoiceInputRef.current?.click()}>
                 <Camera aria-hidden="true" />
                 Registrar compra con foto
               </button>
               {quickQuestions.map((quickQuestion) => (
-                <button disabled={isAssistantThinking} key={quickQuestion} type="button" onClick={() => void askAssistant(quickQuestion)}>
+                <button disabled={assistantBusy} key={quickQuestion} type="button" onClick={() => void askAssistant(quickQuestion)}>
                   {quickQuestion}
                 </button>
               ))}
@@ -800,6 +845,7 @@ export function ExperienceCenter({ assistantEnabled = true }: { assistantEnabled
                         Cancelar
                       </AppButton>
                       <AppButton
+                        disabled={audioBusy}
                         isLoading={message.action.status === 'executing'}
                         loadingLabel="Procesando"
                         size="sm"

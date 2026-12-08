@@ -437,6 +437,7 @@ export function unwrapApiSuccess<TData>(payload: ApiSuccess<TData>) {
 
 type JsonRequestOptions = {
   accessToken?: string;
+  signal?: AbortSignal;
   businessId?: string;
   handleGlobalAuthFailure?: boolean;
   onUnauthorized?: () => void;
@@ -527,11 +528,13 @@ async function requestFormData<TResponse>(
       data: body,
       headers: buildHeaders(options),
       method,
+      signal: options?.signal,
       url: path,
     });
 
     return response.data;
   } catch (error) {
+    if (axios.isCancel(error)) throw error;
     const apiError = await toApiError(
       error,
       options?.handleGlobalAuthFailure !== false,
@@ -539,7 +542,7 @@ async function requestFormData<TResponse>(
     if (apiError.status === 401) {
       options?.onUnauthorized?.();
     }
-    notifyApiWriteError(apiError);
+    if (!options?.suppressWriteErrorNotification) notifyApiWriteError(apiError);
     throw apiError;
   }
 }

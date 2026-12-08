@@ -1,7 +1,7 @@
 import { useRef, useState, type FormEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowLeft, Building2, Check, Circle, History, Plus, ReceiptText, RefreshCw, Search, ShieldCheck, Trash2, Users } from "lucide-react";
-import { Link } from "react-router-dom";
+import { Activity, ArrowLeft, Building2, Check, Circle, History, Plus, ReceiptText, RefreshCw, Search, ShieldCheck, Trash2, Users } from "lucide-react";
+import { Link, useSearchParams } from "react-router-dom";
 import { useAuthSessionStore } from "@/modules/auth/hooks/use-auth-session-store";
 import { appDictionary } from "@/shared/i18n/app-dictionary";
 import { userRoleLabels } from "@/shared/constants/user-roles";
@@ -12,6 +12,7 @@ import { PageLoadingState } from "@/shared/components/states/PageLoadingState";
 import { RetailPageLayout } from "@/shared/components/retail/RetailPageLayout";
 import workspaceVisual from "@/shared/components/retail/WorkspaceVisual.module.css";
 import { SearchableSelect } from "@/shared/components/ui/SearchableSelect";
+import { WorkspaceTabs } from "@/shared/components/ui/WorkspaceTabs";
 import { getErrorMessage } from "@/shared/utils/get-error-message";
 import {
   listPlatformBusinessChanges,
@@ -30,6 +31,7 @@ import {
   type PlatformBusiness,
 } from "./platform-admin-api";
 import styles from "./PlatformAdminPage.module.css";
+import { PlatformAssistantUsagePanel } from "./PlatformAssistantUsagePanel";
 
 const statusLabels: Record<CommercialSettings["status"], string> = {
   TRIAL: "En prueba",
@@ -415,6 +417,8 @@ function BusinessEditor({ business, userId }: { business: PlatformBusiness; user
 
 export function PlatformAdminPage() {
   const access = usePlatformAccess();
+  const [params, setParams] = useSearchParams();
+  const tab = params.get("tab") === "ai-usage" ? "ai-usage" : "businesses";
   const userId = useAuthSessionStore((state) => state.user?.id ?? "");
   const [search, setSearch] = useState("");
   const detailRef = useRef<HTMLElement>(null);
@@ -431,7 +435,7 @@ export function PlatformAdminPage() {
   const businesses = useQuery({
     queryKey: ["platform-businesses", userId],
     queryFn: listPlatformBusinesses,
-    enabled: Boolean(access.data?.allowed),
+    enabled: Boolean(access.data?.allowed) && tab === "businesses",
     refetchOnWindowFocus: true,
   });
   const query = search.trim().toLocaleLowerCase("es-CO");
@@ -446,7 +450,7 @@ export function PlatformAdminPage() {
     ));
   const selected = businesses.data?.find((business) => business.id === businessId);
 
-  if (access.isLoading || (access.data?.allowed && businesses.isLoading)) {
+  if (access.isLoading || (tab === "businesses" && access.data?.allowed && businesses.isLoading)) {
     return <PageLoadingState title={access.isLoading ? "Verificando acceso…" : "Cargando empresas…"} />;
   }
 
@@ -455,7 +459,7 @@ export function PlatformAdminPage() {
       <RetailPageLayout
         headerClassName={workspaceVisual.hero}
         title={<span className={styles.workspaceTitle}><ShieldCheck aria-hidden="true" /> Administración CashGo</span>}
-        meta="Empresas y condiciones comerciales"
+        meta="Empresas, condiciones comerciales y consumo de IA"
         actions={<Link className={styles.backLink} to="/"><ArrowLeft aria-hidden="true" /> Volver a mi negocio</Link>}
       >
       {access.isError ? (
@@ -471,6 +475,22 @@ export function PlatformAdminPage() {
           <Link to="/">Ir al inicio del negocio</Link>
         </section>
       ) : (
+        <div className={styles.adminViews}>
+          <WorkspaceTabs id="platform-view" label="Administración CashGo" value={tab}
+            className={styles.adminTabs} tabClassName={styles.adminTab}
+            tabs={[
+              { value: "businesses", label: "Empresas", icon: <Building2 aria-hidden="true" /> },
+              { value: "ai-usage", label: "Consumo de IA", icon: <Activity aria-hidden="true" /> },
+            ]}
+            onChange={(next) => setParams((current) => {
+              const updated = new URLSearchParams(current);
+              if (next === "businesses") updated.delete("tab");
+              else updated.set("tab", next);
+              return updated;
+            })}
+          />
+          <div id="platform-view-panel" role="tabpanel" aria-labelledby={`platform-view-${tab}`}>
+            {tab === "ai-usage" ? <PlatformAssistantUsagePanel key={userId} userId={userId} /> : (
         <div className={styles.workspace}>
           <section className={styles.card} aria-labelledby="platform-companies-heading">
             <div className={styles.detailHeading}>
@@ -524,6 +544,9 @@ export function PlatformAdminPage() {
             <section className={styles.card}><h2>Ficha comercial</h2><p className={styles.secondary}>Selecciona una empresa para consultar o editar su ficha.</p></section>
           )}
           </section>
+        </div>
+            )}
+          </div>
         </div>
       )}
       </RetailPageLayout>

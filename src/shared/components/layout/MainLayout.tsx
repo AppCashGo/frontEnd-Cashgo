@@ -156,7 +156,7 @@ export function MainLayout() {
         </main>
       </div>
 
-      {!plan?.blocked ? <ExperienceCenter assistantEnabled={!plan || plan.modules.includes("assistant")} /> : null}
+      {!plan?.blocked ? <ExperienceCenter key={`${user?.id}:${user?.businessId}`} assistantEnabled={!plan || plan.modules.includes("assistant")} /> : null}
       {!plan?.blocked ? <OfflineSalesSyncManager /> : null}
     </div>
   );

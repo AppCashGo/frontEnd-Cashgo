@@ -1,4 +1,4 @@
-import { expect, type APIRequestContext, type Page, test } from "@playwright/test";
+import { chromium, expect, type APIRequestContext, type Page, test } from "@playwright/test";
 
 test.setTimeout(90_000);
 
@@ -3149,6 +3149,82 @@ test("opens settings directly and keeps the general section anchors usable", asy
   await expect(page.getByRole("heading", { name: "Preferencias", exact: true })).toBeFocused();
 });
 
+test.describe("voice messages in the CashGo assistant", () => {
+  test("releases the microphone and sends only the reviewed transcription", async ({ request, baseURL }) => {
+    const browser = await chromium.launch({ args: ["--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream"] });
+    try {
+      const page = await browser.newPage({ baseURL, permissions: ["microphone"] });
+
+      const session = await loginWithDevelopmentAccount(page, request);
+      await page.addInitScript(() => {
+        const media = navigator.mediaDevices;
+        const capture = media.getUserMedia.bind(media);
+        const tracks: MediaStreamTrack[] = [];
+        media.getUserMedia = async (options) => {
+          const stream = await capture(options);
+          tracks.push(...stream.getTracks());
+          return stream;
+        };
+        Object.defineProperty(window, "__cashgoLiveTestTracks", {
+          get: () => tracks.filter(({ readyState }) => readyState === "live").length,
+        });
+      });
+      const invalid = await request.post(apiUrl("/assistant/audio/transcriptions"), {
+        headers: authHeaders(session), multipart: { file: {
+          name: "invalido.webm", mimeType: "audio/webm", buffer: Buffer.from("invalid"),
+        } },
+      });
+      expect(invalid.status()).toBe(400);
+      expect(await invalid.text()).toContain("El audio debe estar en formato");
+
+      let transcriptions = 0;
+      let sent: unknown;
+      await page.route("**/api/assistant/audio/transcriptions", (route) => {
+        transcriptions += 1;
+        expect(route.request().postData()).toContain('filename="grabacion.webm"');
+        return route.fulfill({ json: { text: "¿Cuánto vendí hoy?" } });
+      });
+      await page.route("**/api/assistant/chat", (route) => {
+        sent = route.request().postDataJSON();
+        return route.fulfill({ json: { message: "Consulta de prueba", model: "cashgo-local" } });
+      });
+      for (const width of [390, 1440]) {
+        sent = undefined;
+        await page.setViewportSize({ width, height: 850 });
+        await page.goto("/dashboard");
+        if (width === 390) await page.getByRole("button", { name: "Accesos rápidos" }).click();
+        await page.getByRole("button", { name: "Abrir asistente de ayuda" }).click();
+        const drawer = page.getByRole("dialog", { name: "Asistente CashGo" });
+        const mic = drawer.getByRole("button", { name: "Grabar audio" });
+        const stoppedBefore = transcriptions;
+        await mic.click();
+        await expect(drawer.getByText(/Grabando/)).toBeVisible();
+        const liveTracks = () => page.evaluate(() => Reflect.get(window, "__cashgoLiveTestTracks"));
+        expect(await liveTracks()).toBe(1);
+        await drawer.getByRole("button", { name: "Cancelar audio" }).click();
+        await expect(mic).toBeEnabled();
+        expect(await liveTracks()).toBe(0);
+        expect(transcriptions).toBe(stoppedBefore);
+
+        await mic.click();
+        await expect(drawer.getByText(/Grabando/)).toBeVisible();
+        await drawer.getByRole("button", { name: "Detener y transcribir" }).click();
+        const draft = drawer.getByRole("textbox", { name: "Escribe tu pregunta" });
+        await expect(draft).toHaveValue("¿Cuánto vendí hoy?");
+        expect(await liveTracks()).toBe(0);
+        expect(sent).toBeUndefined();
+        await draft.fill("¿Cuánto vendí y cobré hoy?");
+        await drawer.getByRole("button", { name: "Enviar pregunta" }).click();
+        await expect(drawer.getByText("Consulta de prueba", { exact: true })).toBeVisible();
+        expect(sent).toEqual({ message: "¿Cuánto vendí y cobré hoy?", history: [] });
+        expect(transcriptions).toBe(stoppedBefore + 1);
+      }
+    } finally {
+      await browser.close();
+    }
+  });
+});
+
 test("gives settings the same workspace width as reports on desktop and mobile", async ({ page, request }, testInfo) => {
   await loginWithDevelopmentAccount(page, request);
   await page.route("**/api/billing/alanube/production", (route) => route.fulfill({ json: {
@@ -3444,6 +3520,51 @@ test("reviews and converts a quote safely on mobile and desktop with a mock API"
 
 test.describe("isolated MySQL audit", () => {
   test.skip(process.env.CASHGO_ISOLATED_AUDIT !== "1", "Requires an isolated CashGo API and database");
+
+  test("keeps assistant usage private and filters recorded local queries in the admin tab", async ({ page, request }, testInfo) => {
+    page.setDefaultTimeout(10_000);
+    const session = await loginWithDevelopmentAccount(page, request);
+    const user = session.user as { businessId: string | number };
+    const from = new Intl.DateTimeFormat("sv-SE", { dateStyle: "short", timeZone: "America/Bogota" }).format(new Date());
+    const query = `/platform-admin/assistant-usage?from=${from}&to=${from}`;
+
+    expect((await request.get(apiUrl(query))).status()).toBe(401);
+    const cashierLogin = await request.post(apiUrl("/auth/login"), { data: { identifier: "cashier@cashgo.test", password: "staff12345" } });
+    expect(cashierLogin.ok()).toBe(true);
+    const cashier = await cashierLogin.json() as BrowserSmokeLoginResponse;
+    expect((await request.get(apiUrl(query), { headers: authHeaders(cashier) })).status()).toBe(403);
+
+    const path = `${query}&feature=CHAT&businessId=${user.businessId}`;
+    type Usage = { totals: { localQueries: number; providerCalls: number; estimatedUsd: number }; businesses: { id: number; businessName: string }[] };
+    const before = await apiGet<Usage>(request, session, path);
+    const answer = await apiPost<{ model: string }>(request, session, "/assistant/chat", { message: "Hola" });
+    expect(answer.model).toBe("cashgo-local");
+    const after = await apiGet<Usage>(request, session, path);
+    expect(after.totals.localQueries).toBe(before.totals.localQueries + 1);
+    expect(after.totals.providerCalls).toBe(before.totals.providerCalls);
+    expect(after.totals.estimatedUsd).toBe(before.totals.estimatedUsd);
+    const businessName = after.businesses.find(({ id }) => String(id) === String(user.businessId))!.businessName;
+
+    for (const width of [390, 1440]) {
+      await page.setViewportSize({ width, height: 920 });
+      await page.goto("/platform-admin");
+      await page.getByRole("tab", { name: "Consumo de IA" }).click();
+      const panel = page.getByRole("tabpanel", { name: "Consumo de IA" });
+      await expect(panel.getByRole("table")).toBeVisible();
+      await panel.getByLabel("Desde", { exact: true }).fill(from);
+      await panel.getByLabel("Hasta", { exact: true }).fill(from);
+      await panel.getByRole("button", { name: "Negocio", exact: true }).click();
+      await page.getByRole("option", { name: `${businessName} · #${user.businessId}`, exact: true }).click();
+      await panel.getByRole("combobox", { name: "Función", exact: true }).selectOption("CHAT");
+      const filtered = page.waitForResponse((response) => response.url().includes(`from=${from}&to=${from}&businessId=${user.businessId}&feature=CHAT`));
+      await panel.getByRole("button", { name: "Aplicar filtros" }).click();
+      expect((await filtered).ok()).toBe(true);
+      await expect(panel.getByRole("row").filter({ hasText: businessName })).toHaveCount(1);
+      await expect(panel.getByText("Consultas sin OpenAI", { exact: true }).first()).toBeVisible();
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+      await page.screenshot({ path: testInfo.outputPath(`consumo-ia-${width}.png`) });
+    }
+  });
 
   test("imports and updates basic, variant and measured products from the generated workbook", async ({ page, request }) => {
     const session = await loginWithDevelopmentAccount(page, request);

@@ -73,6 +73,14 @@ export function sendAssistantMessage(input: AssistantChatInput) {
   return postJson<AssistantChatResponse, AssistantChatInput>('/assistant/chat', input)
 }
 
+export function transcribeAssistantAudio(audio: Blob, extension: string, signal: AbortSignal) {
+  const body = new FormData()
+  body.append('file', audio, `grabacion.${extension}`)
+  return postFormData<{ text: string }>('/assistant/audio/transcriptions', body, {
+    signal, suppressWriteErrorNotification: true,
+  })
+}
+
 export function analyzePurchaseInvoice(file: File) {
   const body = new FormData()
   body.append('file', file)

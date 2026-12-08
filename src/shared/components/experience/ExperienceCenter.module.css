@@ -663,9 +663,34 @@
 
 .assistantForm {
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
+  grid-template-columns: auto auto minmax(0, 1fr) auto;
+  align-items: end;
   gap: 0.6rem;
   width: 100%;
+}
+
+.voiceNotice {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.35rem 0.75rem;
+  color: var(--ui-text-secondary);
+  font-size: 0.82rem;
+}
+
+.voiceNotice [role='alert'] { color: #9b2828; }
+
+.voiceNotice button {
+  padding: 0.3rem 0;
+  border: 0;
+  background: transparent;
+  color: var(--ui-primary);
+  font: inherit;
+  font-weight: 700;
+  text-decoration: underline;
+  cursor: pointer;
 }
 
 .assistantForm .hiddenFileInput {
@@ -738,7 +763,7 @@
   line-height: 1.3;
 }
 
-.assistantForm input {
+.assistantForm :is(input, textarea) {
   min-width: 0;
   min-height: 3rem;
   border: 1px solid #cbd5e1;
@@ -749,7 +774,13 @@
   font: inherit;
 }
 
-.assistantForm input:focus {
+.assistantForm textarea {
+  padding-block: 0.6rem;
+  resize: vertical;
+  max-height: 9rem;
+}
+
+.assistantForm :is(input, textarea):focus {
   outline: none;
   border-color: #60a5fa;
   box-shadow: 0 0 0 0.2rem rgba(37, 99, 235, 0.12);
@@ -873,7 +904,7 @@
     gap: 0.45rem;
   }
 
-  .assistantForm input {
+  .assistantForm :is(input, textarea) {
     padding-inline: 0.75rem;
     font-size: 0.82rem;
   }
@@ -898,6 +929,6 @@
   }
 
   .assistantForm {
-    grid-template-columns: 2.75rem minmax(0, 1fr) 2.75rem;
+    grid-template-columns: 2.75rem 2.75rem minmax(0, 1fr) 2.75rem;
   }
 }
