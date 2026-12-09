@@ -3740,7 +3740,13 @@ export function RetailSalesWorkspace() {
       />
 
       <QuickCreateCustomerDrawer
+        key={activeBusiness?.id}
         customers={customers}
+        fiscalLookupBusinessId={
+          quickCustomerTarget === 'CATALOG' && isOnline && checkoutInvoice.mode === 'electronic'
+            ? activeBusiness?.id
+            : undefined
+        }
         isOpen={quickCustomerTarget !== null}
         onClose={() => setQuickCustomerTarget(null)}
         onSelected={handleQuickCustomerSelected}

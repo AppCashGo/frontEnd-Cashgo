@@ -66,6 +66,18 @@ export function requestAlanubeProductionInvoice(businessId: string, saleId: stri
   );
 }
 
+export type ElectronicBuyerLookupInput = {
+  documentType: "CC" | "CE" | "PASSPORT";
+  documentNumber: string;
+};
+
+export function lookupElectronicBuyer(businessId: string, input: ElectronicBuyerLookupInput, signal: AbortSignal) {
+  return postJson<{ name: string | null; email: string | null }, ElectronicBuyerLookupInput>(
+    `${path}/production/checkout/buyer-lookup`, input,
+    { businessId, signal, suppressWriteErrorNotification: true },
+  );
+}
+
 export function refreshAlanubeProductionInvoice(businessId: string, invoiceId: string, retry = false) {
   return postJson<{ id: number; status: BillingInvoiceStatus }, { retry: boolean }>(
     `${path}/production/invoices/${encodeURIComponent(invoiceId)}/refresh`, { retry },

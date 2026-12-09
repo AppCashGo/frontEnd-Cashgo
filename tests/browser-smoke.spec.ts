@@ -510,6 +510,66 @@ test("adds a scanned product once and keeps checkout inside a tablet viewport", 
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(1024);
 });
 
+test("looks up a new POS customer on document blur and clears DIAN data when it changes", async ({
+  page,
+  request,
+}) => {
+  await loginWithDevelopmentAccount(page, request);
+  await page.route("**/api/billing/alegra/checkout", (route) =>
+    route.fulfill({ json: { issuanceEnabled: true } }),
+  );
+  await page.route("**/api/customers", (route) => route.fulfill({ json: [] }));
+  await page.route("**/api/products", (route) => route.fulfill({
+    json: [{
+      id: 900001, name: "Producto fiscal de prueba", sku: "SMOKE-FISCAL",
+      price: 1200, stock: 3, minStock: 0, unit: "UNIT", isActive: true,
+      isVisibleInCatalog: true, taxRate: 0,
+    }],
+  }));
+  let lookups = 0;
+  await page.route("**/api/billing/alanube/production/checkout/buyer-lookup", (route) => {
+    lookups += 1;
+    expect(route.request().postDataJSON()).toEqual({
+      documentType: "CC",
+      documentNumber: lookups === 1 ? "1399991" : "1399992",
+    });
+    return route.fulfill({
+      json: lookups === 1
+        ? { name: "Cliente de prueba", email: "cliente@example.com" }
+        : { name: null, email: null },
+    });
+  });
+
+  await page.goto("/sales/new");
+  await page.getByRole("button", { name: /^Producto fiscal de prueba/ }).click();
+  await page.getByRole("button", { name: "Ir al cobro" }).click();
+  await page.getByRole("button", { name: "Crear cliente sin salir de la venta" }).click();
+  const drawer = page.getByRole("dialog", { name: "Crear cliente" });
+  const document = drawer.getByLabel("Número de documento");
+  const name = drawer.getByLabel("Nombre o razón social");
+  const email = drawer.getByLabel("Correo electrónico");
+  await document.fill("1.399.991");
+  expect(lookups).toBe(0);
+  await document.press("Tab");
+  await expect(name).toBeFocused();
+  await expect(name).toHaveValue("Cliente de prueba");
+  await expect(email).toHaveValue("cliente@example.com");
+
+  await document.fill("1399991");
+  await email.click();
+  await expect(name).toHaveValue("Cliente de prueba");
+  expect(lookups).toBe(1);
+
+  await document.fill("1399992");
+  await expect(name).toHaveValue("");
+  await expect(email).toHaveValue("");
+  await name.click();
+  await expect(drawer.getByText("La DIAN no devolvió datos", { exact: false })).toBeVisible();
+  expect(lookups).toBe(2);
+  await expect(name).toBeEditable();
+  await expect(email).toBeEditable();
+});
+
 test("keeps keyboard focus inside the POS drawer and restores focus after closing", async ({
   page,
   request,

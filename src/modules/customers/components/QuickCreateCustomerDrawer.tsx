@@ -1,7 +1,8 @@
 import { getInvoiceCustomerIssue } from '@/modules/customers/utils/invoice-customer-details'
 import { SearchableSelect } from "@/shared/components/ui/SearchableSelect";
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { BadgeCheck, UserCheck, UserPlus } from 'lucide-react'
+import { lookupElectronicBuyer } from '@/modules/billing/services/alanube-connection-api'
 import { useCreateCustomerMutation } from '@/modules/customers/hooks/use-customers-query'
 import type { CustomerSummary } from '@/modules/customers/types/customer'
 import { DrawerActionFooter } from '@/shared/components/ui/DrawerActionFooter'
@@ -13,24 +14,25 @@ import styles from './QuickCreateCustomerDrawer.module.css'
 
 type QuickCreateCustomerDrawerProps = {
   customers: CustomerSummary[]
+  fiscalLookupBusinessId?: string
   isOpen: boolean
   onClose: () => void
   onSelected: (customer: CustomerSummary) => void
 }
 
 type FormState = {
-  name: string
+  name: string | null
   phone: string
-  email: string
+  email: string | null
   documentType: string
   documentNumber: string
   address: string
 }
 
 const initialForm: FormState = {
-  name: '',
+  name: null,
   phone: '',
-  email: '',
+  email: null,
   documentType: 'CC',
   documentNumber: '',
   address: '',
@@ -54,6 +56,10 @@ function normalizeDocument(value: string) {
   return value.replace(/[^a-zA-Z0-9]/g, '').toLowerCase()
 }
 
+function normalizeFiscalDocument(value: string) {
+  return value.trim().replace(/[.\s]/g, '').toUpperCase()
+}
+
 function normalizeOptionalValue(value: string) {
   const normalized = value.trim()
   return normalized.length > 0 ? normalized : null
@@ -61,23 +67,39 @@ function normalizeOptionalValue(value: string) {
 
 export function QuickCreateCustomerDrawer({
   customers,
+  fiscalLookupBusinessId,
   isOpen,
   onClose,
   onSelected,
 }: QuickCreateCustomerDrawerProps) {
   const createCustomerMutation = useCreateCustomerMutation()
   const resetCreateCustomerMutation = createCustomerMutation.reset
-  const [form, setForm] = useState<FormState>(initialForm)
+  const [draft, setDraft] = useState<FormState>(initialForm)
   const [validationError, setValidationError] = useState<string | null>(null)
+  const [isLookingUp, setIsLookingUp] = useState(false)
+  const [lookup, setLookup] = useState<{ name: string | null; email: string | null } | 'error' | null>(null)
+  const activeLookup = useRef<AbortController | null>(null)
+  const form = {
+    ...draft,
+    name: draft.name ?? (lookup && lookup !== 'error' ? lookup.name ?? '' : ''),
+    email: draft.email ?? (lookup && lookup !== 'error' ? lookup.email ?? '' : ''),
+  }
 
   useEffect(() => {
     if (!isOpen) {
       return
     }
 
-    setForm(initialForm)
+    setDraft(initialForm)
     setValidationError(null)
+    setLookup(null)
+    setIsLookingUp(false)
     resetCreateCustomerMutation()
+
+    return () => {
+      activeLookup.current?.abort()
+      activeLookup.current = null
+    }
   }, [isOpen, resetCreateCustomerMutation])
 
   const existingCustomer = useMemo(() => {
@@ -136,12 +158,58 @@ export function QuickCreateCustomerDrawer({
   }, [customers, form.documentNumber, form.email, form.name, form.phone])
 
   const updateField = (field: keyof FormState, value: string) => {
-    setForm((current) => ({ ...current, [field]: value }))
+    const changesDocument =
+      (field === 'documentType' && value !== form.documentType) ||
+      (field === 'documentNumber' &&
+        normalizeFiscalDocument(value) !== normalizeFiscalDocument(form.documentNumber))
+    setDraft((current) => ({ ...current, [field]: value }))
+    if (changesDocument) {
+      activeLookup.current?.abort()
+      activeLookup.current = null
+      setIsLookingUp(false)
+      setLookup(null)
+    }
     setValidationError(null)
     resetCreateCustomerMutation()
   }
 
+  const fiscalDocumentType =
+    form.documentType === 'CC' || form.documentType === 'CE' || form.documentType === 'PASSPORT'
+      ? form.documentType
+      : null
+  const fiscalDocumentNumber = normalizeFiscalDocument(form.documentNumber)
+  const isFiscalDocumentValid = /^[A-Z0-9]{4,32}$/.test(fiscalDocumentNumber) &&
+    fiscalDocumentNumber !== '222222222222' &&
+    (fiscalDocumentType !== 'CC' || /^\d+$/.test(fiscalDocumentNumber))
+
+  const handleFiscalLookup = async () => {
+    if (
+      !fiscalLookupBusinessId || !fiscalDocumentType || !isFiscalDocumentValid ||
+      activeLookup.current || existingCustomer || createCustomerMutation.isPending ||
+      (lookup && lookup !== 'error')
+    ) return
+
+    const request = new AbortController()
+    activeLookup.current = request
+    setIsLookingUp(true)
+    try {
+      const result = await lookupElectronicBuyer(fiscalLookupBusinessId, {
+        documentType: fiscalDocumentType,
+        documentNumber: fiscalDocumentNumber,
+      }, request.signal)
+      if (!request.signal.aborted) setLookup(result)
+    } catch {
+      if (!request.signal.aborted) setLookup('error')
+    } finally {
+      if (activeLookup.current === request) {
+        activeLookup.current = null
+        setIsLookingUp(false)
+      }
+    }
+  }
+
   const handleSubmit = async () => {
+    if (activeLookup.current) return
     if (existingCustomer) {
       onSelected(existingCustomer)
       return
@@ -221,6 +289,7 @@ export function QuickCreateCustomerDrawer({
           </AppButton>
           <AppButton
             form="quick-create-customer-form"
+            disabled={isLookingUp}
             isLoading={createCustomerMutation.isPending}
             loadingLabel="Creando cliente…"
             startIcon={existingCustomer ? <UserCheck aria-hidden="true" /> : <UserPlus aria-hidden="true" />}
@@ -266,6 +335,7 @@ export function QuickCreateCustomerDrawer({
               type="text"
               value={form.documentNumber}
               onChange={(event) => updateField('documentNumber', event.target.value)}
+              onBlur={() => void handleFiscalLookup()}
             />
           </label>
         </div>
@@ -282,6 +352,15 @@ export function QuickCreateCustomerDrawer({
           </div>
         ) : (
           <>
+            {isLookingUp || lookup ? (
+              <small className={styles.fiscalHint} role="status">
+                {isLookingUp ? 'Consultando la DIAN…'
+                  : lookup === 'error' ? 'No pudimos consultar la DIAN. Puedes completar los datos manualmente.'
+                  : lookup?.name || lookup?.email ? 'Revisa los datos antes de crear el cliente.'
+                  : 'La DIAN no devolvió datos para este documento. Puedes completarlos manualmente.'}
+              </small>
+            ) : null}
+
             <label className={styles.field}>
               <span>Nombre o razón social *</span>
               <input
