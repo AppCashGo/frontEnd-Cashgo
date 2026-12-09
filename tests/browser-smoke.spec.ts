@@ -527,14 +527,17 @@ test("looks up a new POS customer on document blur and clears DIAN data when it 
     }],
   }));
   let lookups = 0;
-  await page.route("**/api/billing/alanube/production/checkout/buyer-lookup", (route) => {
+  const firstLookup = Promise.withResolvers<void>();
+  await page.route("**/api/billing/alanube/production/checkout/buyer-lookup", async (route) => {
     lookups += 1;
+    const isFirstLookup = lookups === 1;
     expect(route.request().postDataJSON()).toEqual({
       documentType: "CC",
-      documentNumber: lookups === 1 ? "1399991" : "1399992",
+      documentNumber: isFirstLookup ? "1399991" : "1399992",
     });
+    if (isFirstLookup) await firstLookup.promise;
     return route.fulfill({
-      json: lookups === 1
+      json: isFirstLookup
         ? { name: "Cliente de prueba", email: "cliente@example.com" }
         : { name: null, email: null },
     });
@@ -548,10 +551,19 @@ test("looks up a new POS customer on document blur and clears DIAN data when it 
   const document = drawer.getByLabel("Número de documento");
   const name = drawer.getByLabel("Nombre o razón social");
   const email = drawer.getByLabel("Correo electrónico");
+  const status = drawer.getByRole("status", { name: "Consulta DIAN" });
   await document.fill("1.399.991");
   expect(lookups).toBe(0);
   await document.press("Tab");
-  await expect(name).toBeFocused();
+  try {
+    await expect(status).toContainText("Consultando la DIAN");
+    await expect(status.locator("[data-state=loading]")).toBeVisible();
+    await expect(name).toBeFocused();
+    await expect(drawer.getByRole("button", { name: "Crear y seleccionar" })).toBeDisabled();
+  } finally {
+    firstLookup.resolve();
+  }
+  await expect(status).toContainText("Datos encontrados");
   await expect(name).toHaveValue("Cliente de prueba");
   await expect(email).toHaveValue("cliente@example.com");
 
@@ -564,7 +576,7 @@ test("looks up a new POS customer on document blur and clears DIAN data when it 
   await expect(name).toHaveValue("");
   await expect(email).toHaveValue("");
   await name.click();
-  await expect(drawer.getByText("La DIAN no devolvió datos", { exact: false })).toBeVisible();
+  await expect(status).toContainText("Sin datos para este documento");
   expect(lookups).toBe(2);
   await expect(name).toBeEditable();
   await expect(email).toBeEditable();

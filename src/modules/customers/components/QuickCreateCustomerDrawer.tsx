@@ -1,7 +1,7 @@
 import { getInvoiceCustomerIssue } from '@/modules/customers/utils/invoice-customer-details'
 import { SearchableSelect } from "@/shared/components/ui/SearchableSelect";
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { BadgeCheck, UserCheck, UserPlus } from 'lucide-react'
+import { BadgeCheck, CircleAlert, FileSearch, FileText, UserCheck, UserPlus } from 'lucide-react'
 import { lookupElectronicBuyer } from '@/modules/billing/services/alanube-connection-api'
 import { useCreateCustomerMutation } from '@/modules/customers/hooks/use-customers-query'
 import type { CustomerSummary } from '@/modules/customers/types/customer'
@@ -36,6 +36,29 @@ const initialForm: FormState = {
   documentType: 'CC',
   documentNumber: '',
   address: '',
+}
+
+const lookupFeedback = {
+  loading: {
+    icon: FileText,
+    title: 'Consultando la DIAN',
+    description: 'Buscando los datos del cliente con este documento.',
+  },
+  found: {
+    icon: BadgeCheck,
+    title: 'Datos encontrados',
+    description: 'Revísalos antes de crear el cliente.',
+  },
+  empty: {
+    icon: FileSearch,
+    title: 'Sin datos para este documento',
+    description: 'Puedes completar los campos manualmente.',
+  },
+  error: {
+    icon: CircleAlert,
+    title: 'No pudimos consultar la DIAN',
+    description: 'Completa los datos o vuelve a salir del campo para reintentar.',
+  },
 }
 
 function normalizeText(value: string) {
@@ -264,6 +287,12 @@ export function QuickCreateCustomerDrawer({
           'No fue posible crear el cliente. Intenta nuevamente.',
         )
       : null)
+  const lookupStatus = isLookingUp ? 'loading'
+    : lookup === 'error' ? 'error'
+    : lookup ? (lookup.name || lookup.email ? 'found' : 'empty')
+    : null
+  const feedback = lookupStatus ? lookupFeedback[lookupStatus] : null
+  const FeedbackIcon = feedback?.icon
 
   return (
     <SideDrawer
@@ -352,14 +381,20 @@ export function QuickCreateCustomerDrawer({
           </div>
         ) : (
           <>
-            {isLookingUp || lookup ? (
-              <small className={styles.fiscalHint} role="status">
-                {isLookingUp ? 'Consultando la DIAN…'
-                  : lookup === 'error' ? 'No pudimos consultar la DIAN. Puedes completar los datos manualmente.'
-                  : lookup?.name || lookup?.email ? 'Revisa los datos antes de crear el cliente.'
-                  : 'La DIAN no devolvió datos para este documento. Puedes completarlos manualmente.'}
-              </small>
-            ) : null}
+            <div className={styles.lookupStatus} role="status" aria-atomic="true" aria-label="Consulta DIAN">
+              {feedback && FeedbackIcon ? (
+                <div className={styles.lookupCard} data-state={lookupStatus}>
+                  <span className={styles.lookupIcon} aria-hidden="true">
+                    <FeedbackIcon size={21} />
+                  </span>
+                  <div className={styles.lookupCopy}>
+                    <strong>{feedback.title}</strong>
+                    <small>{feedback.description}</small>
+                  </div>
+                  {isLookingUp ? <span className={styles.lookupTrack} aria-hidden="true" /> : null}
+                </div>
+              ) : null}
+            </div>
 
             <label className={styles.field}>
               <span>Nombre o razón social *</span>
@@ -386,7 +421,7 @@ export function QuickCreateCustomerDrawer({
             </label>
 
             <small className={styles.fiscalHint} role="status">
-              {form.documentNumber
+              {isLookingUp ? null : form.documentNumber
                 ? getInvoiceCustomerIssue(form) ?? 'Documento y correo listos para solicitar factura.'
                 : 'Para solicitar factura electrónica, registra el documento y el correo del cliente.'}
             </small>
