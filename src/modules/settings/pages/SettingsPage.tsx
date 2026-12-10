@@ -1,8 +1,9 @@
 import { type ReactNode } from "react";
-import { Bell, Building2, LayoutGrid, Package, Printer, ReceiptText } from "lucide-react";
+import { Bell, Building2, Globe, LayoutGrid, Package, Printer, ReceiptText } from "lucide-react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { AdditionalSettingsPanel } from "@/modules/settings/components/AdditionalSettingsPanel";
 import { BusinessSettingsPanel } from "@/modules/settings/components/BusinessSettingsPanel";
+import { CatalogWebsiteEditor } from "@/modules/settings/components/CatalogWebsiteEditor";
 import { ElectronicBillingSettingsPanel } from "@/modules/settings/components/ElectronicBillingSettingsPanel";
 import { InventorySettingsPanel } from "@/modules/settings/components/InventorySettingsPanel";
 import { OperationalSettingsPanel } from "@/modules/settings/components/OperationalSettingsPanel";
@@ -50,6 +51,7 @@ const settingsTabs = [
   { id: "general", label: "General", icon: LayoutGrid },
   { id: "billing", label: "Facturación electrónica", icon: ReceiptText },
   { id: "print", label: "Impresión", icon: Printer },
+  { id: "website", label: "Sitio web", icon: Globe },
 ] as const;
 
 function SettingsGroup({
@@ -205,7 +207,7 @@ export function SettingsPage() {
     navigate(routePaths.auth, { replace: true });
   }
 
-  if (isRetailPreset) {
+  if (isRetailPreset || retailTab === "website") {
     return (
       <RetailPageLayout
         headerClassName={`${workspaceVisual.hero} ${retailStyles.header}`}
@@ -378,6 +380,13 @@ export function SettingsPage() {
             />
           ) : null}
         </div>
+        <div aria-labelledby="settings-tab-website" hidden={retailTab !== "website"}
+          id="settings-panel-website" role="tabpanel">
+          {retailTab === "website" ? (
+            <CatalogWebsiteEditor key={currentUser.businessId} businessId={currentUser.businessId}
+              businessName={currentUser.businessName} businessSettings={businessSettings} />
+          ) : null}
+        </div>
       </RetailPageLayout>
     );
   }
@@ -404,6 +413,13 @@ export function SettingsPage() {
             </p>
           </div>
 
+          <button
+            className={styles.heroButton}
+            type="button"
+            onClick={() => setRetailTab("website")}
+          >
+            Editar sitio web
+          </button>
           <button
             className={styles.heroButton}
             type="button"

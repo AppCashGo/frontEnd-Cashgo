@@ -20,7 +20,7 @@ import {
   UserRound,
   X,
 } from "lucide-react";
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { useParams } from "react-router-dom";
 import { resolveProductImageUrl } from "@/modules/products/utils/resolve-product-image-url";
 import {
@@ -62,8 +62,10 @@ import { verifyCatalogCustomerEmail } from "../services/customer-auth-api";
 import { subscribeToCustomerSessionExpired } from "../services/customer-session-expiration";
 import type {
   PublicCatalogCategory,
+  PublicCatalogDetail,
   PublicCatalogProduct,
 } from "../types/public-catalog";
+import type { CatalogWebsiteDesign, WebsiteSectionId } from "../types/catalog-website";
 import styles from "./PublicCatalogPage.module.css";
 
 const allCategoriesId = "all";
@@ -87,9 +89,20 @@ const weekdayLabels = {
   sunday: "Domingo",
 } as const;
 
-export function PublicCatalogPage() {
+function contrastingText(color: string) {
+  const channels = [1, 3, 5].map((offset) => {
+    const value = Number.parseInt(color.slice(offset, offset + 2), 16) / 255;
+    return value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4;
+  });
+  const luminance = 0.2126 * channels[0] + 0.7152 * channels[1] + 0.0722 * channels[2];
+  return luminance > 0.179 ? "#000000" : "#ffffff";
+}
+
+export function PublicCatalogPage({ preview }: {
+  preview?: { catalog: PublicCatalogDetail; design: CatalogWebsiteDesign };
+} = {}) {
   const { slug } = useParams<{ slug: string }>();
-  const normalizedSlug = slug?.trim() ?? null;
+  const normalizedSlug = preview ? null : slug?.trim() ?? null;
   const catalogQuery = usePublicCatalogQuery(normalizedSlug);
   const [searchTerm, setSearchTerm] = useState("");
   const [selectedCategoryId, setSelectedCategoryId] = useState(allCategoriesId);
@@ -112,7 +125,7 @@ export function PublicCatalogPage() {
     [],
   );
 
-  const catalog = catalogQuery.data;
+  const catalog = preview?.catalog ?? catalogQuery.data;
   const categories = useMemo(
     () =>
       buildVisibleCategories(
@@ -170,7 +183,7 @@ export function PublicCatalogPage() {
     () => groupBusinessHours(catalog?.settings.businessHours),
     [catalog?.settings.businessHours],
   );
-  const catalogKey = catalog?.slug ?? normalizedSlug ?? "";
+  const catalogKey = preview ? "" : catalog?.slug ?? normalizedSlug ?? "";
   const cartItems = usePublicCartStore(
     (state) => state.carts[catalogKey] ?? emptyCartItems,
   );
@@ -430,95 +443,26 @@ export function PublicCatalogPage() {
     );
   }
 
-  return (
-    <main className={styles.page}>
-      {catalog.settings.shoppingEnabled ? (
-        <header className={styles.stickyCommerceBar}>
-          <button
-            className={styles.stickyBrand}
-            onClick={() => window.scrollTo({ top: 0, behavior: "smooth" })}
-            type="button"
-          >
-            <span>
-              {catalog.business.logoUrl ? (
-                <img alt="" src={catalog.business.logoUrl} />
-              ) : (
-                <Store aria-hidden="true" />
-              )}
-            </span>
-            <strong>{catalog.business.businessName}</strong>
-          </button>
-          <div className={styles.stickyActions}>
-            {customerSession ? (
-              <button
-                className={styles.accountButton}
-                onClick={() => setIsAccountOpen(true)}
-                type="button"
-              >
-                <span>
-                  {customerSession.customer.avatarUrl ? (
-                    <img
-                      alt=""
-                      src={
-                        resolveApiAssetUrl(
-                          customerSession.customer.avatarUrl,
-                        ) ?? undefined
-                      }
-                    />
-                  ) : (
-                    <UserRound aria-hidden="true" />
-                  )}
-                </span>
-                <span>
-                  <small>Mi cuenta</small>
-                  {customerSession.customer.name.split(" ")[0]}
-                </span>
-              </button>
-            ) : (
-              <button
-                className={styles.customerAccessButton}
-                onClick={() => setIsCustomerAuthOpen(true)}
-                type="button"
-              >
-                <UserRound aria-hidden="true" /> Ingresar
-              </button>
-            )}
-            <button
-              aria-label={`Abrir carrito con ${cartItemCount} productos`}
-              className={styles.cartButton}
-              onClick={() => setIsCartOpen(true)}
-              type="button"
-            >
-              <ShoppingCart aria-hidden="true" />
-              <span>Mi carrito</span>
-              {cartItemCount > 0 ? <strong>{cartItemCount}</strong> : null}
-            </button>
-          </div>
-        </header>
-      ) : null}
-      {pageNotice ? (
-        <div className={styles.pageNotice} role="status">
-          {pageNotice}
-          <button
-            aria-label="Cerrar aviso"
-            onClick={() => setPageNotice(null)}
-            type="button"
-          >
-            <X />
-          </button>
-        </div>
-      ) : null}
-      <section className={styles.hero}>
-        <div
+
+  const website = preview?.design ?? catalog.website;
+  const logoUrl = resolveApiAssetUrl(website?.logoImage) ?? catalog.business.logoUrl;
+  const websiteStyle = website ? {
+    "--catalog-accent": website.accent,
+    "--catalog-accent-text": contrastingText(website.accent),
+    "--catalog-background": website.background,
+    "--catalog-background-text": contrastingText(website.background),
+  } as CSSProperties : undefined;
+  const heroContent = (
+    <div
           className={`${styles.businessBlock} ${
             catalog.settings.shoppingEnabled ? "" : styles.businessBlockReadOnly
           }`}
         >
           <div className={styles.logoBox}>
-            {catalog.business.logoUrl ? (
+            {logoUrl ? (
               <img
                 alt={`Logo de ${catalog.business.businessName}`}
-                src={catalog.business.logoUrl}
+                src={logoUrl}
               />
             ) : (
               <Store aria-hidden="true" />
@@ -526,7 +470,8 @@ export function PublicCatalogPage() {
           </div>
           <div>
             <p className={styles.kicker}>Catálogo virtual</p>
-            <h1>{catalog.business.businessName}</h1>
+            <h1>{website?.heroTitle.trim() || catalog.business.businessName}</h1>
+            {website?.heroText.trim() ? <p className={styles.websiteText}>{website.heroText}</p> : null}
             {catalog.business.businessCategory ? (
               <p className={styles.categoryLabel}>
                 {catalog.business.businessCategory}
@@ -548,8 +493,10 @@ export function PublicCatalogPage() {
             ) : null}
           </div>
         </div>
-
-        <div className={styles.infoGrid}>
+  );
+  const contactContent = (
+    <>
+      <div className={styles.infoGrid}>
           {catalog.business.address || catalog.business.city ? (
             <InfoChip
               icon={<MapPin aria-hidden="true" />}
@@ -588,11 +535,13 @@ export function PublicCatalogPage() {
             />
           </div>
         ) : null}
-
-        <section className={styles.hoursPanel}>
+    </>
+  );
+  const hoursContent = (
+    <section className={styles.hoursPanel}>
           <div className={styles.sectionTitle}>
             <Clock3 aria-hidden="true" />
-            <h2>Horarios de atención</h2>
+            <h2>{website?.hoursTitle.trim() || "Horarios de atención"}</h2>
           </div>
           {groupedHours.length > 0 ? (
             <div className={styles.hoursGrid}>
@@ -610,13 +559,14 @@ export function PublicCatalogPage() {
             <p>Horarios por confirmar.</p>
           )}
         </section>
-      </section>
-
-      <section
+  );
+  const productsContent = (
+    <section
         aria-label="Productos del catálogo"
         className={styles.catalogShell}
         data-cart-bar={(catalog.settings.shoppingEnabled && cartItemCount > 0) || undefined}
       >
+        {website ? <h2 className={styles.websiteHeading}>{website.productsTitle.trim() || "Productos"}</h2> : null}
         <div className={styles.toolbar}>
           <label className={styles.searchBox}>
             <Search aria-hidden="true" />
@@ -728,6 +678,125 @@ export function PublicCatalogPage() {
           <CatalogPagination currentPage={currentPage} pageCount={pageCount} onChange={changePage} />
         ) : null}
       </section>
+  );
+  const sections: Record<WebsiteSectionId, ReactNode> | null = website ? {
+    hero: <section className={styles.hero}>{heroContent}
+      {website.heroImage ? <img className={styles.coverImage} src={resolveApiAssetUrl(website.heroImage) ?? undefined} alt="" /> : null}
+    </section>,
+    products: productsContent,
+    about: <section className={`${styles.hero} ${styles.aboutSection}`}>
+      <div>
+        <h2 className={styles.websiteHeading}>{website.aboutTitle.trim() || "Sobre nosotros"}</h2>
+        {website.aboutText.trim() ? <p className={styles.websiteText}>{website.aboutText}</p> : null}
+      </div>
+      {website.aboutImage ? <img src={resolveApiAssetUrl(website.aboutImage) ?? undefined} alt="" loading="lazy" /> : null}
+    </section>,
+    contact: <section className={styles.hero}>
+      <h2 className={styles.websiteHeading}>{website.contactTitle.trim() || "Contacto"}</h2>
+      {contactContent}
+    </section>,
+    hours: <section className={styles.hero}>{hoursContent}</section>,
+  } : null;
+  const CatalogRoot = preview ? "div" : "main";
+
+  return (
+    <CatalogRoot
+      className={styles.page}
+      data-website-preview={preview ? "" : undefined}
+      style={websiteStyle}
+    >
+      {catalog.settings.shoppingEnabled ? (
+        <header className={styles.stickyCommerceBar}>
+          <button
+            className={styles.stickyBrand}
+            onClick={() => window.scrollTo({ top: 0, behavior: "smooth" })}
+            type="button"
+          >
+            <span>
+              {logoUrl ? (
+                <img alt="" src={logoUrl} />
+              ) : (
+                <Store aria-hidden="true" />
+              )}
+            </span>
+            <strong>{catalog.business.businessName}</strong>
+          </button>
+          <div className={styles.stickyActions}>
+            {customerSession ? (
+              <button
+                className={styles.accountButton}
+                onClick={() => setIsAccountOpen(true)}
+                type="button"
+              >
+                <span>
+                  {customerSession.customer.avatarUrl ? (
+                    <img
+                      alt=""
+                      src={
+                        resolveApiAssetUrl(
+                          customerSession.customer.avatarUrl,
+                        ) ?? undefined
+                      }
+                    />
+                  ) : (
+                    <UserRound aria-hidden="true" />
+                  )}
+                </span>
+                <span>
+                  <small>Mi cuenta</small>
+                  {customerSession.customer.name.split(" ")[0]}
+                </span>
+              </button>
+            ) : (
+              <button
+                className={styles.customerAccessButton}
+                onClick={() => setIsCustomerAuthOpen(true)}
+                type="button"
+              >
+                <UserRound aria-hidden="true" /> Ingresar
+              </button>
+            )}
+            <button
+              aria-label={`Abrir carrito con ${cartItemCount} productos`}
+              className={styles.cartButton}
+              onClick={() => setIsCartOpen(true)}
+              type="button"
+            >
+              <ShoppingCart aria-hidden="true" />
+              <span>Mi carrito</span>
+              {cartItemCount > 0 ? <strong>{cartItemCount}</strong> : null}
+            </button>
+          </div>
+        </header>
+      ) : null}
+      {pageNotice ? (
+        <div className={styles.pageNotice} role="status">
+          {pageNotice}
+          <button
+            aria-label="Cerrar aviso"
+            onClick={() => setPageNotice(null)}
+            type="button"
+          >
+            <X />
+          </button>
+        </div>
+      ) : null}
+      {website && sections ? (
+        <div className={styles.websiteSections}>
+          {website.sections.some(({ id, visible }) => id === "hero" && visible) ? null : (
+            <h1 className={styles.visuallyHidden}>{website.heroTitle.trim() || catalog.business.businessName}</h1>
+          )}
+          {website.sections.map(({ id, visible }) => visible ? (
+            <div key={id} data-website-section={id}>{sections[id]}</div>
+          ) : null)}
+        </div>
+      ) : (
+        <>
+          <section className={styles.hero}>{heroContent}{contactContent}{hoursContent}</section>
+          {productsContent}
+        </>
+      ) }
+
 
       {catalog.settings.shoppingEnabled && cartItemCount > 0 ? (
         <button
@@ -860,7 +929,7 @@ export function PublicCatalogPage() {
           }}
         />
       ) : null}
-    </main>
+    </CatalogRoot>
   );
 }
 

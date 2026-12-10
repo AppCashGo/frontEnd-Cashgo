@@ -2,6 +2,7 @@ import type {
   CatalogBusinessHour,
   CatalogOutOfStockBehavior,
 } from "@/modules/settings/types/settings";
+import type { CatalogWebsiteDesign } from "./catalog-website";
 
 export type PublicCatalogBusiness = {
   id: string;
@@ -39,6 +40,7 @@ export type PublicCatalogProduct = {
 
 export type PublicCatalogDetail = {
   slug: string;
+  website?: CatalogWebsiteDesign;
   business: PublicCatalogBusiness;
   settings: {
     businessHours: CatalogBusinessHour[] | null;
