@@ -94,7 +94,7 @@
 
 .warning {
   background: var(--ui-warning-soft);
-  color: var(--ui-warning-hover);
+  color: var(--ui-warning-text, var(--ui-warning-hover));
 }
 
 .muted {
@@ -117,7 +117,7 @@
   border: 0;
   border-radius: 0;
   background: transparent;
-  color: var(--ui-primary);
+  color: var(--ui-primary-strong);
   text-decoration: underline;
 }
 

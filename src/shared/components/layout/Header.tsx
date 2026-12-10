@@ -1,4 +1,5 @@
 import { ChevronRight, Store } from "lucide-react";
+import { AppearanceControls } from "@/shared/appearance/AppearanceControls";
 import { AppIcon } from "@/shared/components/icons/AppIcon";
 import { useAppUiStore } from "@/shared/hooks/use-app-ui-store";
 import { useAppTranslation } from "@/shared/i18n/use-app-translation";
@@ -53,6 +54,7 @@ export function Header({ businessName, currentPage }: { businessName?: string | 
         {businessName && currentPage && <ChevronRight aria-hidden="true" className={styles.separator} />}
         {currentPage && <strong className={styles.currentPage}>{currentPage}</strong>}
       </div>
+      <AppearanceControls />
     </header>
   );
 }

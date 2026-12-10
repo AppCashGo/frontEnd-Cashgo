@@ -7,6 +7,7 @@ import { appDictionary } from "@/shared/i18n/app-dictionary";
 import { userRoleLabels } from "@/shared/constants/user-roles";
 import { businessCategoryOptions } from "@/shared/constants/business-categories";
 import { useConfirmDialog } from "@/shared/hooks/use-confirm-dialog";
+import { AppearanceControls } from "@/shared/appearance/AppearanceControls";
 import { AppButton } from "@/shared/components/ui/AppButton";
 import { PageLoadingState } from "@/shared/components/states/PageLoadingState";
 import { RetailPageLayout } from "@/shared/components/retail/RetailPageLayout";
@@ -460,7 +461,12 @@ export function PlatformAdminPage() {
         headerClassName={workspaceVisual.hero}
         title={<span className={styles.workspaceTitle}><ShieldCheck aria-hidden="true" /> Administración CashGo</span>}
         meta="Empresas, condiciones comerciales y consumo de IA"
-        actions={<Link className={styles.backLink} to="/"><ArrowLeft aria-hidden="true" /> Volver a mi negocio</Link>}
+        actions={(
+          <>
+            <Link className={styles.backLink} to="/"><ArrowLeft aria-hidden="true" /> Volver a mi negocio</Link>
+            <AppearanceControls />
+          </>
+        )}
       >
       {access.isError ? (
         <section className={`${styles.card} ${styles.accessState}`} aria-labelledby="platform-access-error">

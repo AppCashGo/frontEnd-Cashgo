@@ -2,7 +2,7 @@
   --pos-ink: #13283a;
   --pos-muted: #526779;
   --pos-border: #d7e3e7;
-  --pos-accent: #08665c;
+  --pos-accent: var(--appearance-pos-ink, #08665c);
   --pos-paper: #fff;
   min-width: 0;
 }

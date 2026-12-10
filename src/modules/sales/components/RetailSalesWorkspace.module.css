@@ -2470,8 +2470,10 @@
    existing business flow while aligning the module with the new design system. */
 .page,
 .workspace {
-  --sales-primary: #2563eb;
-  --sales-primary-dark: #0b55d9;
+  --sales-primary: var(--appearance-sales-fill, #2563eb);
+  --sales-action-ink: var(--appearance-sales-ink, #2563eb);
+  --sales-text: var(--workspace-legacy-text, #0f172a);
+  --sales-primary-dark: var(--appearance-sales-hover, #0b55d9);
   --sales-secondary: #4f46e5;
   --sales-tertiary: #0f172a;
   --sales-neutral: #64748b;
@@ -2481,7 +2483,7 @@
   --sales-soft: #f8fbff;
   --sales-success: #16a34a;
   --sales-danger: #dc2626;
-  color: var(--sales-tertiary);
+  color: var(--sales-text);
   font-family: Inter, "Plus Jakarta Sans", "Segoe UI", sans-serif;
 }
 
@@ -2512,14 +2514,14 @@
 .cashRegisterStatusButton {
   border: 1px solid var(--ui-border);
   background: #ffffff;
-  color: var(--sales-tertiary, #0f172a);
+  color: var(--sales-text);
   box-shadow: 0 0.75rem 1.5rem rgba(15, 23, 42, 0.06);
 }
 
 .cashRegisterStatusButton:hover,
 .cashRegisterStatusButton:focus-visible {
   border-color: var(--sales-primary, #2563eb);
-  color: var(--sales-primary, #2563eb);
+  color: var(--sales-action-ink);
   box-shadow: 0 0 0 4px rgba(37, 99, 235, 0.1);
 }
 
@@ -2629,7 +2631,7 @@
 }
 
 .toolbar input {
-  color: var(--sales-tertiary);
+  color: var(--sales-text);
   font-size: 0.95rem;
 }
 
@@ -2668,7 +2670,7 @@
 .createCard {
   border: 1.5px dashed rgba(37, 99, 235, 0.5);
   background: linear-gradient(180deg, rgba(248, 251, 255, 0.98), rgba(255, 255, 255, 0.95));
-  color: var(--sales-tertiary, #0f172a);
+  color: var(--sales-text);
 }
 
 .createCard:hover,
@@ -2683,11 +2685,11 @@
   width: 2.35rem;
   height: 2.35rem;
   border-color: currentColor;
-  color: var(--sales-primary, #2563eb);
+  color: var(--sales-action-ink);
 }
 
 .createTitle {
-  color: var(--sales-tertiary, #0f172a);
+  color: var(--sales-text);
   font-size: 1.15rem;
   line-height: 1.16;
 }
@@ -2695,7 +2697,7 @@
 .productCard {
   border: 1px solid var(--sales-border, rgba(148, 163, 184, 0.34));
   background: var(--sales-surface, rgba(255, 255, 255, 0.94));
-  color: var(--sales-tertiary, #0f172a);
+  color: var(--sales-text);
   box-shadow: 0 1.1rem 2.2rem rgba(15, 23, 42, 0.06);
 }
 
@@ -2720,7 +2722,7 @@
 }
 
 .productPrice {
-  color: var(--sales-tertiary, #0f172a);
+  color: var(--sales-text);
   font-size: 1.32rem;
   letter-spacing: 0;
 }
@@ -2899,7 +2901,7 @@
 }
 
 .panelTitle {
-  color: var(--sales-tertiary, #0f172a);
+  color: var(--sales-text);
   font-size: 1.12rem;
 }
 
@@ -2911,14 +2913,14 @@
 }
 
 .inlineAction {
-  color: var(--sales-tertiary, #0f172a);
+  color: var(--sales-text);
   font-weight: 900;
   text-decoration-thickness: 2px;
   text-underline-offset: 0.18em;
 }
 
 .inlineAction:hover:not(:disabled) {
-  color: var(--sales-primary, #2563eb);
+  color: var(--sales-action-ink);
 }
 
 .panelBody {
@@ -2944,7 +2946,7 @@
 }
 
 .cartItemName {
-  color: var(--sales-tertiary, #0f172a);
+  color: var(--sales-text);
   font-size: 1rem;
 }
 
@@ -2978,15 +2980,15 @@
 }
 
 .quantityButton {
-  color: var(--sales-tertiary, #0f172a);
+  color: var(--sales-text);
 }
 
 .quantityButton:hover:not(:disabled) {
-  color: var(--sales-primary, #2563eb);
+  color: var(--sales-action-ink);
 }
 
 .lineTotalBox {
-  color: var(--sales-tertiary, #0f172a);
+  color: var(--sales-text);
   font-size: 1.05rem;
 }
 
@@ -3078,12 +3080,12 @@
 }
 
 .backButton {
-  color: var(--sales-tertiary, #0f172a);
+  color: var(--sales-text);
 }
 
 .backButton:hover,
 .backButton:focus-visible {
-  color: var(--sales-primary, #2563eb);
+  color: var(--sales-action-ink);
 }
 
 .paymentTitle {
@@ -3114,7 +3116,7 @@
 .paymentSplitLabel,
 .paymentMethodGroupTitle,
 .paymentNoteGroup label {
-  color: var(--sales-tertiary, #0f172a);
+  color: var(--sales-text);
   font-weight: 900;
 }
 
@@ -3125,7 +3127,7 @@
   border: 1px solid rgba(148, 163, 184, 0.42);
   border-radius: 0.9rem;
   background: #ffffff;
-  color: var(--sales-tertiary, #0f172a);
+  color: var(--sales-text);
   box-shadow: 0 0.75rem 1.35rem rgba(15, 23, 42, 0.035);
 }
 
@@ -3137,14 +3139,14 @@
 }
 
 .linkButton {
-  color: var(--sales-tertiary, #0f172a);
+  color: var(--sales-text);
   font-weight: 900;
   text-decoration-thickness: 2px;
   text-underline-offset: 0.18em;
 }
 
 .linkButton:hover:not(:disabled) {
-  color: var(--sales-primary, #2563eb);
+  color: var(--sales-action-ink);
 }
 
 .splitButton {
@@ -3171,7 +3173,7 @@
   border: 1.5px solid rgba(148, 163, 184, 0.42);
   border-radius: 1rem;
   background: #ffffff;
-  color: var(--sales-tertiary, #0f172a);
+  color: var(--sales-text);
   box-shadow: 0 0.85rem 1.6rem rgba(15, 23, 42, 0.035);
 }
 
@@ -3197,7 +3199,7 @@
 }
 
 .paymentMethodCardActive .paymentMethodLabel {
-  color: var(--sales-tertiary, #0f172a);
+  color: var(--sales-text);
 }
 
 .paymentSummary,
@@ -3210,12 +3212,12 @@
 }
 
 .paymentSummaryTitle {
-  color: var(--sales-tertiary, #0f172a);
+  color: var(--sales-text);
   font-size: 1.08rem;
 }
 
 .paymentSummaryValue {
-  color: var(--sales-primary, #2563eb);
+  color: var(--sales-action-ink);
 }
 
 .saleSuccessDrawerContent,

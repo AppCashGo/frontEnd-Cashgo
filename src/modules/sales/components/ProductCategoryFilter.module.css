@@ -58,14 +58,14 @@
 .morePickerTrigger:hover,
 .morePickerTrigger:focus-visible {
   border-color: rgba(37, 99, 235, 0.45);
-  color: var(--sales-primary, #2563eb);
+  color: var(--sales-action-ink, #2563eb);
 }
 
 .chipActive,
 .morePickerActive {
   border-color: rgba(37, 99, 235, 0.42);
-  background: #eef5ff;
-  color: var(--sales-primary, #2563eb);
+  background: var(--appearance-category-background, #eef5ff);
+  color: var(--sales-action-ink, #2563eb);
   box-shadow:
     inset 3px 0 0 var(--sales-primary, #2563eb),
     0 0.65rem 1.2rem rgba(37, 99, 235, 0.08);

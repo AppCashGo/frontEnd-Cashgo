@@ -110,7 +110,7 @@ body {
   background:
     radial-gradient(
       circle at 100% 0,
-      rgba(29, 95, 167, 0.055),
+      var(--ui-brand-glow, rgba(29, 95, 167, 0.055)),
       transparent 28rem
     ),
     var(--ui-canvas);
@@ -244,12 +244,12 @@ button {
 }
 
 :where(button, a, [role="button"], [tabindex]):focus-visible {
-  outline: 3px solid rgba(29, 95, 167, 0.38);
+  outline: 3px solid var(--ui-focus-outline, rgba(29, 95, 167, 0.38));
   outline-offset: 3px;
 }
 
 ::selection {
-  background: rgba(29, 95, 167, 0.2);
+  background: var(--ui-selection, rgba(29, 95, 167, 0.2));
   color: var(--ui-text);
 }
 

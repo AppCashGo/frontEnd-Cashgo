@@ -1,5 +1,6 @@
 import { Navigate, Outlet, useLocation } from 'react-router-dom'
 import { useAuthSessionStore } from '@/modules/auth/hooks/use-auth-session-store'
+import { AppearanceProvider } from '@/shared/appearance/AppearanceProvider'
 import { routePaths } from '@/routes/route-paths'
 
 export function ProtectedRoute() {
@@ -17,5 +18,9 @@ export function ProtectedRoute() {
     )
   }
 
-  return <Outlet />
+  return (
+    <AppearanceProvider key={user.id} userId={String(user.id)}>
+      <Outlet />
+    </AppearanceProvider>
+  )
 }
