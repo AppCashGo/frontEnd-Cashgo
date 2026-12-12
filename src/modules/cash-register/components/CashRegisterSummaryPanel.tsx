@@ -11,10 +11,11 @@ import {
   Wallet,
   Vault,
 } from "lucide-react";
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import type {
   CashRegisterPaymentMethod,
   CashRegisterSession,
+  CashRegisterTransaction,
   ReserveSummary,
 } from "@/modules/cash-register/types/cash-register";
 import {
@@ -24,7 +25,10 @@ import {
   getShiftBalance,
   getSignedCurrency,
 } from "@/modules/cash-register/utils/cash-register-summary";
-import { formatCashRegisterCurrency } from "@/modules/cash-register/utils/format-cash-register";
+import {
+  formatCashRegisterCurrency,
+  getPaymentMethodLabel,
+} from "@/modules/cash-register/utils/format-cash-register";
 import { CashRegisterReserveBreakdown } from "./CashRegisterReserveBreakdown";
 import styles from "./CashRegisterSummaryPanel.module.css";
 
@@ -37,6 +41,17 @@ const methodIcons = {
   OTHER: ReceiptText,
   CREDIT: HandCoins,
 };
+
+const collectionsDayFormatter = new Intl.DateTimeFormat("es-CO", {
+  dateStyle: "short",
+  timeZone: "America/Bogota",
+});
+
+const collectionsDateTimeFormatter = new Intl.DateTimeFormat("es-CO", {
+  dateStyle: "medium",
+  timeStyle: "short",
+  timeZone: "America/Bogota",
+});
 
 type CashRegisterSummaryPanelProps = {
   session: CashRegisterSession;
@@ -63,6 +78,7 @@ export function CashRegisterSummaryPanel({
       amount: session.receivableCollectionsTotal,
       Icon: HandCoins,
       tone: "income",
+      kind: "collections",
     },
     {
       label: "Otros ingresos",
@@ -107,24 +123,28 @@ export function CashRegisterSummaryPanel({
           </div>
         </dl>
 
-        <dl className={styles.metrics}>
-          {metrics.map(({ label, amount, Icon, tone, hint }) => (
-            <div className={styles.metric} data-tone={tone} key={label}>
-              <dt>
-                <span className={styles.metricIcon}>
-                  <Icon aria-hidden="true" />
-                </span>
-                {label}
-              </dt>
-              <dd>
-                {formatCashRegisterCurrency(amount)}
-                {hint ? (
-                  <small className={styles.metricHint}>{hint}</small>
-                ) : null}
-              </dd>
-            </div>
-          ))}
-        </dl>
+        <div className={styles.metrics}>
+          {metrics.map(({ label, amount, Icon, tone, hint, kind }) =>
+            kind === "collections" ? (
+              <CollectionsMetric session={session} key={session.id} />
+            ) : (
+              <dl className={styles.metric} data-tone={tone} key={label}>
+                <dt>
+                  <span className={styles.metricIcon}>
+                    <Icon aria-hidden="true" />
+                  </span>
+                  {label}
+                </dt>
+                <dd>
+                  {formatCashRegisterCurrency(amount)}
+                  {hint ? (
+                    <small className={styles.metricHint}>{hint}</small>
+                  ) : null}
+                </dd>
+              </dl>
+            ),
+          )}
+        </div>
       </div>
 
       {reserveSummary ? (
@@ -201,6 +221,173 @@ export function CashRegisterSummaryPanel({
           </div>
         </div>
       </section>
+    </div>
+  );
+}
+
+function CollectionsMetric({ session }: { session: CashRegisterSession }) {
+  const [todayOnly, setTodayOnly] = useState(false);
+  const collections = session.transactions.filter(
+    (transaction) => transaction.kind === "RECEIVABLE_PAYMENT",
+  );
+  const today = collectionsDayFormatter.format();
+  const visibleCollections = todayOnly
+    ? collections.filter(
+        ({ createdAt }) =>
+          collectionsDayFormatter.format(new Date(createdAt)) === today,
+      )
+    : collections;
+  const todayTotal = todayOnly
+    ? visibleCollections.reduce((total, { amount }) => total + amount, 0)
+    : null;
+  const customerCollections = new Map<number, CashRegisterTransaction[]>();
+  const individualCollections = [];
+  for (const collection of visibleCollections) {
+    const { customerId } = collection;
+    if (!todayOnly || customerId == null) {
+      individualCollections.push(collection);
+      continue;
+    }
+
+    const payments = customerCollections.get(customerId);
+    if (payments) {
+      payments.push(collection);
+    } else {
+      customerCollections.set(customerId, [collection]);
+    }
+  }
+
+  if (collections.length === 0) {
+    return (
+      <dl className={styles.metric} data-tone="income">
+        <dt>
+          <span className={styles.metricIcon}>
+            <HandCoins aria-hidden="true" />
+          </span>
+          Abonos de clientes
+        </dt>
+        <dd>
+          {formatCashRegisterCurrency(session.receivableCollectionsTotal)}
+          <small className={styles.metricHint}>Sin abonos en esta caja</small>
+        </dd>
+      </dl>
+    );
+  }
+
+  return (
+    <details
+      className={`${styles.metric} ${styles.collectionsMetric}`}
+      data-tone="income"
+    >
+      <summary>
+        <span className={styles.collectionsTitle}>
+          <span className={styles.metricIcon}>
+            <HandCoins aria-hidden="true" />
+          </span>
+          Abonos de clientes
+          <ChevronDown
+            className={styles.collectionsChevron}
+            aria-hidden="true"
+          />
+        </span>
+        <strong>
+          {formatCashRegisterCurrency(session.receivableCollectionsTotal)}
+        </strong>
+        <small>
+          {collections.length} {collections.length === 1 ? "abono" : "abonos"} ·
+          Ver quiénes
+        </small>
+      </summary>
+      <div
+        className={styles.collectionsFilters}
+        role="group"
+        aria-label="Periodo de abonos"
+      >
+        <button
+          type="button"
+          aria-pressed={todayOnly}
+          onClick={() => setTodayOnly(true)}
+        >
+          Hoy
+        </button>
+        <button
+          type="button"
+          aria-pressed={!todayOnly}
+          onClick={() => setTodayOnly(false)}
+        >
+          Toda la caja
+        </button>
+      </div>
+      <div role="status">
+        {todayTotal !== null ? (
+          <p className={styles.collectionsTotal}>
+            Total de hoy <strong>{formatCashRegisterCurrency(todayTotal)}</strong>
+          </p>
+        ) : null}
+      </div>
+      <div className={styles.collectionsList} aria-live="polite">
+        {visibleCollections.length === 0 ? (
+          <p className={styles.collectionsEmpty}>
+            No hay abonos de hoy en esta caja.
+          </p>
+        ) : null}
+        {Array.from(customerCollections, ([customerId, payments]) => (
+          <div className={styles.collectionGroup} key={customerId}>
+            <p className={styles.collectionGroupTotal}>
+              <strong>{getCollectionCustomerName(payments[0])}</strong>
+              <span>
+                Total{" "}
+                {formatCashRegisterCurrency(
+                  payments.reduce((total, { amount }) => total + amount, 0),
+                )}
+              </span>
+            </p>
+            {payments.map((payment) => (
+              <CollectionRow collection={payment} key={payment.id} />
+            ))}
+          </div>
+        ))}
+        {individualCollections.map((collection) => (
+          <CollectionRow
+            collection={collection}
+            key={collection.id}
+            showCustomer
+          />
+        ))}
+      </div>
+    </details>
+  );
+}
+
+function getCollectionCustomerName(collection: CashRegisterTransaction) {
+  return collection.customerName ?? collection.concept.replace(/^Abono\s+/i, "");
+}
+
+function CollectionRow({
+  collection,
+  showCustomer = false,
+}: {
+  collection: CashRegisterTransaction;
+  showCustomer?: boolean;
+}) {
+  return (
+    <div className={styles.collectionItem}>
+      <span>
+        {showCustomer ? (
+          <strong>{getCollectionCustomerName(collection)}</strong>
+        ) : null}
+        <small>
+          {collectionsDateTimeFormatter.format(new Date(collection.createdAt))}
+        </small>
+      </span>
+      <span className={styles.collectionAmount}>
+        <strong>{formatCashRegisterCurrency(collection.amount)}</strong>
+        <small>
+          {collection.paymentMethod
+            ? getPaymentMethodLabel(collection.paymentMethod)
+            : "Sin especificar"}
+        </small>
+      </span>
     </div>
   );
 }

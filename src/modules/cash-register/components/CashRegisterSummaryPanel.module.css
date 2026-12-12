@@ -31,7 +31,8 @@
   background:
     linear-gradient(90deg, #0c2041 0%, #0c2041ed 31%, #0c20413b 72%, #0c204114),
     linear-gradient(0deg, #08152ddb, #08152d00 55%),
-    #102347 url("../assets/cash-register-balance.webp") right center / cover no-repeat;
+    #102347 url("../assets/cash-register-balance.webp") right center / cover
+      no-repeat;
   box-shadow: 0 0.6rem 1.5rem #11274b24;
   color: #fff;
 }
@@ -98,6 +99,7 @@
 .metrics {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start;
   gap: 0.65rem;
 }
 
@@ -114,6 +116,7 @@
   border: 1px solid var(--metric-stroke);
   border-radius: 0.85rem;
   background: linear-gradient(150deg, var(--metric-tint), #fff);
+  margin: 0;
 }
 
 .metric[data-tone="income"] {
@@ -168,6 +171,182 @@
   color: #52637b;
   font-size: 0.72rem;
   font-weight: 550;
+}
+
+.collectionsMetric {
+  padding: 0;
+  overflow: hidden;
+}
+
+.collectionsMetric summary {
+  display: grid;
+  gap: 0.38rem;
+  padding: 0.75rem;
+  border-radius: inherit;
+  cursor: pointer;
+  list-style: none;
+}
+
+.collectionsMetric summary::-webkit-details-marker {
+  display: none;
+}
+
+.collectionsMetric summary:hover {
+  background: #e3f5ed;
+}
+
+.collectionsMetric summary:focus-visible {
+  outline: 2px solid #137154;
+  outline-offset: -2px;
+}
+
+.collectionsTitle {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.5rem;
+  color: #485a76;
+  font-size: 0.8rem;
+  font-weight: 650;
+}
+
+.collectionsMetric summary > strong {
+  color: #172942;
+  font-size: clamp(1rem, 1.65vw, 1.25rem);
+  font-variant-numeric: tabular-nums;
+}
+
+.collectionsMetric summary > small {
+  color: #137154;
+  font-size: 0.72rem;
+  font-weight: 700;
+}
+
+.collectionsChevron {
+  width: 1rem;
+  height: 1rem;
+  transition: transform 160ms ease;
+}
+
+.collectionsMetric[open] .collectionsChevron {
+  transform: rotate(180deg);
+}
+
+.collectionsFilters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  padding: 0.5rem 0.75rem;
+  border-top: 1px solid var(--metric-stroke);
+}
+
+.collectionsFilters button {
+  padding: 0.3rem 0.5rem;
+  border: 1px solid var(--metric-stroke);
+  border-radius: 0.45rem;
+  background: #fff;
+  color: var(--metric-ink);
+  font-size: 0.75rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.collectionsFilters button[aria-pressed="true"] {
+  border-color: var(--metric-ink);
+  background: var(--metric-ink);
+  color: #fff;
+}
+
+.collectionsFilters button:focus-visible {
+  outline: 2px solid var(--metric-ink);
+  outline-offset: 2px;
+}
+
+.collectionsTotal {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0.25rem 0.75rem;
+  margin: 0;
+  padding: 0.55rem 0.75rem;
+  background: var(--metric-tint);
+  color: var(--metric-ink);
+  font-size: 0.8rem;
+  font-weight: 650;
+}
+
+.collectionsTotal strong {
+  font-variant-numeric: tabular-nums;
+}
+
+.collectionsEmpty {
+  margin: 0;
+  padding: 0.65rem 0.75rem;
+  color: #52637b;
+  font-size: 0.78rem;
+}
+
+.collectionsList {
+  display: grid;
+  max-height: 14rem;
+  overflow-y: auto;
+  border-top: 1px solid var(--metric-stroke);
+}
+
+.collectionItem {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.65rem 0.75rem;
+}
+
+.collectionGroup + .collectionGroup,
+.collectionGroup + .collectionItem,
+.collectionItem + .collectionItem {
+  border-top: 1px solid #dceee6;
+}
+
+.collectionGroupTotal {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0.25rem 0.55rem;
+  margin: 0;
+  padding: 0.5rem 0.75rem;
+  background: var(--metric-tint);
+  color: #23364f;
+  font-size: 0.78rem;
+  overflow-wrap: anywhere;
+}
+
+.collectionGroupTotal span {
+  color: var(--metric-ink);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.collectionItem > span {
+  display: grid;
+  min-width: 0;
+  gap: 0.12rem;
+}
+
+.collectionItem strong {
+  color: #23364f;
+  font-size: 0.78rem;
+  overflow-wrap: anywhere;
+}
+
+.collectionItem small {
+  color: #607086;
+  font-size: 0.68rem;
+}
+
+.collectionAmount {
+  justify-items: end;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
 }
 
 .adjustments {

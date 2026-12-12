@@ -52,6 +52,8 @@ export type CashRegisterTransaction = {
   type: CashRegisterEntryType;
   kind: string;
   concept: string;
+  customerId?: number;
+  customerName?: string | null;
   amount: number;
   paymentMethod: CashRegisterPaymentMethod | null;
   paymentMethods?: CashRegisterPaymentMethod[];
