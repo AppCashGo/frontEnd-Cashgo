@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
+import { useAuthSessionStore } from '@/modules/auth/hooks/use-auth-session-store'
 import {
   getOfflineSales,
   retryOfflineSale,
@@ -10,21 +11,23 @@ import type { OfflineSaleRecord } from '@/modules/sales/types/offline-sale'
 
 export function useOfflineSales(businessId?: string, userId?: string) {
   const queryClient = useQueryClient()
-  const [records, setRecords] = useState<OfflineSaleRecord[]>([])
-  const [isLoading, setLoading] = useState(Boolean(businessId))
-  const [isSyncing, setSyncing] = useState(false)
+  const [snapshot, setSnapshot] = useState<{
+    businessId: string
+    userId: string
+    records: OfflineSaleRecord[]
+  }>()
+  const [syncingScope, setSyncingScope] = useState<string>()
+  const scope = businessId && userId ? `${businessId}:${userId}` : undefined
+  const visibleSnapshot = snapshot?.businessId === businessId && snapshot?.userId === userId
+    ? snapshot
+    : undefined
 
   const refresh = useCallback(async () => {
-    if (!businessId) {
-      setRecords([])
-      setLoading(false)
-      return
-    }
-
-    try {
-      setRecords(await getOfflineSales(businessId, userId))
-    } finally {
-      setLoading(false)
+    if (!businessId || !userId) return
+    const records = await getOfflineSales(businessId, userId)
+    const activeUser = useAuthSessionStore.getState().user
+    if (activeUser?.businessId === businessId && activeUser.id === userId) {
+      setSnapshot({ businessId, userId, records })
     }
   }, [businessId, userId])
 
@@ -35,23 +38,31 @@ export function useOfflineSales(businessId?: string, userId?: string) {
 
   const synchronize = useCallback(async () => {
     if (!businessId || !userId || !navigator.onLine) return
-    setSyncing(true)
+    setSyncingScope(scope)
     try {
       const result = await syncOfflineSales(businessId, userId)
       if (result.synced > 0) await queryClient.invalidateQueries()
       await refresh()
     } finally {
-      setSyncing(false)
+      setSyncingScope((current) => current === scope ? undefined : current)
     }
-  }, [businessId, queryClient, refresh, userId])
+  }, [businessId, queryClient, refresh, scope, userId])
 
   const retry = useCallback(
     async (id: string) => {
-      await retryOfflineSale(id)
+      if (!businessId || !userId) return
+      await retryOfflineSale(id, businessId, userId)
       await synchronize()
     },
-    [synchronize],
+    [businessId, synchronize, userId],
   )
 
-  return { records, isLoading, isSyncing, refresh, retry, synchronize }
+  return {
+    records: visibleSnapshot?.records ?? [],
+    isLoading: Boolean(scope && !visibleSnapshot),
+    isSyncing: Boolean(scope && syncingScope === scope),
+    refresh,
+    retry,
+    synchronize,
+  }
 }

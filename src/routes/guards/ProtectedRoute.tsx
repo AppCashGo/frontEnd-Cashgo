@@ -1,7 +1,22 @@
+import { QueryClientProvider } from '@tanstack/react-query'
+import { useEffect, useState } from 'react'
 import { Navigate, Outlet, useLocation } from 'react-router-dom'
 import { useAuthSessionStore } from '@/modules/auth/hooks/use-auth-session-store'
 import { AppearanceProvider } from '@/shared/appearance/AppearanceProvider'
 import { routePaths } from '@/routes/route-paths'
+import { createAppQueryClient } from '@/shared/services/query-client'
+
+function BusinessWorkspace() {
+  const [queryClient] = useState(createAppQueryClient)
+
+  useEffect(() => () => queryClient.clear(), [queryClient])
+
+  return (
+    <QueryClientProvider client={queryClient}>
+      <Outlet />
+    </QueryClientProvider>
+  )
+}
 
 export function ProtectedRoute() {
   const location = useLocation()
@@ -20,7 +35,7 @@ export function ProtectedRoute() {
 
   return (
     <AppearanceProvider key={user.id} userId={String(user.id)}>
-      <Outlet />
+      <BusinessWorkspace key={`${user.id}:${user.businessId}:${user.role}`} />
     </AppearanceProvider>
   )
 }

@@ -22,8 +22,8 @@ type EmployeesRosterProps = {
   onDeleteEmployee: (employee: Employee) => void
   onRetry: () => void
   onSearchChange: (value: string) => void
-  onSelectEmployee: (employeeId: string) => void
-  onStartCreate: () => void
+  onSelectEmployee?: (employeeId: string) => void
+  onStartCreate?: () => void
 }
 
 function findPresetLabel(
@@ -66,13 +66,13 @@ export function EmployeesRoster({
             <span className={styles.refreshingLabel}>Actualizando...</span>
           ) : null}
 
-          <button
+          {onStartCreate ? (<button
             className={styles.primaryButton}
             type="button"
             onClick={onStartCreate}
           >
             Crear empleado
-          </button>
+          </button>) : null}
         </div>
       </div>
 
@@ -139,9 +139,11 @@ export function EmployeesRoster({
                 )}
               >
                 <div className={styles.primaryCell}>
-                  <button className={styles.employeeNameButton} type="button" onClick={() => onSelectEmployee(employee.id)}>
-                    {employee.name}
-                  </button>
+                  {onSelectEmployee ? (
+                    <button className={styles.employeeNameButton} type="button" onClick={() => onSelectEmployee(employee.id)}>
+                      {employee.name}
+                    </button>
+                  ) : <strong>{employee.name}</strong>}
                   <p className={styles.employeeMeta}>
                     {employee.email} • Creado {formatDate(employee.createdAt)}
                   </p>

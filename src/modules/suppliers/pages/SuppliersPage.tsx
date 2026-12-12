@@ -1,3 +1,5 @@
+import { useAuthSessionStore } from '@/modules/auth/hooks/use-auth-session-store'
+import { isTeamManagementRole } from '@/shared/constants/user-roles'
 import { useDeferredValue, useEffect, useState } from 'react'
 import {
   Eye,
@@ -61,6 +63,7 @@ type RetailSupplierFilter = 'all' | 'outstanding' | 'active' | 'withoutPurchases
 
 export function SuppliersPage() {
   const navigationPreset = useBusinessNavigationPreset()
+  const canManageSuppliers = useAuthSessionStore((state) => isTeamManagementRole(state.user?.role))
   const isRetailPreset = navigationPreset === 'retail'
   const [searchValue, setSearchValue] = useState('')
   const [selectedSupplierId, setSelectedSupplierId] = useState<string | null>(
@@ -374,14 +377,14 @@ export function SuppliersPage() {
                 <RefreshCw aria-hidden="true" size={18} />
                 {suppliersQuery.isFetching ? 'Actualizando...' : 'Actualizar'}
               </button>
-              <button
+              {canManageSuppliers ? (<button
                 className={`${retailStyles.buttonDark} ${workspaceVisual.catalogAction} ${workspaceVisual.catalogPrimary}`}
                 type="button"
                 onClick={handleStartCreateSupplier}
               >
                 <Plus aria-hidden="true" size={19} />
                 Crear proveedor
-              </button>
+              </button>) : null}
             </>
           }
         >
@@ -540,14 +543,14 @@ export function SuppliersPage() {
                             >
                               <Eye aria-hidden="true" size={16} /> Detalle
                             </button>
-                            <button
+                            {canManageSuppliers ? (<button
                               aria-label={`Editar ${supplier.name}`}
                               className={styles.iconAction}
                               type="button"
                               onClick={() => handleStartEditSupplier(supplier.id)}
                             >
                               <Pencil aria-hidden="true" size={17} />
-                            </button>
+                            </button>) : null}
                           </div>
                         </td>
                       </tr>
@@ -594,7 +597,7 @@ export function SuppliersPage() {
 
                     <div className={styles.mobileActions}>
                       <button type="button" onClick={() => handleOpenSupplierDetail(supplier.id)}><Eye aria-hidden="true" size={16} /> Detalle</button>
-                      <button type="button" onClick={() => handleStartEditSupplier(supplier.id)}><Pencil aria-hidden="true" size={16} /> Editar</button>
+                      {canManageSuppliers ? (<button type="button" onClick={() => handleStartEditSupplier(supplier.id)}><Pencil aria-hidden="true" size={16} /> Editar</button>) : null}
                     </div>
                   </article>
                 ))}
@@ -614,7 +617,7 @@ export function SuppliersPage() {
           description="Compras, pagos y saldo del proveedor."
           footer={selectedSupplier ? (
             <DrawerActionFooter className={styles.detailFooter} layout="inline">
-              <AppButton
+              {canManageSuppliers ? (<AppButton
                 size="sm"
                 startIcon={<Pencil aria-hidden="true" size={16} />}
                 type="button"
@@ -622,7 +625,7 @@ export function SuppliersPage() {
                 onClick={() => handleStartEditSupplier(selectedSupplier.id)}
               >
                 Editar proveedor
-              </AppButton>
+              </AppButton>) : null}
               <AppButton size="sm" type="button" onClick={() => setRetailDetailOpen(false)}>
                 Listo
               </AppButton>
@@ -658,12 +661,12 @@ export function SuppliersPage() {
               returningPurchaseId={createPurchaseReturnMutation.isPending ? createPurchaseReturnMutation.variables?.purchaseId ?? null : null}
               paymentError={purchaseActionError}
               purchaseHistory={selectedSupplier?.purchaseHistory ?? []}
-              onCancelPurchase={handleCancelPurchase}
-              onUpdatePurchase={handleUpdatePurchase}
+              onCancelPurchase={canManageSuppliers ? handleCancelPurchase : undefined}
+              onUpdatePurchase={canManageSuppliers ? handleUpdatePurchase : undefined}
               onDownloadReceipt={(purchaseId) => void handleDownloadPurchaseReceipt(purchaseId)}
               onDownloadCreditNote={(purchaseId, returnId) => void handleDownloadCreditNote(purchaseId, returnId)}
-              onCreateReturn={handleCreatePurchaseReturn}
-              onRegisterPayment={handleRegisterPurchasePayment}
+              onCreateReturn={canManageSuppliers ? handleCreatePurchaseReturn : undefined}
+              onRegisterPayment={canManageSuppliers ? handleRegisterPurchasePayment : undefined}
             />
           </div>
         </SideDrawer>
@@ -696,13 +699,13 @@ export function SuppliersPage() {
         </div>
 
         <div className={styles.heroActions}>
-          <button
+          {canManageSuppliers ? (<button
             className={styles.heroButton}
             type="button"
             onClick={handleStartCreateSupplier}
           >
             Create supplier
-          </button>
+          </button>) : null}
 
           <button
             className={styles.heroGhostButton}
@@ -784,7 +787,7 @@ export function SuppliersPage() {
             }
             isLoading={supplierDetailQuery.isLoading}
             selectedSupplierName={selectedSupplierSummary?.name ?? null}
-            onEdit={(supplier) => handleStartEditSupplier(supplier.id)}
+            onEdit={canManageSuppliers ? (supplier) => handleStartEditSupplier(supplier.id) : undefined}
             onRetry={() => {
               void supplierDetailQuery.refetch()
             }}
@@ -817,16 +820,16 @@ export function SuppliersPage() {
             }
             paymentError={purchaseActionError}
             purchaseHistory={selectedSupplier?.purchaseHistory ?? []}
-            onCancelPurchase={handleCancelPurchase}
-            onUpdatePurchase={handleUpdatePurchase}
+            onCancelPurchase={canManageSuppliers ? handleCancelPurchase : undefined}
+            onUpdatePurchase={canManageSuppliers ? handleUpdatePurchase : undefined}
             onDownloadReceipt={(purchaseId) => {
               void handleDownloadPurchaseReceipt(purchaseId)
             }}
             onDownloadCreditNote={(purchaseId, returnId) => {
               void handleDownloadCreditNote(purchaseId, returnId)
             }}
-            onCreateReturn={handleCreatePurchaseReturn}
-            onRegisterPayment={handleRegisterPurchasePayment}
+            onCreateReturn={canManageSuppliers ? handleCreatePurchaseReturn : undefined}
+            onRegisterPayment={canManageSuppliers ? handleRegisterPurchasePayment : undefined}
           />
         </div>
       </div>

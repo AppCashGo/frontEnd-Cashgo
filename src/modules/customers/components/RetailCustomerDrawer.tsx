@@ -245,7 +245,7 @@ type RetailCustomerDrawerProps = {
   mode: RetailCustomerDrawerMode
   submitError: unknown
   onClose: () => void
-  onModeChange: (mode: RetailCustomerDrawerMode) => void
+  onModeChange?: (mode: RetailCustomerDrawerMode) => void
   onRefresh: () => void
   onRegisterPayment: (
     receivableId: string,
@@ -2530,13 +2530,13 @@ export function RetailCustomerDrawer({
       footer={
         mode === 'detail' && customer ? (
           <DrawerActionFooter className={styles.compactFooter} layout="inline">
-            <button
+            {onModeChange ? (<button
               className={styles.secondaryButton}
               type="button"
               onClick={() => onModeChange('edit')}
             >
               <Pencil aria-hidden="true" /> Editar cliente
-            </button>
+            </button>) : null}
             <button className={styles.primaryButton} type="button" onClick={onClose}>
               <CheckCircle2 aria-hidden="true" /> Listo
             </button>

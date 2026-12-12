@@ -1,9 +1,20 @@
 import type { SupplierSummary } from '@/modules/suppliers/types/supplier'
 import { SurfaceCard } from '@/shared/components/ui/SurfaceCard'
-import { resolveApiAssetUrl } from '@/shared/services/api-client'
+import { usePrivateAvatar } from '@/shared/hooks/use-private-avatar'
 import { formatDate } from '@/shared/utils/format-date'
 import { joinClassNames } from '@/shared/utils/join-class-names'
 import styles from './SuppliersListPanel.module.css'
+
+function SupplierAvatar({ supplier }: { supplier: SupplierSummary }) {
+  const avatarUrl = usePrivateAvatar(supplier.avatarUrl)
+  return (
+    <span className={styles.supplierAvatar} aria-hidden="true">
+      {avatarUrl
+        ? <img alt="" decoding="async" loading="lazy" src={avatarUrl} />
+        : supplier.name.charAt(0).toUpperCase()}
+    </span>
+  )
+}
 
 type SuppliersListPanelProps = {
   suppliers: SupplierSummary[]
@@ -93,8 +104,6 @@ export function SuppliersListPanel({
       {!isLoading && !errorMessage && suppliers.length > 0 ? (
         <div className={styles.list}>
           {suppliers.map((supplier) => {
-            const avatarUrl = resolveApiAssetUrl(supplier.avatarUrl)
-
             return (
               <button
                 key={supplier.id}
@@ -107,18 +116,7 @@ export function SuppliersListPanel({
               >
                 <div className={styles.supplierTopRow}>
                   <div className={styles.supplierIdentity}>
-                    <span className={styles.supplierAvatar} aria-hidden="true">
-                      {avatarUrl ? (
-                        <img
-                          alt=""
-                          decoding="async"
-                          loading="lazy"
-                          src={avatarUrl}
-                        />
-                      ) : (
-                        supplier.name.charAt(0).toUpperCase()
-                      )}
-                    </span>
+                    <SupplierAvatar supplier={supplier} />
                     <div>
                       <p className={styles.supplierName}>{supplier.name}</p>
                       <p className={styles.supplierMeta}>

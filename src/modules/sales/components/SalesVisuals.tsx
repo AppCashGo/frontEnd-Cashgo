@@ -12,6 +12,7 @@ import {
 import type { SalePaymentMethod } from '@/modules/sales/types/sale'
 import { BrandLogo } from '@/shared/components/brand/BrandLogo'
 import { resolveApiAssetUrl } from '@/shared/services/api-client'
+import { usePrivateAvatar } from '@/shared/hooks/use-private-avatar'
 import styles from './SalesVisuals.module.css'
 
 const paymentIcons = {
@@ -89,7 +90,7 @@ export function SalesCustomerAvatar({
   name: string
   avatarUrl?: string | null
 }) {
-  const src = resolveApiAssetUrl(avatarUrl)
+  const src = usePrivateAvatar(avatarUrl)
   const [failedSrc, setFailedSrc] = useState<string | null>(null)
   const initials = name
     .trim()

@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { defaultCatalogWebsiteDesign } from "../src/modules/catalog/types/catalog-website";
 
 const catalogPath = "/catalogo/cashgo-numeric-demo-1";
 
@@ -103,7 +104,16 @@ test.beforeEach(async ({ page }, testInfo) => {
       status: 200,
     });
   });
+  const testGallery = testInfo.title.includes("opens product details");
+  if (testGallery) {
+    await page.route("**/catalog-test-photo/missing.png", (route) => route.fulfill({ status: 404 }));
+    await page.route("**/catalog-test-photo/valid.png", (route) => route.fulfill({
+      contentType: "image/png",
+      body: Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jKioAAAAASUVORK5CYII=", "base64"),
+    }));
+  }
   await page.route("**/api/catalogs/**", async (route) => {
+    const storefront = new URL(route.request().headers().origin ?? page.url());
     await route.fulfill({
       body: JSON.stringify({
         business: {
@@ -123,7 +133,10 @@ test.beforeEach(async ({ page }, testInfo) => {
             categoryId: 1,
             description: "Papas crocantes",
             id: 5,
-            imageUrls: [],
+            imageUrls: testGallery
+              ? ["/catalog-test-photo/missing.png", "/catalog-test-photo/valid.png"]
+                .map((imagePath) => new URL(imagePath, storefront).href)
+              : [],
             isAvailable: true,
             name: "Papas chips personal",
             price: 3500,
@@ -143,6 +156,13 @@ test.beforeEach(async ({ page }, testInfo) => {
           ),
         },
         slug: "cashgo-numeric-demo-1",
+        ...(testInfo.title.includes("published favorites page") ? {
+          website: {
+            ...defaultCatalogWebsiteDesign,
+            modules: { categorias: false, favoritos: true, pqrs: false, pqrsEmail: "" },
+            menu: [{ id: "favoritos", label: "Favoritos", target: "favoritos" }],
+          },
+        } : {}),
       }),
       contentType: "application/json",
       status: 200,
@@ -157,6 +177,28 @@ test.beforeEach(async ({ page }, testInfo) => {
   await expect(page.getByRole("heading", { name: "Cashgo Numeric Demo" })).toBeVisible();
 });
 
+test("opens the published favorites page and loads the signed-in customer's saved products", async ({ page }) => {
+  let saved = true;
+  await page.route("**/api/catalog-customer/**/favorites", (route) =>
+    route.fulfill({ json: saved ? [{ product: { id: 5 } }] : [] }));
+  await page.route("**/api/catalog-customer/**/favorites/5", async (route) => {
+    saved = false;
+    await route.fulfill({ json: { removed: true } });
+  });
+  await page.getByRole("link", { name: "Favoritos", exact: true }).click();
+  await expect(page).toHaveURL(/pagina=favoritos/);
+  await page.getByRole("button", { name: "Ingresar a mi cuenta" }).click();
+  const auth = page.getByRole("dialog", { name: "Acceso de clientes" });
+  await auth.getByLabel("Correo electrónico").fill("cliente@cashgo.test");
+  await auth.getByLabel("Contraseña", { exact: true }).fill("Cliente123!");
+  await auth.getByRole("button", { name: "Ingresar y continuar", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Papas chips personal" })).toBeVisible();
+  await page.getByRole("button", { name: "Quitar Papas chips personal de favoritos" }).click();
+  await expect(page.getByText("Guarda los productos que te interesan", { exact: false })).toBeVisible();
+  await page.reload();
+  await expect(page.getByText("Guarda los productos que te interesan", { exact: false })).toBeVisible();
+});
+
 test("hides shopping controls when disabled", async ({ page }) => {
   await expect(page.getByRole("button", { name: "Agregar" })).toHaveCount(0);
   await expect(page.getByRole("button", { name: /Abrir carrito/ })).toHaveCount(
@@ -165,6 +207,95 @@ test("hides shopping controls when disabled", async ({ page }) => {
   await expect(page.getByRole("button", { name: "Ingresar" })).toHaveCount(0);
   await expect(page.getByText("Papas chips personal")).toBeVisible();
   await expect(page.getByText("$ 3.500")).toBeVisible();
+});
+
+test("filters categories and sorts the storefront on desktop and mobile", async ({ page }) => {
+  await page.route("**/api/catalogs/**", async (route) => {
+    const makeProduct = (id: number, categoryId: number, name: string, price: number) => ({
+      id, categoryId, name, price, stock: 5, isAvailable: true, imageUrls: [],
+    });
+    await route.fulfill({ json: {
+      slug: "cashgo-numeric-demo-1",
+      business: { id: 1, businessName: "Cashgo Numeric Demo" },
+      settings: { shoppingEnabled: true, pickupEnabled: true },
+      categories: [{ id: 1, name: "Snacks" }, { id: 2, name: "Bebidas" }],
+      products: [
+        makeProduct(1, 1, "Papas", 3500),
+        makeProduct(2, 2, "Agua", 2500),
+        makeProduct(3, 2, "Jugo", 5000),
+      ],
+    } });
+  });
+  await page.reload();
+
+  const products = page.getByRole("region", { name: "Productos del catálogo" });
+  const headings = products.getByRole("heading", { level: 3 });
+  await expect(headings).toHaveText(["Papas", "Agua", "Jugo"]);
+  await page.getByLabel("Ordenar por").selectOption("price-high");
+  await expect(headings).toHaveText(["Jugo", "Papas", "Agua"]);
+
+  const beverages = page.getByRole("button", { name: /Bebidas/ });
+  await beverages.click();
+  await expect(beverages).toHaveAttribute("aria-pressed", "true");
+  await expect(headings).toHaveText(["Jugo", "Agua"]);
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.getByRole("searchbox", { name: "Buscar productos" }).fill("agua");
+  await page.getByRole("button", { name: "Ver resultados" }).click();
+  await expect(headings).toHaveText(["Agua"]);
+  await expect(headings.first()).toBeInViewport();
+  await expect(products.locator('[aria-live="polite"]')).toBeFocused();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
+});
+
+test("opens product details, restores focus and keeps cart controls usable", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const imageButton = page.getByRole("button", { name: "Ver detalle de Papas chips personal" });
+  await imageButton.click();
+  const detail = page.getByRole("dialog", { name: "Papas chips personal" });
+  await expect(detail.getByText("Papas crocantes")).toBeVisible();
+  await expect(detail).toBeFocused();
+  await expect(detail.getByRole("img", { name: "Papas chips personal" })).toHaveCount(0);
+  const secondPhoto = detail.getByRole("button", { name: "Ver foto 2" });
+  await secondPhoto.click();
+  await expect(secondPhoto).toHaveAttribute("aria-pressed", "true");
+  await expect(detail.getByRole("img", { name: "Papas chips personal" })).toHaveAttribute("src", /valid.png$/);
+  await detail.getByRole("button", { name: "Agregar" }).click();
+  await expect(detail.getByRole("status")).toHaveText("1");
+  await page.keyboard.press("Escape");
+  await expect(imageButton).toBeFocused();
+
+  const cartButton = page.getByRole("button", { name: "Abrir carrito con 1 producto" });
+  await cartButton.click();
+  const cart = page.getByRole("dialog", { name: "Resumen de compra" });
+  await expect(cart).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(cart.getByRole("button", { name: "Cerrar carrito" })).toBeFocused();
+  await cart.getByRole("button", { name: "Ingresar para continuar" }).click();
+  const login = page.getByRole("dialog", { name: "Acceso de clientes" });
+  await expect(login).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(login).toBeHidden();
+  await expect(cart).toBeVisible();
+  await expect(cart.getByRole("button", { name: "Ingresar para continuar" })).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(cartButton).toBeFocused();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
+});
+
+test("recovers from a temporary catalog failure", async ({ page }) => {
+  let requests = 0;
+  await page.route("**/api/catalogs/**", async (route) => {
+    if (requests++ === 0) {
+      await route.fulfill({ status: 503, json: { message: "Servicio no disponible" } });
+    } else {
+      await route.fallback();
+    }
+  });
+  await page.reload();
+  await expect(page.getByRole("heading", { name: "No pudimos cargar la tienda" })).toBeVisible();
+  await page.getByRole("button", { name: "Reintentar" }).click();
+  await expect(page.getByRole("heading", { name: "Cashgo Numeric Demo" })).toBeVisible();
 });
 
 test("persists products and quantities after a reload", async ({ page }) => {
@@ -188,7 +319,7 @@ test("persists products and quantities after a reload", async ({ page }) => {
 
 test("registers a customer without losing the cart", async ({ page }) => {
   await page.getByRole("button", { name: "Agregar" }).click();
-  await page.getByRole("button", { name: /Abrir carrito con 1 productos/ }).click();
+  await page.getByRole("button", { name: /Abrir carrito con 1 producto/ }).click();
   await page.getByRole("button", { name: "Ingresar para continuar" }).click();
 
   const authDialog = page.getByRole("dialog", { name: "Acceso de clientes" });
@@ -212,7 +343,7 @@ test("registers a customer without losing the cart", async ({ page }) => {
 
   await page.reload();
   await expect(page.getByText("Cliente").first()).toBeVisible();
-  await expect(page.getByRole("button", { name: /Abrir carrito con 1 productos/ })).toBeVisible();
+  await expect(page.getByRole("button", { name: /Abrir carrito con 1 producto/ })).toBeVisible();
 });
 
 test("persists delivery details and includes the configured fee", async ({
@@ -243,7 +374,7 @@ test("persists delivery details and includes the configured fee", async ({
   });
   await page.reload();
   await page.getByRole("button", { name: "Agregar" }).click();
-  await page.getByRole("button", { name: /Abrir carrito con 1 productos/ }).click();
+  await page.getByRole("button", { name: /Abrir carrito con 1 producto/ }).click();
   await page.getByRole("button", { name: "Continuar con la entrega" }).click();
   await page.getByRole("button", { name: /Domicilio/ }).click();
   await page.getByLabel("Celular de contacto").fill("3001234567");
@@ -257,7 +388,7 @@ test("persists delivery details and includes the configured fee", async ({
   ).toBeEnabled();
 
   await page.reload();
-  await page.getByRole("button", { name: /Abrir carrito con 1 productos/ }).click();
+  await page.getByRole("button", { name: /Abrir carrito con 1 producto/ }).click();
   await page.getByRole("button", { name: "Continuar con la entrega" }).click();
   await expect(page.getByLabel("Dirección de entrega")).toHaveValue(
     "Calle 1 # 2-30",
@@ -290,7 +421,7 @@ test("creates an order and shows persistent tracking", async ({ page }) => {
   });
   await page.reload();
   await page.getByRole("button", { name: "Agregar" }).click();
-  await page.getByRole("button", { name: /Abrir carrito con 1 productos/ }).click();
+  await page.getByRole("button", { name: /Abrir carrito con 1 producto/ }).click();
   await page.getByRole("button", { name: "Continuar con la entrega" }).click();
   await page.getByRole("button", { name: /Domicilio/ }).click();
   await page.getByLabel("Celular de contacto").fill("3001234567");

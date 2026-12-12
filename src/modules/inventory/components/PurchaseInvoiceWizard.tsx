@@ -4,7 +4,7 @@ import { useQueryClient } from '@tanstack/react-query'
 import { ArrowLeft, ArrowRight, Check, FileText, Link2, PackagePlus, Pencil, Plus, Sparkles, TriangleAlert, Trash2, Upload } from 'lucide-react'
 import { reviewPurchaseInvoice, type PurchaseInvoiceReview } from '@/modules/inventory/services/purchase-invoice-api'
 import { RetailProductCreateWorkspace } from '@/modules/inventory/components/RetailProductCreateWorkspace'
-import { getReviewedPurchase, matchInvoiceProduct, matchesInvoiceProductSearch, parseInvoiceRow, roundMonetaryAmount, type InvoiceRow, type ReviewedPurchaseItem } from '@/modules/inventory/utils/purchase-invoice-review'
+import { getInvoiceProductLinks, getReviewedPurchase, matchInvoiceProduct, matchesInvoiceProductSearch, parseInvoiceRow, roundMonetaryAmount, type InvoiceRow, type ReviewedPurchaseItem } from '@/modules/inventory/utils/purchase-invoice-review'
 import { productsQueryKey } from '@/modules/products/hooks/use-products-query'
 import type { Product } from '@/modules/products/types/product'
 import { resolveProductImageUrl } from '@/modules/products/utils/resolve-product-image-url'
@@ -17,6 +17,7 @@ import styles from './PurchaseInvoiceWizard.module.css'
 export type InvoicePurchaseDraft = {
   invoice: PurchaseInvoiceReview
   items: ReviewedPurchaseItem[]
+  productLinks: ReturnType<typeof getInvoiceProductLinks>
   attachment: File | null
 }
 
@@ -98,16 +99,22 @@ export function PurchaseInvoiceWizard({ isOpen, isEnglish, products, isLoadingPr
     try {
       const result = await reviewPurchaseInvoice(file)
       const currentCatalog = queryClient.getQueryData<Product[]>(productsQueryKey)?.filter(isLinkableProduct) ?? catalog
+      const currentProductIds = new Set(currentCatalog.map(product => product.id))
       const lines = result.items.map(line => {
         const match = matchInvoiceProduct(line, currentCatalog)
+        const rememberedProductId = line.rememberedProductId == null ? undefined : String(line.rememberedProductId)
+        const remembered = rememberedProductId && currentProductIds.has(rememberedProductId)
         return {
           id: ++nextRow.current,
           description: line.description,
           quantity: line.quantity?.toString() ?? '',
-          baseCost: line.unitCost === null ? '' : String(roundMonetaryAmount(line.unitCost)),
+          baseCost: line.unitCost === null ? '' : String(line.unitCost).replace('.', ','),
           taxRate: line.taxRate === null ? '' : String(roundMonetaryAmount(line.taxRate)),
-          productId: match.id,
+          productId: remembered ? rememberedProductId : match.id,
           candidateIds: match.candidateIds,
+          sourceKey: line.sourceKey,
+          rememberedProductId: remembered ? rememberedProductId : undefined,
+          unitsPerPackage: line.isPackage ? String(line.unitsPerPackage ?? '') : undefined,
         }
       })
       setRows(lines)
@@ -161,7 +168,7 @@ export function PurchaseInvoiceWizard({ isOpen, isEnglish, products, isLoadingPr
             queryClient.setQueryData<Product[]>(productsQueryKey, current =>
               current?.some(item => item.id === product.id) ? current : [...(current ?? []), product],
             )
-            patchRow(creating.id, { productId: product.id })
+            patchRow(creating.id, { productId: product.id, rememberProduct: true })
             setCreating(null)
           }}
         />
@@ -216,7 +223,12 @@ export function PurchaseInvoiceWizard({ isOpen, isEnglish, products, isLoadingPr
           <AppButton
             disabled={!reviewed.valid}
             endIcon={<ArrowRight aria-hidden="true" />}
-            onClick={() => onReady({ invoice, items: reviewed.items, attachment: photo })}
+            onClick={() => onReady({
+              invoice,
+              items: reviewed.items,
+              productLinks: getInvoiceProductLinks(rows),
+              attachment: photo,
+            })}
           >
             {t('Continuar a proveedor y pago', 'Continue to supplier and payment')}
           </AppButton>
@@ -242,7 +254,7 @@ export function PurchaseInvoiceWizard({ isOpen, isEnglish, products, isLoadingPr
           <div className={styles.results}>
             {productMatches.slice(0, 24).map(product => (
               <button type="button" key={product.id} onClick={() => {
-                patchRow(activeRow.id, { productId: product.id })
+                patchRow(activeRow.id, { productId: product.id, rememberProduct: Boolean(activeRow.sourceKey) })
                 setLinkingRow(null)
               }}>
                 <SalesProductPhoto compact src={resolveProductImageUrl(product.imageUrls) ?? resolveProductImageUrl(product.variantGroup?.imageUrls)} />
@@ -304,22 +316,28 @@ export function PurchaseInvoiceWizard({ isOpen, isEnglish, products, isLoadingPr
             </div>
             {rows.map((row, index) => {
               const product = byId.get(row.productId)
-              const { quantityValid } = parseInvoiceRow(row)
+              const { quantityValid, conversionValid, sourceQuantity, packSize, quantity, unitCost } = parseInvoiceRow(row)
+              const isPackage = row.unitsPerPackage !== undefined
               const hasSuggestions = row.candidateIds.some(id => byId.has(id))
               const status = product ? 'linked' : hasSuggestions ? 'review' : 'new'
               const lineName = `${t('Línea', 'Line')} ${index + 1}`
               return (
-                <div className={styles.invoiceRow} id={`${rowPrefix}-${row.id}`} key={row.id} tabIndex={-1}>
-                  <div className={styles.lineName}><small>{lineName}</small><strong>{row.description || t('Producto manual', 'Manual product')}</strong></div>
-                  <label><span>{t('Costo unitario', 'Unit cost')}</span>
-                    <input aria-label={`${t('Costo unitario', 'Unit cost')} · ${lineName}`} inputMode="decimal" value={row.baseCost} onChange={event => patchRow(row.id, { baseCost: event.target.value })} />
+                <div className={styles.invoiceRow} data-package={isPackage || undefined} id={`${rowPrefix}-${row.id}`} key={row.id} tabIndex={-1}>
+                  <div className={styles.lineName}>
+                    <small>{lineName}</small><strong>{row.description || t('Producto manual', 'Manual product')}</strong>
+                    <button type="button" className={styles.packageToggle} onClick={() => patchRow(row.id, { unitsPerPackage: isPackage ? undefined : '' })}>
+                      {isPackage ? t('La cantidad ya está en unidades', 'Quantity is already in units') : t('Convertir empaques', 'Convert packages')}
+                    </button>
+                  </div>
+                  <label><span>{isPackage ? t('Costo por empaque', 'Cost per package') : t('Costo unitario', 'Unit cost')}</span>
+                    <input aria-label={`${isPackage ? t('Costo por empaque', 'Cost per package') : t('Costo unitario', 'Unit cost')} · ${lineName}`} inputMode="decimal" value={row.baseCost} onChange={event => patchRow(row.id, { baseCost: event.target.value })} />
                   </label>
                   <label><span>{t('IVA %', 'Tax %')}</span>
                     <input aria-label={`${t('IVA %', 'Tax %')} · ${lineName}`} inputMode="decimal" placeholder="0" value={row.taxRate} onChange={event => patchRow(row.id, { taxRate: event.target.value })} />
                   </label>
-                  <label><span>{t('Cantidad', 'Quantity')}</span>
-                    <input aria-invalid={!quantityValid} aria-describedby={!quantityValid ? `${rowPrefix}-quantity-${row.id}` : undefined} aria-label={`${t('Cantidad', 'Quantity')} · ${lineName}`} inputMode="numeric" value={row.quantity} onChange={event => patchRow(row.id, { quantity: event.target.value })} />
-                    {!quantityValid && <small className={styles.fieldIssue} id={`${rowPrefix}-quantity-${row.id}`}>{t('Usa unidades enteras.', 'Enter whole units.')}</small>}
+                  <label><span>{isPackage ? t('Empaques', 'Packages') : t('Cantidad', 'Quantity')}</span>
+                    <input aria-invalid={!quantityValid} aria-describedby={!quantityValid ? `${rowPrefix}-quantity-${row.id}` : undefined} aria-label={`${isPackage ? t('Empaques', 'Packages') : t('Cantidad', 'Quantity')} · ${lineName}`} inputMode="numeric" value={row.quantity} onChange={event => patchRow(row.id, { quantity: event.target.value })} />
+                    {!quantityValid && <small className={styles.fieldIssue} id={`${rowPrefix}-quantity-${row.id}`}>{t('Ingresa una cantidad entera válida.', 'Enter a valid whole quantity.')}</small>}
                   </label>
                   <div className={styles.linkCell}>
                     {product && (
@@ -330,7 +348,9 @@ export function PurchaseInvoiceWizard({ isOpen, isEnglish, products, isLoadingPr
                     )}
                     <div>
                       <span className={styles.status} data-status={status}>
-                        {status === 'linked' ? t('Relacionado', 'Linked') : status === 'new' ? t('Sin coincidencia', 'Unmatched') : t('Posible coincidencia', 'Possible match')}
+                        {product?.id && product.id === row.rememberedProductId
+                          ? t('Recordado para este proveedor', 'Remembered for this supplier')
+                          : status === 'linked' ? t('Relacionado', 'Linked') : status === 'new' ? t('Sin coincidencia', 'Unmatched') : t('Posible coincidencia', 'Possible match')}
                       </span>
                     </div>
                     <div>
@@ -345,10 +365,37 @@ export function PurchaseInvoiceWizard({ isOpen, isEnglish, products, isLoadingPr
                         </button>
                       )}
                     </div>
+                    {product && row.rememberProduct !== undefined && row.sourceKey && (
+                      <label className={styles.rememberOption}>
+                        <input type="checkbox" checked={row.rememberProduct} onChange={event => patchRow(row.id, { rememberProduct: event.target.checked })} />
+                        {t('Recordar para este proveedor al registrar', 'Remember for this supplier when registering')}
+                      </label>
+                    )}
                   </div>
                   <button aria-label={`${t('Quitar', 'Remove')} ${lineName.toLowerCase()}`} className={styles.remove} type="button" onClick={() => setRows(current => current.filter(item => item.id !== row.id))}>
                     <Trash2 aria-hidden="true" />
                   </button>
+                  {isPackage && (
+                    <div className={styles.packageConversion}>
+                      <label>
+                        {t('Unidades por empaque', 'Units per package')}
+                        <input aria-label={`${t('Unidades por empaque', 'Units per package')} · ${lineName}`} inputMode="numeric" aria-invalid={!Number.isFinite(packSize)} value={row.unitsPerPackage} onChange={event => patchRow(row.id, { unitsPerPackage: event.target.value })} />
+                      </label>
+                      <div>
+                        <strong>
+                          {conversionValid
+                            ? t(
+                                `${sourceQuantity} ${sourceQuantity === 1 ? 'empaque' : 'empaques'} × ${packSize} = ${quantity} ${quantity === 1 ? 'unidad' : 'unidades'}`,
+                                `${sourceQuantity} ${sourceQuantity === 1 ? 'package' : 'packages'} × ${packSize} = ${quantity} ${quantity === 1 ? 'unit' : 'units'}`,
+                              )
+                            : t('Revisa las cantidades para calcular las unidades.', 'Review the quantities to calculate the units.')}
+                        </strong>
+                        {conversionValid && Number.isFinite(unitCost) && (
+                          <small>{purchaseCurrency.format(unitCost)} {t('por unidad para inventario', 'per inventory unit')}</small>
+                        )}
+                      </div>
+                    </div>
+                  )}
                 </div>
               )
             })}

@@ -1,14 +1,22 @@
-const SNAPSHOT_PREFIX = 'cashgo-offline-snapshot'
+import { useAuthSessionStore } from '@/modules/auth/hooks/use-auth-session-store'
 
-function snapshotKey(businessId: string, resource: string) {
-  return `${SNAPSHOT_PREFIX}:${businessId}:${resource}`
+const SNAPSHOT_PREFIX = 'cashgo-offline-snapshot-v2'
+
+export function useOfflineSnapshotScope() {
+  return useAuthSessionStore(({ user }) => user
+    ? `${user.businessId}:${user.id}:${user.role}`
+    : undefined)
 }
 
-export function readOfflineSnapshot<T>(businessId: string | undefined, resource: string) {
-  if (!businessId) return undefined
+function snapshotKey(scope: string, resource: string) {
+  return `${SNAPSHOT_PREFIX}:${scope}:${resource}`
+}
+
+export function readOfflineSnapshot<T>(scope: string | undefined, resource: string) {
+  if (!scope) return undefined
 
   try {
-    const rawValue = window.localStorage.getItem(snapshotKey(businessId, resource))
+    const rawValue = window.localStorage.getItem(snapshotKey(scope, resource))
     if (!rawValue) return undefined
     const parsedValue = JSON.parse(rawValue) as { data?: T }
     return parsedValue.data
@@ -18,15 +26,15 @@ export function readOfflineSnapshot<T>(businessId: string | undefined, resource:
 }
 
 export function writeOfflineSnapshot<T>(
-  businessId: string | undefined,
+  scope: string | undefined,
   resource: string,
   data: T,
 ) {
-  if (!businessId) return
+  if (!scope) return
 
   try {
     window.localStorage.setItem(
-      snapshotKey(businessId, resource),
+      snapshotKey(scope, resource),
       JSON.stringify({ data, updatedAt: new Date().toISOString() }),
     )
   } catch {

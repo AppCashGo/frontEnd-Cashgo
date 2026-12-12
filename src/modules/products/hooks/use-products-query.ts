@@ -1,8 +1,9 @@
+import { useAuthSessionStore } from '@/modules/auth/hooks/use-auth-session-store'
+import { isTeamManagementRole } from '@/shared/constants/user-roles'
 import { useEffect } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { useAuthSessionStore } from '@/modules/auth/hooks/use-auth-session-store'
 import type { Product } from '@/modules/products/types/product'
-import { readOfflineSnapshot, writeOfflineSnapshot } from '@/shared/services/offline-snapshot'
+import { readOfflineSnapshot, useOfflineSnapshotScope, writeOfflineSnapshot } from '@/shared/services/offline-snapshot'
 import { dashboardSummaryQueryKey } from '@/modules/dashboard/hooks/use-dashboard-summary-query'
 import {
   inventoryCategoriesQueryKey,
@@ -48,18 +49,21 @@ async function invalidateProductDependencies(
 }
 
 export function useProductsQuery() {
-  const businessId = useAuthSessionStore((state) => state.user?.businessId)
+  const snapshotScope = useOfflineSnapshotScope()
+  const role = useAuthSessionStore((state) => state.user?.role)
+  const operational = !isTeamManagementRole(role)
   const query = useQuery({
     queryKey: productsQueryKey,
-    queryFn: getProducts,
-    initialData: () => readOfflineSnapshot<Product[]>(businessId, 'products'),
+    queryFn: () => getProducts(operational),
+    enabled: Boolean(role && role !== 'ACCOUNTANT'),
+    initialData: () => readOfflineSnapshot<Product[]>(snapshotScope, 'products'),
     initialDataUpdatedAt: 0,
     refetchOnMount: 'always',
   })
 
   useEffect(() => {
-    if (query.data) writeOfflineSnapshot(businessId, 'products', query.data)
-  }, [businessId, query.data])
+    if (query.data) writeOfflineSnapshot(snapshotScope, 'products', query.data)
+  }, [snapshotScope, query.data])
 
   return query
 }

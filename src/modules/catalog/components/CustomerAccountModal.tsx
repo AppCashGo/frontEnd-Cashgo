@@ -24,6 +24,8 @@ import {
   type FormEvent,
   type ReactNode,
 } from "react";
+import { useDialogFocus } from "@/shared/hooks/use-dialog-focus";
+import { usePrivateAvatar } from "@/shared/hooks/use-private-avatar";
 import { resolveApiAssetUrl } from "@/shared/services/api-client";
 import { getErrorMessage } from "@/shared/utils/get-error-message";
 import {
@@ -70,8 +72,10 @@ export function CustomerAccountModal({
   onProfileUpdated: (customer: Partial<CatalogCustomer>) => void;
   onShop: () => void;
 }) {
+  const { panelRef, onKeyDown } = useDialogFocus<HTMLElement>(true, onClose);
   const [section, setSection] = useState<Section>(initialSection);
   const [profile, setProfile] = useState<CatalogCustomerProfile | null>(null);
+  const avatarSrc = usePrivateAvatar(profile?.avatarUrl ?? customer.avatarUrl, accessToken);
   const [favorites, setFavorites] = useState<CatalogCustomerFavorite[]>([]);
   const [addresses, setAddresses] = useState<CatalogSavedAddress[]>([]);
   const [receivables, setReceivables] =
@@ -196,6 +200,7 @@ export function CustomerAccountModal({
       <button
         aria-label="Cerrar mi cuenta"
         className={styles.backdrop}
+        tabIndex={-1}
         onClick={onClose}
         type="button"
       />
@@ -203,15 +208,18 @@ export function CustomerAccountModal({
         aria-label="Mi cuenta"
         aria-modal="true"
         className={styles.modal}
+        onKeyDown={onKeyDown}
+        ref={panelRef}
         role="dialog"
+        tabIndex={-1}
       >
         <aside className={styles.sidebar}>
           <div className={styles.identity}>
             <span className={styles.avatar}>
-              {customer.avatarUrl ? (
+              {avatarSrc ? (
                 <img
                   alt=""
-                  src={resolveApiAssetUrl(customer.avatarUrl) ?? undefined}
+                  src={avatarSrc}
                 />
               ) : (
                 initials
@@ -487,10 +495,10 @@ export function CustomerAccountModal({
             <form className={styles.profileForm} onSubmit={saveProfile}>
               <div className={styles.avatarEditor}>
                 <span>
-                  {profile.avatarUrl ? (
+                  {avatarSrc ? (
                     <img
                       alt=""
-                      src={resolveApiAssetUrl(profile.avatarUrl) ?? undefined}
+                      src={avatarSrc}
                     />
                   ) : (
                     initials

@@ -1,3 +1,5 @@
+import { useAuthSessionStore } from '@/modules/auth/hooks/use-auth-session-store';
+import { isTeamManagementRole } from '@/shared/constants/user-roles';
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   Check,
@@ -38,6 +40,7 @@ const labels: Record<CatalogOrderStatus, string> = {
 };
 
 export function CatalogWebOrdersPanel() {
+  const canReviewPayment = useAuthSessionStore(({ user }) => isTeamManagementRole(user?.role) || user?.role === "CASHIER");
   const queryClient = useQueryClient();
   const ordersQuery = useQuery({
     queryKey,
@@ -98,9 +101,9 @@ export function CatalogWebOrdersPanel() {
               isReviewingPayment={paymentMutation.isPending}
               key={order.id}
               onStatus={(status) => statusMutation.mutate({ id: order.id, status })}
-              onReviewPayment={(approved) =>
-                paymentMutation.mutate({ id: order.id, approved })
-              }
+              onReviewPayment={canReviewPayment
+                ? (approved) => paymentMutation.mutate({ id: order.id, approved })
+                : undefined}
               order={order}
             />
           ))}
@@ -176,7 +179,7 @@ function WebOrderCard({
 }: {
   isUpdating: boolean;
   isReviewingPayment: boolean;
-  onReviewPayment: (approved: boolean) => void;
+  onReviewPayment?: (approved: boolean) => void;
   onStatus: (status: CatalogOrderStatus) => void;
   order: CatalogOrder;
 }) {
@@ -203,7 +206,7 @@ function WebOrderCard({
           {paymentStatusLabel(order.paymentStatus)}
         </strong>
       </div>
-      {order.paymentStatus === "REPORTED" && order.manualPaymentProofUrl ? (
+      {onReviewPayment && order.paymentStatus === "REPORTED" && order.manualPaymentProofUrl ? (
         <section className={styles.proofReview}>
           <PrivateMediaLink
             path={order.manualPaymentProofUrl}

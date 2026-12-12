@@ -179,8 +179,8 @@ async function buildWorkbook(data: WorkbookTable, brand: Brand) {
   await writeWorkbook(book, data.filename)
 }
 
-export function downloadWorkbook(data: WorkbookTable) {
-  return buildWorkbook(data, getSpreadsheetBrand())
+export function downloadWorkbook(data: WorkbookTable, brand = getSpreadsheetBrand()) {
+  return buildWorkbook(data, brand)
 }
 
 export async function downloadCsvAsWorkbook(

@@ -1,3 +1,5 @@
+import { useAuthSessionStore } from '@/modules/auth/hooks/use-auth-session-store'
+import { canManageCustomerRecords, isTeamManagementRole } from '@/shared/constants/user-roles'
 import {
   ArrowRight,
   Bell,
@@ -121,6 +123,9 @@ function readImagePreview(file: File) {
 }
 
 export function ExperienceCenter({ assistantEnabled = true }: { assistantEnabled?: boolean }) {
+  const role = useAuthSessionStore((state) => state.user?.role)
+  const canSell = Boolean(role && role !== 'ACCOUNTANT')
+  const canManageInventory = isTeamManagementRole(role)
   const queryClient = useQueryClient()
   const navigate = useNavigate()
   const location = useLocation()
@@ -184,7 +189,7 @@ export function ExperienceCenter({ assistantEnabled = true }: { assistantEnabled
       })
     }
 
-    if (summary.lowStockAlerts.length > 0) {
+    if (canManageInventory && summary.lowStockAlerts.length > 0) {
       items.push({
         actionLabel: 'Revisar stock',
         description: `${summary.lowStockAlerts.length} producto${summary.lowStockAlerts.length === 1 ? '' : 's'} necesita${summary.lowStockAlerts.length === 1 ? '' : 'n'} reposición o ajuste.`,
@@ -196,7 +201,7 @@ export function ExperienceCenter({ assistantEnabled = true }: { assistantEnabled
       })
     }
 
-    if (summary.salesToday === 0 && summary.activeProductsCount > 0) {
+    if (canSell && summary.salesToday === 0 && summary.activeProductsCount > 0) {
       items.push({
         actionLabel: 'Registrar venta',
         description: 'Todavía no hay ventas registradas para el día de hoy.',
@@ -208,7 +213,7 @@ export function ExperienceCenter({ assistantEnabled = true }: { assistantEnabled
       })
     }
 
-    if (summary.customersCount === 0) {
+    if (canManageCustomerRecords(role) && summary.customersCount === 0) {
       items.push({
         actionLabel: 'Crear cliente',
         description: 'Registrar clientes te permitirá llevar cartera e historial de compras.',
@@ -233,7 +238,7 @@ export function ExperienceCenter({ assistantEnabled = true }: { assistantEnabled
     }
 
     return items
-  }, [summary])
+  }, [summary, canManageInventory, canSell, role])
 
   const priorityCount = activityItems.filter((item) => item.tone !== 'success').length
   const isSalesWorkspace = location.pathname === routePaths.salesNew
@@ -566,7 +571,7 @@ export function ExperienceCenter({ assistantEnabled = true }: { assistantEnabled
             {!quickActionsOpen && priorityCount > 0 ? <span aria-hidden="true">{Math.min(priorityCount, 9)}</span> : null}
           </button>
           <div className={styles.launcherOptions} data-open={quickActionsOpen} id={quickActionsId}>
-            <button
+            {canSell ? (<button
               aria-label="Registrar una nueva venta"
               data-label="Nueva venta"
               className={joinClassNames(styles.launcher, styles.saleLauncher)}
@@ -574,7 +579,7 @@ export function ExperienceCenter({ assistantEnabled = true }: { assistantEnabled
               onClick={() => navigate(routePaths.salesNew)}
             >
               <ShoppingCart aria-hidden="true" />
-            </button>
+            </button>) : null}
             <button
               aria-expanded={activeView === 'activity'}
               aria-label="Abrir centro de actividad"
@@ -707,7 +712,7 @@ export function ExperienceCenter({ assistantEnabled = true }: { assistantEnabled
               type="file"
               onChange={(event) => void handleProductPhotoSelected(event)}
             />
-            <div className={styles.cameraMenuAnchor}>
+            {canManageInventory ? (<div className={styles.cameraMenuAnchor}>
               <AppButton
                 aria-expanded={isCameraMenuOpen}
                 aria-label="Adjuntar una foto"
@@ -730,7 +735,7 @@ export function ExperienceCenter({ assistantEnabled = true }: { assistantEnabled
                   </button>
                 </div>
               ) : null}
-            </div>
+            </div>) : null}
             <AppButton
               aria-label={audio.status === 'recording' ? 'Detener y transcribir' : 'Grabar audio'}
               disabled={isAssistantThinking || (audioBusy && audio.status !== 'recording')}

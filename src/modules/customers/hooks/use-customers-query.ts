@@ -1,9 +1,8 @@
 import { dashboardSummaryQueryKey } from '@/modules/dashboard/hooks/use-dashboard-summary-query'
 import { useEffect } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { useAuthSessionStore } from '@/modules/auth/hooks/use-auth-session-store'
 import { salesQueryKey } from '@/modules/sales/hooks/use-create-sale-mutation'
-import { readOfflineSnapshot, writeOfflineSnapshot } from '@/shared/services/offline-snapshot'
+import { readOfflineSnapshot, useOfflineSnapshotScope, writeOfflineSnapshot } from '@/shared/services/offline-snapshot'
 import {
   createCustomer,
   createCustomerCollectionActivity,
@@ -72,17 +71,17 @@ function toCustomerSummary(customer: CustomerDetail): CustomerSummary {
 }
 
 export function useCustomersQuery() {
-  const businessId = useAuthSessionStore((state) => state.user?.businessId)
+  const snapshotScope = useOfflineSnapshotScope()
   const query = useQuery({
     queryKey: customersQueryKey,
     queryFn: getCustomers,
-    initialData: () => readOfflineSnapshot<CustomerSummary[]>(businessId, 'customers'),
+    initialData: () => readOfflineSnapshot<CustomerSummary[]>(snapshotScope, 'customers'),
     initialDataUpdatedAt: 0,
   })
 
   useEffect(() => {
-    if (query.data) writeOfflineSnapshot(businessId, 'customers', query.data)
-  }, [businessId, query.data])
+    if (query.data) writeOfflineSnapshot(snapshotScope, 'customers', query.data)
+  }, [snapshotScope, query.data])
 
   return query
 }

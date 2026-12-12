@@ -79,7 +79,7 @@ function getMovementBusinessDate(value: string) {
 
 function getAuthorizedOperation(requested: Operation, canManageInventory: boolean, canOperateBakery: boolean): Operation {
   if ((requested === 'PRODUCTION' || requested === 'WASTE') && !canOperateBakery) return 'PLAN'
-  if (requested === 'RECIPES' && !canManageInventory) return 'PLAN'
+  if ((requested === 'RECIPES' || requested === 'COSTS') && !canManageInventory) return 'PLAN'
   return requested
 }
 
@@ -125,7 +125,7 @@ export function BakeryDailyOperationsPanel({ canManageInventory, canOperateBaker
   const recipesQuery = useProductRecipesQuery()
   const planQuery = useProductionPlanQuery(1)
   const dailySummaryQuery = useBakeryDailySummaryQuery(closeDate)
-  const costAnalysisQuery = useBakeryCostAnalysisQuery(costHistoryDays)
+  const costAnalysisQuery = useBakeryCostAnalysisQuery(costHistoryDays, canManageInventory)
   const recipeProducts = products.filter((product) => ['PRODUCED', 'MADE_TO_ORDER'].includes(product.inventoryBehavior))
   const recipes = recipesQuery.data ?? []
   const recipeProduct = recipeProducts.find((product) => product.id === recipeProductId) ?? null
@@ -243,10 +243,10 @@ export function BakeryDailyOperationsPanel({ canManageInventory, canOperateBaker
         {canOperateBakery ? <button className={operation === 'WASTE' ? styles.activeTab : undefined} type="button" onClick={() => selectOperation('WASTE')}><AlertTriangle aria-hidden="true" /> Merma</button> : null}
         {canManageInventory ? <button className={operation === 'RECIPES' ? styles.activeTab : undefined} type="button" onClick={() => selectOperation('RECIPES')}><ClipboardList aria-hidden="true" /> Recetas</button> : null}
         <button className={operation === 'CLOSE' ? styles.activeTab : undefined} type="button" onClick={() => selectOperation('CLOSE')}><CalendarCheck2 aria-hidden="true" /> Cierre diario</button>
-        <button className={operation === 'COSTS' ? styles.activeTab : undefined} type="button" onClick={() => selectOperation('COSTS')}><CircleDollarSign aria-hidden="true" /> Rentabilidad</button>
+        {canManageInventory ? (<button className={operation === 'COSTS' ? styles.activeTab : undefined} type="button" onClick={() => selectOperation('COSTS')}><CircleDollarSign aria-hidden="true" /> Rentabilidad</button>) : null}
       </div>
 
-      {!canOperateBakery ? <div className={styles.readOnlyNotice}><LockKeyhole aria-hidden="true" /><span><strong>Consulta habilitada</strong><small>Tu rol puede revisar planes, cierres y rentabilidad. La producción, merma y recetas requieren permisos operativos.</small></span></div> : null}
+      {!canOperateBakery ? <div className={styles.readOnlyNotice}><LockKeyhole aria-hidden="true" /><span><strong>Consulta habilitada</strong><small>Tu rol puede revisar planes y cierres. La producción, merma y recetas requieren permisos operativos.</small></span></div> : null}
 
       {operation === 'PLAN' ? (
         <div className={styles.planWorkspace}>

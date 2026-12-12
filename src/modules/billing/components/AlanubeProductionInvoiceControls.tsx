@@ -23,6 +23,7 @@ export function AlanubeProductionInvoiceControls({ invoice }: { invoice: Billing
   });
   const approved = invoice.invoiceStatus === "APPROVED";
   const rejected = invoice.invoiceStatus === "REJECTED";
+  const needsReconciliation = invoice.dianStatus === "ALANUBE_RECONCILIATION_REQUIRED";
   const error = refresh.error ?? download.error;
 
   return (
@@ -37,7 +38,8 @@ export function AlanubeProductionInvoiceControls({ invoice }: { invoice: Billing
       )}
       {!approved && <p role="status">
         {rejected ? "La DIAN rechazó la factura. Revisa el código de respuesta."
-          : invoice.alanube?.invoiceId ? "La factura está pendiente de confirmación."
+          : needsReconciliation ? "Alanube no pudo confirmar el resultado. El consecutivo sigue reservado. Contacta a soporte para conciliarlo."
+            : invoice.alanube?.invoiceId ? "La factura está pendiente de confirmación."
             : "La recepción aún está pendiente de confirmación. Puedes reenviar la solicitud original con el mismo consecutivo."}
       </p>}
       {invoice.alanube?.message && <p>Código DIAN {invoice.alanube.message}</p>}
@@ -45,7 +47,7 @@ export function AlanubeProductionInvoiceControls({ invoice }: { invoice: Billing
         {approved && <AppButton type="button" variant="secondary" isLoading={download.isPending} onClick={() => download.mutate()}>
           Descargar PDF y XML
         </AppButton>}
-        {!approved && !rejected && canManage && (
+        {!approved && !rejected && !needsReconciliation && canManage && (
           <AppButton type="button" variant="secondary" isLoading={refresh.isPending} onClick={() => refresh.mutate(!invoice.alanube?.invoiceId)}>
             {invoice.alanube?.invoiceId ? "Consultar estado" : "Reenviar solicitud original"}
           </AppButton>

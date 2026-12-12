@@ -1,5 +1,6 @@
 import { ApiError } from '@/shared/services/api-client'
 import { createSale } from '@/modules/sales/services/sales-api'
+import { useAuthSessionStore } from '@/modules/auth/hooks/use-auth-session-store'
 import type {
   OfflineSaleRecord,
   QueueOfflineSaleInput,
@@ -112,9 +113,9 @@ export async function queueOfflineSale(input: QueueOfflineSaleInput) {
   return putRecord(record)
 }
 
-export async function retryOfflineSale(id: string) {
+export async function retryOfflineSale(id: string, businessId: string, userId: string) {
   const record = await getOfflineSaleById(id)
-  if (!record || record.status === 'SYNCED') return record
+  if (record?.businessId !== businessId || record.userId !== userId || record.status !== 'FAILED') return
 
   return putRecord({
     ...record,
@@ -141,15 +142,26 @@ async function runBusinessSync(
 ): Promise<OfflineSalesSyncResult> {
   if (!navigator.onLine) return { synced: 0, failed: 0, pending: 0 }
 
+  const initialSession = useAuthSessionStore.getState()
+  const { accessToken, user } = initialSession
+  if (!accessToken || user?.businessId !== businessId || user.id !== userId) {
+    return { synced: 0, failed: 0, pending: 0 }
+  }
+  const hasOriginalSession = () => {
+    const session = useAuthSessionStore.getState()
+    return session.accessToken === accessToken &&
+      session.user?.businessId === businessId && session.user.id === userId
+  }
   const records = await getOfflineSales(businessId, userId)
   const syncableRecords = records.filter(
     (record) => record.status === 'PENDING' || record.status === 'SYNCING',
-  )
+  ).reverse()
   let synced = 0
   let failed = 0
   let pending = 0
 
   for (const record of syncableRecords) {
+    if (!hasOriginalSession()) break
     const syncingRecord: OfflineSaleRecord = {
       ...record,
       status: 'SYNCING',
@@ -157,9 +169,13 @@ async function runBusinessSync(
       updatedAt: new Date().toISOString(),
     }
     await putRecord(syncingRecord)
+    if (!hasOriginalSession()) {
+      await putRecord({ ...record, status: 'PENDING', updatedAt: new Date().toISOString() })
+      break
+    }
 
     try {
-      const sale = await createSale(syncingRecord.input)
+      const sale = await createSale(syncingRecord.input, { accessToken, businessId, userId })
       const syncedAt = new Date().toISOString()
       await putRecord({
         ...syncingRecord,
@@ -172,18 +188,21 @@ async function runBusinessSync(
       })
       synced += 1
     } catch (error) {
-      const networkError = error instanceof ApiError && error.isNetworkError
+      const retryable = error instanceof ApiError &&
+        (error.isNetworkError || error.status === 408 || error.status === 429 || error.status >= 500)
       await putRecord({
         ...syncingRecord,
-        status: networkError ? 'PENDING' : 'FAILED',
+        status: retryable ? 'PENDING' : 'FAILED',
         lastError:
-          error instanceof Error
+          error instanceof ApiError && error.status === 401
+            ? 'Vuelve a iniciar sesión con el usuario que registró esta venta y reintenta.'
+            : error instanceof Error
             ? error.message
             : 'No fue posible sincronizar esta venta.',
         updatedAt: new Date().toISOString(),
       })
 
-      if (networkError) {
+      if (retryable) {
         pending += 1
         break
       }
@@ -211,7 +230,10 @@ export function syncOfflineSales(businessId: string, userId: string) {
   const activeSync = activeBusinessSyncs.get(syncScope)
   if (activeSync) return activeSync
 
-  const sync = runBusinessSync(businessId, userId).finally(() => {
+  const synchronize = () => runBusinessSync(businessId, userId)
+  const sync = Promise.resolve(navigator.locks
+    ? navigator.locks.request(`cashgo-offline-sales:${syncScope}`, synchronize)
+    : synchronize()).finally(() => {
     activeBusinessSyncs.delete(syncScope)
   })
   activeBusinessSyncs.set(syncScope, sync)

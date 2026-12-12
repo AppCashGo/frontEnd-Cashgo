@@ -19,6 +19,7 @@ export const assignableUserRoles = [
 
 export const adminUserRoles = ["OWNER", "ADMIN"] as const;
 export const teamManagementRoles = ["OWNER", "ADMIN", "MANAGER"] as const;
+export const financialOverviewRoles = [...teamManagementRoles, "ACCOUNTANT"] as const;
 
 export type AppUserRole = (typeof appUserRoles)[number];
 export type AssignableUserRole = (typeof assignableUserRoles)[number];
@@ -47,4 +48,8 @@ export function isTeamManagementRole(role?: AppUserRole | null) {
     role !== null &&
     teamManagementRoles.includes(role as (typeof teamManagementRoles)[number])
   );
+}
+
+export function canManageCustomerRecords(role?: AppUserRole | null) {
+  return isTeamManagementRole(role) || role === "CASHIER" || role === "SELLER";
 }

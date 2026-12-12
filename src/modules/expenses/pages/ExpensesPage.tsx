@@ -1,3 +1,5 @@
+import { useAuthSessionStore } from '@/modules/auth/hooks/use-auth-session-store'
+import { isTeamManagementRole } from '@/shared/constants/user-roles'
 import { useDeferredValue, useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import {
@@ -80,6 +82,9 @@ function isExpenseWithinRange(
 
 export function ExpensesPage() {
   const navigate = useNavigate()
+  const role = useAuthSessionStore((state) => state.user?.role)
+  const canManageExpenses = isTeamManagementRole(role)
+  const canCreateExpense = canManageExpenses || role === 'CASHIER'
   const [searchValue, setSearchValue] = useState('')
   const [selectedStatus, setSelectedStatus] = useState<'ALL' | ExpenseStatus>(
     'ALL',
@@ -271,6 +276,7 @@ export function ExpensesPage() {
               <RefreshCw aria-hidden="true" size={17} />
               Actualizar
             </button>
+            {canCreateExpense ? (
             <button
               className={`${styles.heroButton} ${workspaceVisual.catalogAction} ${workspaceVisual.catalogPrimary}`}
               type="button"
@@ -279,6 +285,7 @@ export function ExpensesPage() {
               <Plus aria-hidden="true" size={18} />
               Nuevo gasto
             </button>
+            ) : null}
           </div>
         </section>
 
@@ -334,6 +341,7 @@ export function ExpensesPage() {
             <button
               className={styles.metricCardButton}
               type="button"
+              disabled={!canManageExpenses}
               onClick={() => setIsCategoriesDrawerOpen(true)}
             >
               <div className={styles.metricHeader}>
@@ -341,10 +349,10 @@ export function ExpensesPage() {
                 <span className={styles.metricIcon}><Layers3 aria-hidden="true" /></span>
               </div>
               <strong className={styles.metricValue}>{categoriesInView}</strong>
-              <span className={styles.categoryLink}>
+              {canManageExpenses ? <span className={styles.categoryLink}>
                 Administrar categorías
                 <ArrowUpRight aria-hidden="true" size={16} />
-              </span>
+              </span> : null}
             </button>
           </div>
         )}
@@ -397,14 +405,12 @@ export function ExpensesPage() {
             isRefreshing={expensesQuery.isFetching && !expensesQuery.isLoading}
             isUpdating={updateExpenseMutation.isPending || deleteExpenseMutation.isPending}
             selectedExpenseId={selectedExpenseId}
-            onDeleteExpense={(expense) => {
-              void handleDeleteExpense(expense)
-            }}
-            onMarkPaid={handleMarkExpensePaid}
+            onDeleteExpense={canManageExpenses ? (expense) => void handleDeleteExpense(expense) : undefined}
+            onMarkPaid={canManageExpenses ? handleMarkExpensePaid : undefined}
             onRetry={() => {
               void expensesQuery.refetch()
             }}
-            onSelectExpense={handleSelectExpense}
+            onSelectExpense={canManageExpenses ? handleSelectExpense : undefined}
           />
         )}
 
@@ -417,9 +423,9 @@ export function ExpensesPage() {
             setIsExpenseDrawerOpen(false)
             setSelectedExpenseId(null)
           }}
-          onOpenInventoryPurchase={() => {
+          onOpenInventoryPurchase={canManageExpenses ? () => {
             navigate(`${routePaths.inventory}?mode=purchase`)
-          }}
+          } : undefined}
           onSubmit={handleExpenseSubmit}
         />
 

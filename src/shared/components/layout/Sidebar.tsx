@@ -190,10 +190,13 @@ export function Sidebar({
     }
 
     let isActive = true;
+    const requestedBusinessId = useAuthSessionStore.getState().user?.businessId;
 
-    void getCurrentAuthUser()
+    const refreshAccess = () => void getCurrentAuthUser()
       .then((freshUser) => {
-        if (isActive) {
+        const session = useAuthSessionStore.getState();
+        if (isActive && session.accessToken === accessToken &&
+          session.user?.businessId === requestedBusinessId) {
           setSession({ accessToken, user: freshUser });
         }
       })
@@ -201,8 +204,13 @@ export function Sidebar({
         // Other authenticated requests handle expired sessions globally.
       });
 
+    refreshAccess();
+    window.addEventListener("focus", refreshAccess);
+    window.addEventListener("online", refreshAccess);
     return () => {
       isActive = false;
+      window.removeEventListener("focus", refreshAccess);
+      window.removeEventListener("online", refreshAccess);
     };
   }, [accessToken, setSession]);
 
@@ -238,13 +246,12 @@ export function Sidebar({
     );
 
     setBusinessMenuOpen(false);
-    setActiveBusiness(nextBusinessId);
-    void queryClient.invalidateQueries();
 
     if (!nextBusiness) {
       return;
     }
 
+    setActiveBusiness(nextBusinessId);
     const currentPreset = getBusinessNavigationPreset(activeBusinessCategory);
     const nextPreset = getBusinessNavigationPreset(
       nextBusiness.businessCategory,

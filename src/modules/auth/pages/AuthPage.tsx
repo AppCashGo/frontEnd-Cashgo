@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { ArrowRight, ChevronDown, CircleHelp, Volume2, VolumeX } from "lucide-react";
-import { useSearchParams } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { LoginForm } from "@/modules/auth/components/LoginForm";
 import { RegistrationWizard } from "@/modules/auth/components/RegistrationWizard";
 import devicesMotion from "@/shared/assets/animations/cashgo-devices.webp";
@@ -15,6 +15,7 @@ import { useTranslationsQuery } from "@/shared/hooks/use-translations-query";
 import { prepareWorkspaceSound, useWorkspaceSound } from "@/shared/hooks/use-workspace-sound";
 import { useAppTranslation } from "@/shared/i18n/use-app-translation";
 import type { TranslationRecord } from "@/shared/types/translation";
+import { routePaths } from "@/routes/route-paths";
 import styles from "./AuthPage.module.css";
 
 type AuthMode = "landing" | "login" | "register";
@@ -27,7 +28,12 @@ export function AuthPage() {
   const registrationEnabled = import.meta.env.VITE_PUBLIC_REGISTRATION_ENABLED === "true";
   const [searchParams] = useSearchParams();
   const initialMethod = searchParams.get("method") === "password" ? "password" : undefined;
-  const [mode, setMode] = useState<AuthMode>(initialMethod ? "login" : "landing");
+  const requestedMode = searchParams.get("modo");
+  const [mode, setMode] = useState<AuthMode>(() => {
+    if (initialMethod || requestedMode === "ingreso") return "login";
+    if (registrationEnabled && requestedMode === "registro") return "register";
+    return "landing";
+  });
   const [registerStep, setRegisterStep] = useState(0);
   const { soundEnabled, toggleSound } = useWorkspaceSound();
 
@@ -188,6 +194,10 @@ export function AuthPage() {
                   </button>
                 </div>
               ) : null}
+              <Link className={styles.catalogLink} to={routePaths.productCatalog}>
+                {isSpanish ? "Conoce lo que ofrece CashGo" : "Explore CashGo features"}
+                <ArrowRight aria-hidden="true" size={18} />
+              </Link>
               {accessHelp}
             </div>
           </section>

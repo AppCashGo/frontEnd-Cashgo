@@ -1430,6 +1430,10 @@ export const appDictionary = {
           label: "Empleados",
           description: "Accesos, roles y gestión de empleados.",
         },
+        "operational-audit": {
+          label: "Historial de auditoría",
+          description: "Cambios de ventas, inventario y caja.",
+        },
         reports: {
           label: "Estadísticas",
           description: "Reportes operativos y financieros.",
@@ -1706,6 +1710,10 @@ export const appDictionary = {
         employees: {
           label: "Employees",
           description: "Team access, roles and employee management.",
+        },
+        "operational-audit": {
+          label: "Audit history",
+          description: "Changes to sales, inventory and cash.",
         },
         reports: {
           label: "Reports",

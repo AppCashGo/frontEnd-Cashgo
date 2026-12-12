@@ -196,6 +196,63 @@
   font-size: 0.86rem;
 }
 
+.invoiceRow[data-package] label > span {
+  position: static;
+  width: auto;
+  height: auto;
+  clip-path: none;
+  color: var(--ui-text-secondary);
+  font-size: 0.72rem;
+}
+
+.packageToggle {
+  justify-self: start;
+  border: 0;
+  background: transparent;
+  color: var(--ui-link, #225bb1);
+  padding: 0.2rem 0;
+  font: inherit;
+  font-size: 0.75rem;
+  text-align: left;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.invoiceRow .rememberOption {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  color: var(--ui-text-secondary);
+  font-size: 0.75rem;
+}
+
+.invoiceRow .rememberOption input {
+  min-height: auto;
+}
+
+.packageConversion {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.55rem 1rem;
+  padding: 0.52rem 0.7rem;
+  border-radius: 0.5rem;
+  background: var(--ui-surface-muted, #eff4fa);
+  color: var(--ui-text, #1c2e46);
+  font-size: 0.8rem;
+}
+
+.packageConversion input {
+  width: 9rem;
+  max-width: 100%;
+}
+
+.packageConversion small {
+  display: block;
+  margin-top: 0.15rem;
+}
+
 .linkCell > div,
 .reviewNotes {
   display: flex;

@@ -19,6 +19,7 @@ import {
   Maximize2,
 } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
+import { useDialogFocus } from "@/shared/hooks/use-dialog-focus";
 import { AppButton } from "@/shared/components/ui/AppButton";
 import { getApiErrorMessage } from "@/shared/services/api-client";
 import { resolveApiAssetUrl } from "@/shared/services/api-client";
@@ -201,18 +202,13 @@ export function CustomerOrdersModal({
     }
   };
 
-  useEffect(() => {
-    const closeOnEscape = (event: KeyboardEvent) => {
-      if (event.key === "Escape") onClose();
-    };
-    window.addEventListener("keydown", closeOnEscape);
-    return () => window.removeEventListener("keydown", closeOnEscape);
-  }, [onClose]);
+  const { panelRef, onKeyDown } = useDialogFocus<HTMLElement>(true, onClose);
 
   return (
     <div className={styles.layer}>
-      <button aria-label="Cerrar pedidos" className={styles.backdrop} onClick={onClose} />
-      <section aria-label="Mis pedidos" aria-modal="true" className={styles.modal} role="dialog">
+      <button aria-label="Cerrar pedidos" className={styles.backdrop} onClick={onClose} tabIndex={-1} type="button" />
+      <section aria-label="Mis pedidos" aria-modal="true" className={styles.modal}
+        onKeyDown={onKeyDown} ref={panelRef} role="dialog" tabIndex={-1}>
         <header>
           <div>
             <p>Seguimiento</p>
@@ -623,15 +619,9 @@ function ManualPaymentForm({
   const [isQrExpanded, setIsQrExpanded] = useState(false);
   const qrUrl = resolveApiAssetUrl(manualPayment.qrUrl);
 
-  useEffect(() => {
-    if (!isQrExpanded) return undefined;
-
-    const closeOnEscape = (event: KeyboardEvent) => {
-      if (event.key === "Escape") setIsQrExpanded(false);
-    };
-    window.addEventListener("keydown", closeOnEscape);
-    return () => window.removeEventListener("keydown", closeOnEscape);
-  }, [isQrExpanded]);
+  const qrFocus = useDialogFocus<HTMLDivElement>(
+    Boolean(isQrExpanded && qrUrl), () => setIsQrExpanded(false),
+  );
 
   async function copyKey() {
     if (!manualPayment.key) return;
@@ -718,11 +708,15 @@ function ManualPaymentForm({
           aria-label="Código QR ampliado"
           aria-modal="true"
           className={styles.qrLightbox}
+          onKeyDown={qrFocus.onKeyDown}
+          ref={qrFocus.panelRef}
           role="dialog"
+          tabIndex={-1}
         >
           <button
             aria-label="Cerrar código QR ampliado"
             className={styles.qrLightboxBackdrop}
+            tabIndex={-1}
             type="button"
             onClick={() => setIsQrExpanded(false)}
           />

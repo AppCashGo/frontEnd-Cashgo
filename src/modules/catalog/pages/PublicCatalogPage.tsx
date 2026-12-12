@@ -1,9 +1,11 @@
 import {
+  ArrowRight,
   ChevronLeft,
   ChevronRight,
   CircleCheck,
   Clock3,
   Heart,
+  LayoutGrid,
   Mail,
   MapPin,
   Minus,
@@ -20,15 +22,19 @@ import {
   UserRound,
   X,
 } from "lucide-react";
-import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
-import { useParams } from "react-router-dom";
+import { Fragment, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { Link, useParams, useSearchParams } from "react-router-dom";
 import { resolveProductImageUrl } from "@/modules/products/utils/resolve-product-image-url";
 import {
   catalogWeekdayIds,
   type CatalogBusinessHour,
 } from "@/modules/settings/types/settings";
-import { SearchableSelect } from "@/shared/components/ui/SearchableSelect";
+import storefrontCover from "@/modules/dashboard/assets/dashboard-storefront.webp";
+import { ModalShell } from "@/shared/components/ui/ModalShell";
+import { useDialogFocus } from "@/shared/hooks/use-dialog-focus";
 import { PageLoadingState } from "@/shared/components/states/PageLoadingState";
+import { isBusinessCategoryOption } from "@/shared/constants/business-categories";
+import { appDictionary } from "@/shared/i18n/app-dictionary";
 import { formatTime12Hour } from "@/shared/utils/time";
 import { CustomerAuthModal } from "../components/CustomerAuthModal";
 import { CheckoutDeliveryPanel } from "../components/CheckoutDeliveryPanel";
@@ -56,22 +62,42 @@ import type { CatalogOrder } from "../types/catalog-order";
 import type { CatalogSavedAddress } from "../types/catalog-customer";
 import {
   getApiErrorMessage,
+  normalizeApiError,
   resolveApiAssetUrl,
 } from "@/shared/services/api-client";
 import { verifyCatalogCustomerEmail } from "../services/customer-auth-api";
+import { usePrivateAvatar } from "@/shared/hooks/use-private-avatar";
 import { subscribeToCustomerSessionExpired } from "../services/customer-session-expiration";
 import type {
   PublicCatalogCategory,
   PublicCatalogDetail,
   PublicCatalogProduct,
 } from "../types/public-catalog";
-import type { CatalogWebsiteDesign, WebsiteSectionId } from "../types/catalog-website";
+import {
+  getWebsiteDestinations,
+  websiteBlockLabels,
+  websitePageSections,
+  type CatalogWebsiteDesign,
+  type WebsiteBlock,
+  type WebsiteCanvasTarget,
+  type WebsiteSectionId,
+} from "../types/catalog-website";
+import { CatalogPqrsForm } from "../components/CatalogPqrsForm";
 import styles from "./PublicCatalogPage.module.css";
 
 const allCategoriesId = "all";
+type CatalogOrderBy = "catalog" | "price-low" | "price-high";
 const catalogPageSize = 12;
 const catalogNumberFormatter = new Intl.NumberFormat("es-CO");
 const emptyCartItems: PublicCartItem[] = [];
+const standaloneSections = new Map<string, WebsiteSectionId>(Object.entries(websitePageSections));
+
+function websitePageUrl(target: string, category?: string) {
+  if (target === "inicio") return { search: "" };
+  const params = new URLSearchParams({ pagina: target });
+  if (category) params.set("categoria", category);
+  return { search: `?${params}` };
+}
 
 const currencyFormatter = new Intl.NumberFormat("es-CO", {
   currency: "COP",
@@ -99,16 +125,26 @@ function contrastingText(color: string) {
 }
 
 export function PublicCatalogPage({ preview }: {
-  preview?: { catalog: PublicCatalogDetail; design: CatalogWebsiteDesign };
+  preview?: {
+    catalog: PublicCatalogDetail;
+    design: CatalogWebsiteDesign;
+    page?: string;
+    decorate?: (target: WebsiteCanvasTarget, content: ReactNode) => ReactNode;
+  };
 } = {}) {
   const { slug } = useParams<{ slug: string }>();
+  const [searchParams, setSearchParams] = useSearchParams();
   const normalizedSlug = preview ? null : slug?.trim() ?? null;
   const catalogQuery = usePublicCatalogQuery(normalizedSlug);
   const [searchTerm, setSearchTerm] = useState("");
   const [selectedCategoryId, setSelectedCategoryId] = useState(allCategoriesId);
   const [page, setPage] = useState(1);
+  const [orderBy, setOrderBy] = useState<CatalogOrderBy>("catalog");
+  const storefrontRef = useRef<HTMLElement | null>(null);
   const resultsRef = useRef<HTMLParagraphElement>(null);
+  const focusSearchResults = useRef(false);
   const [isCartOpen, setIsCartOpen] = useState(false);
+  const [inspectedProductId, setInspectedProductId] = useState<string | null>(null);
   const [isCustomerAuthOpen, setIsCustomerAuthOpen] = useState(false);
   const [checkoutNotice, setCheckoutNotice] = useState<string | null>(null);
   const [isFulfillmentOpen, setIsFulfillmentOpen] = useState(false);
@@ -119,6 +155,7 @@ export function PublicCatalogPage({ preview }: {
   const [isOrdersOpen, setIsOrdersOpen] = useState(false);
   const [isAccountOpen, setIsAccountOpen] = useState(false);
   const [favoriteIds, setFavoriteIds] = useState<Set<number>>(new Set());
+  const [favoritesStatus, setFavoritesStatus] = useState<"loading" | "ready" | "error">("loading");
   const [pageNotice, setPageNotice] = useState<string | null>(null);
   const [createdOrder, setCreatedOrder] = useState<CatalogOrder | null>(null);
   const [savedAddresses, setSavedAddresses] = useState<CatalogSavedAddress[]>(
@@ -126,6 +163,18 @@ export function PublicCatalogPage({ preview }: {
   );
 
   const catalog = preview?.catalog ?? catalogQuery.data;
+  const website = preview?.design ?? catalog?.website;
+  const destinations = website ? getWebsiteDestinations(website, catalog?.settings.shoppingEnabled ?? false) : null;
+  const requestedPage = preview?.page ?? searchParams.get("pagina") ?? "inicio";
+  const sitePage = destinations?.has(requestedPage) ? requestedPage : "inicio";
+  const publicMenu = website?.menu?.filter(({ target }) => destinations?.has(target));
+  const homeProductsVisible = website?.sections.some(({ id, visible }) => id === "products" && visible) ?? true;
+  const productsVisible = sitePage === "productos" || (sitePage === "inicio" && homeProductsVisible);
+  const canBrowseProducts = homeProductsVisible || productsVisible
+    || publicMenu?.some(({ target }) => target === "productos") || website?.modules?.categorias;
+  const categoryChoice = sitePage === "productos" ? searchParams.get("categoria") ?? allCategoriesId : selectedCategoryId;
+  const inspectedProduct = productsVisible || sitePage === "favoritos"
+    ? catalog?.products.find(({ id }) => id === inspectedProductId) : undefined;
   const categories = useMemo(
     () =>
       buildVisibleCategories(
@@ -134,19 +183,23 @@ export function PublicCatalogPage({ preview }: {
       ),
     [catalog?.categories, catalog?.products],
   );
-  const categoryId = categories.some((category) => category.id === selectedCategoryId)
-    ? selectedCategoryId
+  const categoryId = categories.some((category) => category.id === categoryChoice)
+    ? categoryChoice
     : allCategoriesId;
-  const filteredProducts = useMemo(
-    () =>
-      filterProducts(
-        catalog?.products ?? [],
-        categories,
-        categoryId,
-        searchTerm,
-      ),
-    [catalog?.products, categories, categoryId, searchTerm],
-  );
+  const filteredProducts = useMemo(() => {
+    const matches = filterProducts(catalog?.products ?? [], categories, categoryId, searchTerm);
+    if (orderBy === "catalog") return matches;
+    return matches.sort((first, second) =>
+      orderBy === "price-low" ? first.price - second.price : second.price - first.price,
+    );
+  }, [catalog?.products, categories, categoryId, searchTerm, orderBy]);
+  const categoryCounts = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const product of catalog?.products ?? []) {
+      if (product.categoryId) counts.set(product.categoryId, (counts.get(product.categoryId) ?? 0) + 1);
+    }
+    return counts;
+  }, [catalog?.products]);
   const resultCount = filteredProducts.length;
   const pageCount = Math.max(1, Math.ceil(resultCount / catalogPageSize));
   const currentPage = Math.min(page, pageCount);
@@ -160,18 +213,48 @@ export function PublicCatalogPage({ preview }: {
 
   function updateFilters(search: string, category: string) {
     setSearchTerm(search);
-    setSelectedCategoryId(category);
+    if (sitePage === "productos" && !preview) {
+      if (categoryChoice !== category) {
+        const next = new URLSearchParams(searchParams);
+        if (category === allCategoriesId) next.delete("categoria");
+        else next.set("categoria", category);
+        setSearchParams(next, { replace: true, preventScrollReset: true });
+      }
+    } else {
+      setSelectedCategoryId(category);
+    }
     setPage(1);
   }
 
-  function changePage(nextPage: number) {
-    setPage(nextPage);
+  function showProducts() {
     resultsRef.current?.focus({ preventScroll: true });
     resultsRef.current?.scrollIntoView({ block: "start" });
   }
 
+  function changePage(nextPage: number) {
+    setPage(nextPage);
+    showProducts();
+  }
+
+  useEffect(() => {
+    setPage(1);
+  }, [sitePage, categoryChoice]);
+
+  useEffect(() => {
+    if (preview) return;
+    if (focusSearchResults.current && resultsRef.current) {
+      focusSearchResults.current = false;
+      showProducts();
+      return;
+    }
+    setSearchTerm("");
+    storefrontRef.current?.scrollIntoView({ block: "start" });
+  }, [sitePage, preview]);
+
   useEffect(() => {
     setSearchTerm("");
+    setOrderBy("catalog");
+    setInspectedProductId(null);
     setSelectedCategoryId(allCategoriesId);
     setPage(1);
   }, [normalizedSlug]);
@@ -197,6 +280,10 @@ export function PublicCatalogPage({ preview }: {
   );
   const customerSession = useCustomerSessionStore(
     (state) => state.sessions[catalogKey],
+  );
+  const customerAvatarSrc = usePrivateAvatar(
+    customerSession?.customer.avatarUrl,
+    customerSession?.accessToken ?? null,
   );
   const setCustomerSession = useCustomerSessionStore(
     (state) => state.setSession,
@@ -358,15 +445,22 @@ export function PublicCatalogPage({ preview }: {
   }, [catalogKey, customerSession, updateCheckout]);
 
   useEffect(() => {
+    let active = true;
+    setFavoriteIds(new Set());
+    setFavoritesStatus("loading");
     if (!customerSession || !catalogKey) {
-      setFavoriteIds(new Set());
       return;
     }
     void getCatalogCustomerFavorites(catalogKey, customerSession.accessToken)
-      .then((items) =>
-        setFavoriteIds(new Set(items.map((item) => item.product.id))),
-      )
-      .catch(() => setFavoriteIds(new Set()));
+      .then((items) => {
+        if (!active) return;
+        setFavoriteIds(new Set(items.map((item) => item.product.id)));
+        setFavoritesStatus("ready");
+      })
+      .catch(() => {
+        if (active) setFavoritesStatus("error");
+      });
+    return () => { active = false; };
   }, [catalogKey, customerSession]);
 
   useEffect(() => {
@@ -397,24 +491,12 @@ export function PublicCatalogPage({ preview }: {
       );
   }, [catalogKey, customerSession, setCustomerSession]);
 
+  const isOverlayOpen = Boolean(inspectedProduct || isCartOpen || isCustomerAuthOpen || isAccountOpen || isOrdersOpen);
   useEffect(() => {
-    if (!isCartOpen) {
-      return;
-    }
-
-    const closeOnEscape = (event: KeyboardEvent) => {
-      if (event.key === "Escape") {
-        setIsCartOpen(false);
-      }
-    };
+    if (!isOverlayOpen) return;
     document.body.classList.add(styles.cartOpen);
-    window.addEventListener("keydown", closeOnEscape);
-
-    return () => {
-      document.body.classList.remove(styles.cartOpen);
-      window.removeEventListener("keydown", closeOnEscape);
-    };
-  }, [isCartOpen]);
+    return () => document.body.classList.remove(styles.cartOpen);
+  }, [isOverlayOpen]);
 
   useEffect(() => {
     if (!customerSession) return;
@@ -429,22 +511,38 @@ export function PublicCatalogPage({ preview }: {
     return <PageLoadingState title="Cargando catálogo…" />;
   }
 
-  if (catalogQuery.isError || !catalog) {
+  if (!catalog) {
+    const notFound = !normalizedSlug || normalizeApiError(catalogQuery.error).status === 404;
     return (
       <main className={styles.page}>
         <section className={styles.statePanel}>
           <PackageSearch aria-hidden="true" />
-          <h1>Catálogo no disponible</h1>
-          <p>
-            El enlace no existe o el negocio todavía no tiene catálogo activo.
+          <h1>{notFound ? "Catálogo no disponible" : "No pudimos cargar la tienda"}</h1>
+          <p>{notFound
+            ? "El enlace no existe o el negocio todavía no tiene catálogo activo."
+            : "Revisa tu conexión y vuelve a intentarlo."}
           </p>
+          {!notFound && (
+            <button className={styles.retryButton} disabled={catalogQuery.isFetching}
+              onClick={() => void catalogQuery.refetch()} type="button">
+              {catalogQuery.isFetching ? "Cargando…" : "Reintentar"}
+            </button>
+          )}
         </section>
       </main>
     );
   }
 
 
-  const website = preview?.design ?? catalog.website;
+  function addProduct(product: PublicCatalogProduct) {
+    if (!preview) addItem(catalogKey, product, resolveProductImageUrl(product.imageUrls));
+  }
+
+  function closeCart() {
+    setIsFulfillmentOpen(false);
+    setIsCartOpen(false);
+  }
+
   const logoUrl = resolveApiAssetUrl(website?.logoImage) ?? catalog.business.logoUrl;
   const websiteStyle = website ? {
     "--catalog-accent": website.accent,
@@ -452,47 +550,49 @@ export function PublicCatalogPage({ preview }: {
     "--catalog-background": website.background,
     "--catalog-background-text": contrastingText(website.background),
   } as CSSProperties : undefined;
+  const coverImage = resolveApiAssetUrl(website?.heroImage) ?? storefrontCover;
+  const businessCategory = catalog.business.businessCategory;
+  const storefrontLabel = isBusinessCategoryOption(businessCategory)
+    ? appDictionary.es.categories[businessCategory]
+    : businessCategory || "Tienda en línea";
   const heroContent = (
-    <div
-          className={`${styles.businessBlock} ${
-            catalog.settings.shoppingEnabled ? "" : styles.businessBlockReadOnly
-          }`}
-        >
-          <div className={styles.logoBox}>
-            {logoUrl ? (
-              <img
-                alt={`Logo de ${catalog.business.businessName}`}
-                src={logoUrl}
-              />
-            ) : (
-              <Store aria-hidden="true" />
-            )}
-          </div>
-          <div>
-            <p className={styles.kicker}>Catálogo virtual</p>
-            <h1>{website?.heroTitle.trim() || catalog.business.businessName}</h1>
-            {website?.heroText.trim() ? <p className={styles.websiteText}>{website.heroText}</p> : null}
-            {catalog.business.businessCategory ? (
-              <p className={styles.categoryLabel}>
-                {catalog.business.businessCategory}
-              </p>
-            ) : null}
-            {catalog.business.serviceRatingAverage !== null ? (
-              <p className={styles.serviceRating}>
-                <Star aria-hidden="true" />
-                <strong>
-                  {catalog.business.serviceRatingAverage.toFixed(1)}
-                </strong>
-                <span>
-                  ({catalog.business.serviceRatingCount}{" "}
-                  {catalog.business.serviceRatingCount === 1
-                    ? "opinión"
-                    : "opiniones"})
-                </span>
-              </p>
-            ) : null}
-          </div>
-        </div>
+    <section className={styles.storefrontHero}
+      data-custom-cover-background={website?.heroBackground ? "" : undefined}
+      style={website?.heroBackground ? {
+        "--website-hero-bg": website.heroBackground,
+        "--website-hero-ink": contrastingText(website.heroBackground),
+      } as CSSProperties : undefined}>
+      <div className={styles.heroCopy}>
+        <p className={styles.kicker}>{storefrontLabel}</p>
+        <h1 data-custom-title-size={website?.heroTitleSize ? "" : undefined}
+          style={website?.heroTitleSize ? { "--website-title-size": `${website.heroTitleSize}px` } as CSSProperties : undefined}>
+          {website?.heroTitle.trim() || catalog.business.businessName}
+        </h1>
+        {website?.heroText.trim() ? <p className={styles.websiteText}>{website.heroText}</p> : null}
+        {catalog.business.serviceRatingAverage !== null ? (
+          <p className={styles.serviceRating}>
+            <Star aria-hidden="true" />
+            <strong>{catalog.business.serviceRatingAverage.toFixed(1)}</strong>
+            <span>
+              ({catalog.business.serviceRatingCount}{" "}
+              {catalog.business.serviceRatingCount === 1 ? "opinión" : "opiniones"})
+            </span>
+          </p>
+        ) : null}
+        {productsVisible && catalog.products.length > 0 ? (
+          <button className={styles.browseButton} onClick={showProducts} type="button">
+            Explorar productos <ArrowRight aria-hidden="true" />
+          </button>
+        ) : null}
+      </div>
+      <img
+        alt=""
+        className={styles.coverImage}
+        data-default-cover={website?.heroImage ? undefined : ""}
+        decoding="async"
+        src={coverImage}
+      />
+    </section>
   );
   const contactContent = (
     <>
@@ -521,22 +621,29 @@ export function PublicCatalogPage({ preview }: {
           ) : null}
         </div>
 
-        {catalog.settings.shoppingEnabled ? (
-          <div className={styles.serviceGrid}>
-            <ServicePill
-              active={catalog.settings.pickupEnabled}
-              icon={<ShoppingBag aria-hidden="true" />}
-              label="Retiro en tienda"
-            />
-            <ServicePill
-              active={catalog.settings.deliveryEnabled}
-              icon={<Truck aria-hidden="true" />}
-              label="Entrega a domicilio"
-            />
-          </div>
-        ) : null}
     </>
   );
+  const { deliveryEnabled, deliveryFee, pickupEnabled, shoppingEnabled } = catalog.settings;
+  const serviceContent = shoppingEnabled && (pickupEnabled || deliveryEnabled) ? (
+    <ul aria-label="Formas de recibir tu pedido" className={styles.serviceStrip}>
+      {pickupEnabled && (
+        <li>
+          <ShoppingBag aria-hidden="true" />
+          <div><strong>Retiro en tienda</strong>
+            <span>{catalog.business.address || "Coordina el retiro al hacer tu pedido."}</span>
+          </div>
+        </li>
+      )}
+      {deliveryEnabled && (
+        <li>
+          <Truck aria-hidden="true" />
+          <div><strong>Entrega a domicilio</strong>
+            <span>{deliveryFee > 0 ? currencyFormatter.format(deliveryFee) : "Consulta la cobertura al hacer tu pedido."}</span>
+          </div>
+        </li>
+      )}
+    </ul>
+  ) : null;
   const hoursContent = (
     <section className={styles.hoursPanel}>
           <div className={styles.sectionTitle}>
@@ -566,123 +673,125 @@ export function PublicCatalogPage({ preview }: {
         className={styles.catalogShell}
         data-cart-bar={(catalog.settings.shoppingEnabled && cartItemCount > 0) || undefined}
       >
-        {website ? <h2 className={styles.websiteHeading}>{website.productsTitle.trim() || "Productos"}</h2> : null}
-        <div className={styles.toolbar}>
-          <label className={styles.searchBox}>
-            <Search aria-hidden="true" />
-            <input
-              aria-label="Buscar productos"
-              onChange={(event) => updateFilters(event.target.value, categoryId)}
-              placeholder="Buscar productos"
-              type="search"
-              value={searchTerm}
-            />
-          </label>
-          {categories.length > 0 ? (
-            <SearchableSelect
-              aria-label="Filtrar productos por categoría"
-              className={styles.categorySelect}
-              emptyMessage="No hay categorías coincidentes"
-              searchPlaceholder="Buscar categoría..."
-              value={categoryId}
-              onChange={(event) => updateFilters(searchTerm, event.target.value)}
-            >
-              <option value={allCategoriesId}>Todas las categorías</option>
-              {categories.map((category) => (
-                <option key={category.id} value={category.id}>
-                  {category.name}
-                </option>
+        {categories.length > 0 ? (
+          <nav aria-label="Categorías de la tienda" className={styles.categoryRail}>
+            <h2><LayoutGrid aria-hidden="true" /> Categorías</h2>
+            <ul>
+              {[{ id: allCategoriesId, name: "Todos los productos" }, ...categories].map((category) => (
+                <li key={category.id}>
+                  <button
+                    aria-pressed={categoryId === category.id}
+                    onClick={() => updateFilters(searchTerm, category.id)}
+                    type="button"
+                  >
+                    <span>{category.name}</span>
+                    <small>{category.id === allCategoriesId ? catalog.products.length : categoryCounts.get(category.id)}</small>
+                  </button>
+                </li>
               ))}
-            </SearchableSelect>
-          ) : null}
-        </div>
-        <div className={styles.resultsBar}>
-          <p aria-live="polite" className={styles.resultsCount} ref={resultsRef} tabIndex={-1}>
-            {resultCount > 0
-              ? `${resultRange} de ${catalogNumberFormatter.format(resultCount)} ${resultCount === 1 ? "producto" : "productos"}`
-              : "0 productos"}
-          </p>
-          {hasFilters ? (
-            <button className={styles.clearFilters} onClick={() => updateFilters("", allCategoriesId)} type="button">
-              <X aria-hidden="true" /> Limpiar filtros
-            </button>
-          ) : null}
-        </div>
-
-        {resultCount > 0 ? (
-          <div className={styles.productGrid}>
-            {pageProducts.map((product) => (
-              <ProductCard
-                cartItem={cartItems.find(
-                  (item) => item.productId === product.id,
-                )}
-                isFavorite={favoriteIds.has(Number(product.id))}
-                key={product.id}
-                onAdd={() =>
-                  addItem(
-                    catalogKey,
-                    product,
-                    resolveProductImageUrl(product.imageUrls),
-                  )
-                }
-                onQuantityChange={(quantity) =>
-                  setQuantity(catalogKey, product.id, quantity)
-                }
-                onToggleFavorite={() => {
-                  if (!customerSession) {
-                    setIsCustomerAuthOpen(true);
-                    return;
-                  }
-                  const productId = Number(product.id);
-                  const wasFavorite = favoriteIds.has(productId);
-                  setFavoriteIds((current) => {
-                    const next = new Set(current);
-                    if (wasFavorite) {
-                      next.delete(productId);
-                    } else {
-                      next.add(productId);
-                    }
-                    return next;
-                  });
-                  void (
-                    wasFavorite
-                      ? removeCatalogCustomerFavorite
-                      : addCatalogCustomerFavorite
-                  )(catalogKey, customerSession.accessToken, productId).catch(
-                    () => {
-                      setFavoriteIds((current) => {
-                        const next = new Set(current);
-                        if (wasFavorite) {
-                          next.add(productId);
-                        } else {
-                          next.delete(productId);
-                        }
-                        return next;
-                      });
-                    },
-                  );
-                }}
-                product={product}
-                shoppingEnabled={catalog.settings.shoppingEnabled}
-              />
-            ))}
-          </div>
-        ) : (
-          <section className={styles.statePanel}>
-            <PackageSearch aria-hidden="true" />
-            <h2>No hay productos para mostrar</h2>
-            <p>{hasFilters ? "Prueba con otra búsqueda o categoría." : "Este catálogo todavía no tiene productos."}</p>
-          </section>
-        )}
-        {pageCount > 1 ? (
-          <CatalogPagination currentPage={currentPage} pageCount={pageCount} onChange={changePage} />
+            </ul>
+          </nav>
         ) : null}
+        <div className={styles.productResults}>
+          <div className={styles.productResultsTitle}>
+            <h2 className={styles.websiteHeading}>{website?.productsTitle.trim() || "Productos"}</h2>
+            <label className={styles.sortControl}>
+              <span>Ordenar por</span>
+              <select value={orderBy} onChange={(event) => {
+                setOrderBy(event.target.value as CatalogOrderBy);
+                setPage(1);
+              }}>
+                <option value="catalog">Orden del catálogo</option>
+                <option value="price-low">Menor precio</option>
+                <option value="price-high">Mayor precio</option>
+              </select>
+            </label>
+          </div>
+          <div className={styles.resultsBar}>
+            <p aria-live="polite" className={styles.resultsCount} ref={resultsRef} tabIndex={-1}>
+              {resultCount > 0
+                ? `${resultRange} de ${catalogNumberFormatter.format(resultCount)} ${resultCount === 1 ? "producto" : "productos"}`
+                : "0 productos"}
+            </p>
+            {hasFilters ? (
+              <button className={styles.clearFilters} onClick={() => updateFilters("", allCategoriesId)} type="button">
+                <X aria-hidden="true" /> Limpiar filtros
+              </button>
+            ) : null}
+          </div>
+
+          {resultCount > 0 ? (
+            <div className={styles.productGrid}>
+              {pageProducts.map(renderProduct)}
+            </div>
+          ) : (
+            <section className={styles.statePanel}>
+              <PackageSearch aria-hidden="true" />
+              <h2>No hay productos para mostrar</h2>
+              <p>{hasFilters ? "Prueba con otra búsqueda o categoría." : "Este catálogo todavía no tiene productos."}</p>
+            </section>
+          )}
+          {pageCount > 1 ? (
+            <CatalogPagination currentPage={currentPage} pageCount={pageCount} onChange={changePage} />
+          ) : null}
+        </div>
       </section>
   );
+  function renderProduct(product: PublicCatalogProduct) {
+    return (
+      <ProductCard
+        cartItem={cartItems.find(
+          (item) => item.productId === product.id,
+        )}
+        isFavorite={favoriteIds.has(Number(product.id))}
+        key={product.id}
+        onAdd={() => addProduct(product)}
+        onInspect={() => setInspectedProductId(product.id)}
+        previewOnly={Boolean(preview)}
+        onQuantityChange={(quantity) =>
+          setQuantity(catalogKey, product.id, quantity)
+        }
+        onToggleFavorite={() => {
+          if (!customerSession) {
+            setIsCustomerAuthOpen(true);
+            return;
+          }
+          const productId = Number(product.id);
+          const wasFavorite = favoriteIds.has(productId);
+          setFavoriteIds((current) => {
+            const next = new Set(current);
+            if (wasFavorite) {
+              next.delete(productId);
+            } else {
+              next.add(productId);
+            }
+            return next;
+          });
+          void (
+            wasFavorite
+              ? removeCatalogCustomerFavorite
+              : addCatalogCustomerFavorite
+          )(catalogKey, customerSession.accessToken, productId).catch(
+            () => {
+              setFavoriteIds((current) => {
+                const next = new Set(current);
+                if (wasFavorite) {
+                  next.add(productId);
+                } else {
+                  next.delete(productId);
+                }
+                return next;
+              });
+            },
+          );
+        }}
+        product={product}
+        shoppingEnabled={shoppingEnabled}
+      />
+    );
+  }
   const sections: Record<WebsiteSectionId, ReactNode> | null = website ? {
-    hero: <section className={styles.hero}>{heroContent}
-      {website.heroImage ? <img className={styles.coverImage} src={resolveApiAssetUrl(website.heroImage) ?? undefined} alt="" /> : null}
-    </section>,
+    hero: heroContent,
     products: productsContent,
     about: <section className={`${styles.hero} ${styles.aboutSection}`}>
       <div>
@@ -694,22 +803,141 @@ export function PublicCatalogPage({ preview }: {
     contact: <section className={styles.hero}>
       <h2 className={styles.websiteHeading}>{website.contactTitle.trim() || "Contacto"}</h2>
       {contactContent}
+      {serviceContent}
     </section>,
-    hours: <section className={styles.hero}>{hoursContent}</section>,
+    hours: <div className={styles.hero}>{hoursContent}</div>,
   } : null;
+  const standaloneSection = standaloneSections.get(sitePage);
+  const customPage = website?.pages?.find(({ slug: pageSlug }) => pageSlug === sitePage);
+  function renderSection(id: WebsiteSectionId) {
+    const height = website?.sections.find((section) => section.id === id)?.minHeight;
+    const content = (
+      <div data-website-section={id} className={height ? styles.resizedSection : undefined}
+        style={height ? { "--website-section-height": `${height}px` } as CSSProperties : undefined}>
+        {sections?.[id]}
+      </div>
+    );
+    return preview?.decorate ? preview.decorate({ kind: "section", id }, content) : content;
+  }
+  function renderBlocks(pageSlug: string, blocks: WebsiteBlock[]) {
+    return blocks.map(({ id, image, type, title, text, width, target, color }, index) => {
+      const src = type === "image" ? resolveApiAssetUrl(image) : null;
+      let content: ReactNode;
+      if (type === "image") {
+        content = src ? <img className={styles.pageImage} src={src} alt={title} loading="lazy" /> : null;
+      } else if (type === "button") {
+        content = title.trim() && target && destinations?.has(target) ? (
+          <Link to={websitePageUrl(target)} className={styles.contentButton}>{title}</Link>
+        ) : null;
+      } else {
+        content = title.trim() || text.trim() || type === "strip" ? (
+          <div className={type === "strip" ? styles.contentStrip : styles.contentBlock}
+            style={type === "strip" && color ? {
+              "--website-strip-bg": color,
+              "--website-strip-text": contrastingText(color),
+            } as CSSProperties : undefined}>
+            {title.trim() ? <h2>{title}</h2> : null}
+            {text.trim() ? <p className={styles.websiteText}>{text}</p> : null}
+          </div>
+        ) : null;
+      }
+      if (!content && !preview?.decorate) return null;
+      const block = (
+        <div data-website-block={id} className={styles.pageBlock}
+          style={width ? { "--website-block-width": `${width}%` } as CSSProperties : undefined}>
+          {content ?? <p className={styles.emptyBlock}>Selecciona el bloque para editar su contenido.</p>}
+        </div>
+      );
+      const position = pageSlug === "inicio" ? (website?.homeBlocks?.findIndex((item) => item.id === id) ?? index) : index;
+      return <Fragment key={id}>{preview?.decorate
+        ? preview.decorate({ kind: "block", id, slug: pageSlug, label: `${websiteBlockLabels[type]} ${position + 1}` }, block)
+        : block}</Fragment>;
+    });
+  }
+
+  let standaloneContent: ReactNode;
+  if (standaloneSection && sections) {
+    standaloneContent = (
+      <div className={styles.websiteSections}>
+        <h1 className={styles.visuallyHidden}>{destinations?.get(sitePage)}</h1>
+        {renderSection(standaloneSection)}
+      </div>
+    );
+  } else if (sitePage === "categorias") {
+    standaloneContent = (
+      <section className={styles.siteContent}>
+        <h1>Categorías</h1>
+        {categories.length ? (
+          <ul className={styles.categoryTiles}>
+            {categories.map(({ id, name }) => (
+              <li key={id}>
+                <Link to={websitePageUrl("productos", id)}>
+                  <LayoutGrid aria-hidden="true" />
+                  <strong>{name}</strong>
+                  <small>{catalogNumberFormatter.format(categoryCounts.get(id) ?? 0)} productos</small>
+                  <ArrowRight aria-hidden="true" />
+                </Link>
+              </li>
+            ))}
+          </ul>
+        ) : <p>Este catálogo todavía no tiene categorías disponibles.</p>}
+      </section>
+    );
+  } else if (sitePage === "favoritos") {
+    const favorites = catalog.products.filter(({ id }) => favoriteIds.has(Number(id)));
+    standaloneContent = (
+      <section className={styles.siteContent}>
+        <h1>Favoritos</h1>
+        {customerSession && favoritesStatus === "loading" ? <p role="status">Cargando tus favoritos…</p> : null}
+        {customerSession && favoritesStatus === "error" ? <p role="alert">No pudimos cargar tus favoritos. Recarga la página para reintentar.</p> : null}
+        {customerSession && favoritesStatus === "ready" ? (
+          favorites.length ? <div className={styles.productGrid}>{favorites.map(renderProduct)}</div>
+            : <p>Guarda los productos que te interesan con el ícono de corazón.</p>
+        ) : null}
+        {!customerSession ? <>
+          <p>Ingresa para ver los productos que guardaste.</p>
+          <button className={styles.browseButton} type="button" disabled={Boolean(preview)}
+            onClick={() => setIsCustomerAuthOpen(true)}>Ingresar a mi cuenta</button>
+        </> : null}
+      </section>
+    );
+  } else if (sitePage === "pqrs") {
+    standaloneContent = (
+      <section className={`${styles.siteContent} ${styles.readingPage}`}>
+        <h1>PQRS</h1>
+        <p>Envía una petición, queja, reclamo o sugerencia a {catalog.business.businessName}.</p>
+        <CatalogPqrsForm email={website?.modules?.pqrsEmail ?? ""} businessName={catalog.business.businessName} />
+      </section>
+    );
+  } else if (customPage) {
+    standaloneContent = (
+      <article className={`${styles.siteContent} ${styles.readingPage}`}>
+        {preview?.decorate
+          ? preview.decorate({ kind: "page-title", id: customPage.slug }, <h1>{customPage.title || customPage.slug}</h1>)
+          : <h1>{customPage.title || customPage.slug}</h1>}
+        {renderBlocks(customPage.slug, customPage.blocks)}
+      </article>
+    );
+  }
   const CatalogRoot = preview ? "div" : "main";
 
   return (
     <CatalogRoot
       className={styles.page}
       data-website-preview={preview ? "" : undefined}
+      data-website-template={website?.template}
+      ref={(element) => { storefrontRef.current = element; }}
       style={websiteStyle}
     >
-      {catalog.settings.shoppingEnabled ? (
-        <header className={styles.stickyCommerceBar}>
+      <header className={styles.storefrontHeader} ref={(element) => { if (element) element.inert = Boolean(preview); }}>
+        <div className={styles.stickyCommerceBar}>
           <button
             className={styles.stickyBrand}
-            onClick={() => window.scrollTo({ top: 0, behavior: "smooth" })}
+            aria-label={`${catalog.business.businessName}, inicio de la tienda`}
+            onClick={() => {
+              if (sitePage === "inicio") storefrontRef.current?.scrollIntoView({ block: "start" });
+              else setSearchParams({}, { preventScrollReset: true });
+            }}
             type="button"
           >
             <span>
@@ -721,23 +949,37 @@ export function PublicCatalogPage({ preview }: {
             </span>
             <strong>{catalog.business.businessName}</strong>
           </button>
-          <div className={styles.stickyActions}>
+          {canBrowseProducts ? (
+            <form className={styles.headerSearch} role="search" onSubmit={(event) => {
+              event.preventDefault();
+              if (productsVisible) showProducts();
+              else {
+                focusSearchResults.current = true;
+                setSearchParams({ pagina: "productos" }, { preventScrollReset: true });
+              }
+            }}>
+              <input
+                aria-label="Buscar productos"
+                onChange={(event) => updateFilters(event.target.value, categoryId)}
+                placeholder="Buscar por nombre o código"
+                type="search"
+                value={searchTerm}
+              />
+              <button aria-label="Ver resultados" type="submit"><Search aria-hidden="true" /></button>
+            </form>
+          ) : null}
+          {catalog.settings.shoppingEnabled ? <div className={styles.stickyActions}>
             {customerSession ? (
               <button
+                aria-label={`Mi cuenta ${customerSession.customer.name.split(" ")[0]}`}
                 className={styles.accountButton}
+                disabled={Boolean(preview)}
                 onClick={() => setIsAccountOpen(true)}
                 type="button"
               >
                 <span>
-                  {customerSession.customer.avatarUrl ? (
-                    <img
-                      alt=""
-                      src={
-                        resolveApiAssetUrl(
-                          customerSession.customer.avatarUrl,
-                        ) ?? undefined
-                      }
-                    />
+                  {customerAvatarSrc ? (
+                    <img alt="" src={customerAvatarSrc} />
                   ) : (
                     <UserRound aria-hidden="true" />
                   )}
@@ -749,16 +991,19 @@ export function PublicCatalogPage({ preview }: {
               </button>
             ) : (
               <button
+                aria-label="Ingresar"
                 className={styles.customerAccessButton}
+                disabled={Boolean(preview)}
                 onClick={() => setIsCustomerAuthOpen(true)}
                 type="button"
               >
-                <UserRound aria-hidden="true" /> Ingresar
+                <UserRound aria-hidden="true" /> <span>Ingresar</span>
               </button>
             )}
             <button
-              aria-label={`Abrir carrito con ${cartItemCount} productos`}
+              aria-label={`Abrir carrito con ${cartItemCount} ${cartItemCount === 1 ? "producto" : "productos"}`}
               className={styles.cartButton}
+              disabled={Boolean(preview)}
               onClick={() => setIsCartOpen(true)}
               type="button"
             >
@@ -766,9 +1011,22 @@ export function PublicCatalogPage({ preview }: {
               <span>Mi carrito</span>
               {cartItemCount > 0 ? <strong>{cartItemCount}</strong> : null}
             </button>
-          </div>
-        </header>
-      ) : null}
+          </div> : null}
+        </div>
+        {publicMenu?.length ? (
+          <nav className={styles.siteNav} aria-label="Menú de la tienda">
+            <ul>
+              {publicMenu.map(({ id, label, target }) => (
+                <li key={id}>
+                  <Link to={websitePageUrl(target)} preventScrollReset aria-current={sitePage === target ? "page" : undefined}>
+                    {label}
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          </nav>
+        ) : null}
+      </header>
       {pageNotice ? (
         <div className={styles.pageNotice} role="status">
           {pageNotice}
@@ -781,21 +1039,35 @@ export function PublicCatalogPage({ preview }: {
           </button>
         </div>
       ) : null}
-      {website && sections ? (
+      {standaloneContent && preview?.decorate && !customPage && !standaloneSection
+        ? <div ref={(element) => { if (element) element.inert = true; }}>{standaloneContent}</div>
+        : standaloneContent ?? (website && sections ? (
         <div className={styles.websiteSections}>
           {website.sections.some(({ id, visible }) => id === "hero" && visible) ? null : (
             <h1 className={styles.visuallyHidden}>{website.heroTitle.trim() || catalog.business.businessName}</h1>
           )}
-          {website.sections.map(({ id, visible }) => visible ? (
-            <div key={id} data-website-section={id}>{sections[id]}</div>
-          ) : null)}
+          {website.sections.map(({ id, visible }) => {
+            const blocks = website.homeBlocks?.filter(({ after }) => after === id);
+            return <Fragment key={id}>
+              {visible ? renderSection(id) : null}
+              {blocks?.length ? <div className={styles.homeBlocks}>{renderBlocks("inicio", blocks)}</div> : null}
+            </Fragment>;
+          })}
+          {website.homeBlocks?.some(({ after }) => !after) ? (
+            <div className={styles.homeBlocks}>{renderBlocks("inicio", website.homeBlocks.filter(({ after }) => !after))}</div>
+          ) : null}
         </div>
       ) : (
         <>
-          <section className={styles.hero}>{heroContent}{contactContent}{hoursContent}</section>
+          {heroContent}
+          {serviceContent}
           {productsContent}
+          <footer className={`${styles.hero} ${styles.storefrontFooter}`}>
+            {contactContent}
+            {hoursContent}
+          </footer>
         </>
-      ) }
+      ))}
 
 
       {catalog.settings.shoppingEnabled && cartItemCount > 0 ? (
@@ -810,6 +1082,19 @@ export function PublicCatalogPage({ preview }: {
           </span>
           <strong>{currencyFormatter.format(cartSubtotal)}</strong>
         </button>
+      ) : null}
+
+      {inspectedProduct ? (
+        <ProductDetails
+          cartItem={cartItems.find(({ productId }) => productId === inspectedProduct.id)}
+          key={inspectedProduct.id}
+          onAdd={() => addProduct(inspectedProduct)}
+          onClose={() => setInspectedProductId(null)}
+          onQuantityChange={(quantity) => setQuantity(catalogKey, inspectedProduct.id, quantity)}
+          previewOnly={Boolean(preview)}
+          product={inspectedProduct}
+          shoppingEnabled={catalog.settings.shoppingEnabled}
+        />
       ) : null}
 
       {catalog.settings.shoppingEnabled && isCartOpen ? (
@@ -827,7 +1112,7 @@ export function PublicCatalogPage({ preview }: {
           isFulfillmentOpen={isFulfillmentOpen}
           manualPaymentEnabled={catalog.settings.manualPayment.enabled}
           onClear={() => clearCart(catalogKey)}
-          onClose={() => setIsCartOpen(false)}
+          onClose={closeCart}
           onQuantityChange={(productId, quantity) =>
             setQuantity(catalogKey, productId, quantity)
           }
@@ -866,7 +1151,7 @@ export function PublicCatalogPage({ preview }: {
               name: response.customer.name,
             });
             setCheckoutNotice(null);
-            setIsFulfillmentOpen(true);
+            setIsFulfillmentOpen(isCartOpen);
           }}
           onClose={() => setIsCustomerAuthOpen(false)}
         />
@@ -923,9 +1208,12 @@ export function PublicCatalogPage({ preview }: {
           onProfileUpdated={(patch) => updateCustomerSession(catalogKey, patch)}
           onShop={() => {
             setIsAccountOpen(false);
-            document
-              .querySelector(`.${styles.toolbar}`)
-              ?.scrollIntoView({ behavior: "smooth" });
+            if (productsVisible) showProducts();
+            else if (canBrowseProducts) {
+              focusSearchResults.current = true;
+              setSearchParams({ pagina: "productos" }, { preventScrollReset: true });
+            }
+            else storefrontRef.current?.scrollIntoView({ block: "start" });
           }}
         />
       ) : null}
@@ -997,42 +1285,27 @@ function InfoChip({
   );
 }
 
-function ServicePill({
-  active,
-  icon,
-  label,
-}: {
-  active: boolean;
-  icon: ReactNode;
-  label: string;
-}) {
-  return (
-    <span className={`${styles.servicePill} ${active ? styles.isActive : ""}`}>
-      {icon}
-      {label}
-    </span>
-  );
-}
-
 function ProductCard({
   cartItem,
   isFavorite,
   onAdd,
+  onInspect,
   onQuantityChange,
   onToggleFavorite,
+  previewOnly,
   product,
   shoppingEnabled,
 }: {
   cartItem?: PublicCartItem;
   isFavorite: boolean;
   onAdd: () => void;
+  onInspect: () => void;
   onQuantityChange: (quantity: number) => void;
   onToggleFavorite: () => void;
+  previewOnly: boolean;
   product: PublicCatalogProduct;
   shoppingEnabled: boolean;
 }) {
-  const imageUrl = resolveProductImageUrl(product.imageUrls);
-
   return (
     <article
       className={`${styles.productCard} ${
@@ -1049,24 +1322,19 @@ function ProductCard({
           className={`${styles.favoriteButton} ${
             isFavorite ? styles.favoriteActive : ""
           }`}
+          aria-pressed={isFavorite}
+          disabled={previewOnly}
           onClick={onToggleFavorite}
           type="button"
         >
           <Heart aria-hidden="true" />
         </button>
       ) : null}
-      <div className={styles.productImage}>
-        {imageUrl ? (
-          <img
-            alt={product.name}
-            decoding="async"
-            loading="lazy"
-            src={imageUrl}
-          />
-        ) : (
-          <ShoppingBag aria-hidden="true" />
-        )}
-      </div>
+      <button aria-label={`Ver detalle de ${product.name}`} aria-haspopup="dialog"
+        className={`${styles.productImage} ${styles.productImageButton}`} onClick={onInspect} type="button">
+        <ProductPhoto src={resolveProductImageUrl(product.imageUrls)} />
+        <span className={styles.detailHint}>Ver detalle</span>
+      </button>
       <div className={styles.productInfo}>
         <h3>{product.name}</h3>
         {product.description ? <p>{product.description}</p> : null}
@@ -1078,38 +1346,93 @@ function ProductCard({
           </span>
         ) : null}
       </div>
-      <div className={styles.productFooter}>
-        <strong>{currencyFormatter.format(product.price)}</strong>
-        <span
-          className={
-            product.isAvailable ? styles.stockPill : styles.unavailablePill
-          }
-        >
-          {product.isAvailable
-            ? `${product.stock} disponibles`
-            : "No disponible"}
-        </span>
-      </div>
-      {shoppingEnabled && product.isAvailable ? (
-        cartItem ? (
-          <QuantityControl
-            label={`Cantidad de ${product.name}`}
-            max={product.stock}
-            onChange={onQuantityChange}
-            quantity={cartItem.quantity}
-          />
-        ) : (
-          <button className={styles.addButton} onClick={onAdd} type="button">
-            <Plus aria-hidden="true" />
-            Agregar
-          </button>
-        )
-      ) : shoppingEnabled ? (
-        <button className={styles.addButton} disabled type="button">
-          No disponible
-        </button>
-      ) : null}
+      <ProductPrice product={product} />
+      <ProductPurchase cartItem={cartItem} onAdd={onAdd} onQuantityChange={onQuantityChange}
+        previewOnly={previewOnly} product={product} shoppingEnabled={shoppingEnabled} />
     </article>
+  );
+}
+
+function ProductPhoto({ src, alt = "" }: { src?: string | null; alt?: string }) {
+  const [failedSrc, setFailedSrc] = useState<string | null>(null);
+  return src && failedSrc !== src
+    ? <img alt={alt} decoding="async" loading="lazy" onError={() => setFailedSrc(src)} src={src} />
+    : <ShoppingBag aria-hidden="true" />;
+}
+
+function ProductPrice({ product }: { product: PublicCatalogProduct }) {
+  return (
+    <div className={styles.productFooter}>
+      <strong>{currencyFormatter.format(product.price)}</strong>
+      <span className={product.isAvailable ? styles.stockPill : styles.unavailablePill}>
+        {product.isAvailable ? `${product.stock} disponibles` : "No disponible"}
+      </span>
+    </div>
+  );
+}
+
+type ProductPurchaseProps = {
+  cartItem?: PublicCartItem;
+  onAdd: () => void;
+  onQuantityChange: (quantity: number) => void;
+  previewOnly: boolean;
+  product: PublicCatalogProduct;
+  shoppingEnabled: boolean;
+};
+
+function ProductPurchase({
+  cartItem, onAdd, onQuantityChange, previewOnly, product, shoppingEnabled,
+}: ProductPurchaseProps) {
+  if (!shoppingEnabled) return null;
+  if (cartItem && product.isAvailable && !previewOnly) {
+    return <QuantityControl label={`Cantidad de ${product.name}`} max={product.stock}
+      onChange={onQuantityChange} quantity={cartItem.quantity} />;
+  }
+  return (
+    <button className={styles.addButton} disabled={previewOnly || !product.isAvailable}
+      onClick={onAdd} type="button">
+      {product.isAvailable ? <><Plus aria-hidden="true" /> Agregar</> : "No disponible"}
+    </button>
+  );
+}
+
+function ProductDetails({ onClose, ...purchase }: ProductPurchaseProps & { onClose: () => void }) {
+  const [photo, setPhoto] = useState(0);
+  const titleRef = useRef<HTMLHeadingElement>(null);
+  const { product } = purchase;
+  const imageUrls = [...new Set(product.imageUrls)];
+  return (
+    <ModalShell ariaLabelledBy="catalog-product-name" className={styles.productDialogBackdrop}
+      closeLabel="Cerrar detalle" isOpen onClose={onClose} panelClassName={styles.productDialog}>
+      <div className={styles.gallery}>
+        <div className={styles.galleryPhoto}>
+          <ProductPhoto src={imageUrls[photo]} alt={product.name} />
+        </div>
+        {imageUrls.length > 1 ? (
+          <div aria-label="Fotos del producto" className={styles.thumbnailList} role="group">
+            {imageUrls.map((imageUrl, index) => (
+              <button aria-label={`Ver foto ${index + 1}`} aria-pressed={index === photo}
+                key={imageUrl} onClick={() => setPhoto(index)} type="button">
+                <ProductPhoto src={imageUrl} />
+              </button>
+            ))}
+          </div>
+        ) : null}
+      </div>
+      <div className={styles.detailCopy}>
+        <h2 id="catalog-product-name" ref={titleRef} tabIndex={-1}>{product.name}</h2>
+        <ProductPrice product={product} />
+        {product.description ? <p>{product.description}</p> : null}
+        {product.sku ? <small>Código: {product.sku}</small> : null}
+        <ProductPurchase {...purchase} onAdd={() => {
+          titleRef.current?.focus();
+          purchase.onAdd();
+        }} onQuantityChange={(quantity) => {
+          if (quantity <= 0) titleRef.current?.focus();
+          purchase.onQuantityChange(quantity);
+        }} />
+      </div>
+    </ModalShell>
   );
 }
 
@@ -1195,11 +1518,17 @@ function CartDrawer({
   savedAddresses: CatalogSavedAddress[];
   subtotal: number;
 }) {
+  const { panelRef, onKeyDown } = useDialogFocus<HTMLElement>(true, onClose);
+  useEffect(() => {
+    panelRef.current?.focus({ preventScroll: true });
+  }, [isFulfillmentOpen, panelRef]);
+
   return (
     <div className={styles.cartLayer}>
       <button
         aria-label="Cerrar carrito"
         className={styles.cartBackdrop}
+        tabIndex={-1}
         onClick={onClose}
         type="button"
       />
@@ -1209,7 +1538,10 @@ function CartDrawer({
         className={`${styles.cartDrawer} ${
           isFulfillmentOpen ? styles.fulfillmentDrawer : ""
         }`}
+        onKeyDown={onKeyDown}
+        ref={panelRef}
         role="dialog"
+        tabIndex={-1}
       >
         <header className={styles.cartHeader}>
           <div>
@@ -1227,11 +1559,7 @@ function CartDrawer({
               {items.map((item) => (
                 <article className={styles.cartItem} key={item.productId}>
                   <div className={styles.cartItemImage}>
-                    {item.imageUrl ? (
-                      <img alt="" src={item.imageUrl} />
-                    ) : (
-                      <ShoppingBag aria-hidden="true" />
-                    )}
+                    <ProductPhoto src={item.imageUrl} />
                   </div>
                   <div className={styles.cartItemInfo}>
                     <h3>{item.name}</h3>
@@ -1359,7 +1687,7 @@ function filterProducts(
   selectedCategoryId: string,
   searchTerm: string,
 ) {
-  const normalizedSearchTerm = normalizeSearchValue(searchTerm);
+  const searchWords = normalizeSearchValue(searchTerm).split(/\s+/).filter(Boolean);
   const categoryById = new Map(
     categories.map((category) => [category.id, category.name]),
   );
@@ -1382,7 +1710,7 @@ function filterProducts(
 
     return (
       matchesCategory &&
-      (!normalizedSearchTerm || searchableText.includes(normalizedSearchTerm))
+      searchWords.every((word) => searchableText.includes(word))
     );
   });
 }

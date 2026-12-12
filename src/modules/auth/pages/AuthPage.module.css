@@ -526,3 +526,20 @@
     margin-bottom: 1rem;
   }
 }
+
+.catalogLink {
+  display: inline-flex;
+  min-height: 44px;
+  align-items: center;
+  justify-content: space-between;
+  gap: .75rem;
+  padding: .7rem 1rem;
+  border: 1px solid #c3e0db;
+  border-radius: .85rem;
+  background: #f1faf7;
+  color: #0b6257;
+  font-weight: 750;
+  text-decoration: none;
+}
+.catalogLink:hover { background: #e6f5ee; color: #084b43; }
+.catalogLink:focus-visible { outline: 3px solid #2356a5; outline-offset: 3px; }

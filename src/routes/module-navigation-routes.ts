@@ -6,7 +6,7 @@ import {
   appDictionary,
   type AppLanguageCode,
 } from "@/shared/i18n/app-dictionary";
-import type { AppUserRole } from "@/shared/constants/user-roles";
+import { financialOverviewRoles, type AppUserRole } from "@/shared/constants/user-roles";
 import type { AppRoute } from "@/shared/types/app-route";
 import { routePaths, routeSegments } from "@/routes/route-paths";
 
@@ -62,6 +62,12 @@ const baseModuleNavigationRoutes: BaseRoute[] = [
     segment: routeSegments.reports,
     group: "business",
     featureBadge: "PRO",
+  },
+  {
+    shortLabel: "AU",
+    path: routePaths.operationalAudit,
+    segment: routeSegments.operationalAudit,
+    group: "business",
   },
   {
     shortLabel: "IV",
@@ -123,6 +129,7 @@ const visibleSegmentsByPreset: Record<BusinessNavigationPreset, string[]> = {
     routeSegments.deliveries,
     routeSegments.movements,
     routeSegments.reports,
+    routeSegments.operationalAudit,
     routeSegments.inventory,
     routeSegments.products,
     routeSegments.expenses,
@@ -137,6 +144,7 @@ const visibleSegmentsByPreset: Record<BusinessNavigationPreset, string[]> = {
     routeSegments.movements,
     routeSegments.billing,
     routeSegments.reports,
+    routeSegments.operationalAudit,
     routeSegments.products,
     routeSegments.inventory,
     routeSegments.quotes,
@@ -153,6 +161,7 @@ const visibleSegmentsByPreset: Record<BusinessNavigationPreset, string[]> = {
     routeSegments.movements,
     routeSegments.billing,
     routeSegments.reports,
+    routeSegments.operationalAudit,
     routeSegments.inventory,
     routeSegments.products,
     routeSegments.quotes,
@@ -175,6 +184,7 @@ const visibleSegmentsByRole: Record<AppUserRole, string[]> = {
     routeSegments.billing,
     routeSegments.quotes,
     routeSegments.reports,
+    routeSegments.operationalAudit,
     routeSegments.inventory,
     routeSegments.products,
     routeSegments.expenses,
@@ -208,6 +218,7 @@ const visibleSegmentsByRole: Record<AppUserRole, string[]> = {
     routeSegments.movements,
     routeSegments.billing,
     routeSegments.reports,
+    routeSegments.operationalAudit,
     routeSegments.expenses,
     routeSegments.money,
     routeSegments.customers,
@@ -475,6 +486,7 @@ export function getModuleNavigationRoutes(
       ...getRouteCopy(route, languageCode, preset),
       children: getRouteChildren(route, languageCode, preset),
       isVisible: visibleSegments.has(accessSegment) &&
+        (accessSegment !== routeSegments.dashboard || !role || financialOverviewRoles.some((allowedRole) => allowedRole === role)) &&
         (!roleVisibleSegments || roleVisibleSegments.has(accessSegment)),
     };
   });

@@ -22,10 +22,10 @@ type ExpensesTableProps = {
   isRefreshing: boolean
   isUpdating: boolean
   selectedExpenseId: string | null
-  onDeleteExpense: (expense: Expense) => void
-  onMarkPaid: (expense: Expense) => void
+  onDeleteExpense?: (expense: Expense) => void
+  onMarkPaid?: (expense: Expense) => void
   onRetry: () => void
-  onSelectExpense: (expenseId: string) => void
+  onSelectExpense?: (expenseId: string) => void
 }
 
 function getStatusClass(status: Expense['status']) {
@@ -55,6 +55,7 @@ export function ExpensesTable({
   onSelectExpense,
 }: ExpensesTableProps) {
   function renderActions(expense: Expense) {
+    if (!onSelectExpense) return null
     return (
       <>
         <button
@@ -62,7 +63,7 @@ export function ExpensesTable({
           className={styles.editButton}
           disabled={isUpdating}
           type="button"
-          onClick={() => onSelectExpense(expense.id)}
+          onClick={() => onSelectExpense?.(expense.id)}
         >
           <Pencil aria-hidden="true" size={15} />
           Editar
@@ -73,7 +74,7 @@ export function ExpensesTable({
             className={styles.payButton}
             disabled={isUpdating}
             type="button"
-            onClick={() => onMarkPaid(expense)}
+            onClick={() => onMarkPaid?.(expense)}
           >
             <CircleCheck aria-hidden="true" size={15} />
             Marcar pagado
@@ -86,7 +87,7 @@ export function ExpensesTable({
             disabled={isUpdating}
             title="Cancelar gasto"
             type="button"
-            onClick={() => onDeleteExpense(expense)}
+            onClick={() => onDeleteExpense?.(expense)}
           >
             <CircleX aria-hidden="true" size={16} />
           </button>
@@ -153,7 +154,7 @@ export function ExpensesTable({
                 <button
                   className={styles.mobileSelectButton}
                   type="button"
-                  onClick={() => onSelectExpense(expense.id)}
+                  onClick={() => onSelectExpense?.(expense.id)}
                 >
                   <div className={styles.mobileRow}>
                     <div>
@@ -220,7 +221,7 @@ export function ExpensesTable({
                       <button
                         className={styles.selectButton}
                         type="button"
-                        onClick={() => onSelectExpense(expense.id)}
+                        onClick={() => onSelectExpense?.(expense.id)}
                       >
                         <div className={styles.conceptCell}>
                           <span className={styles.rowIcon}><ReceiptText aria-hidden="true" /></span>

@@ -9,7 +9,7 @@ import type {
   UpdateSalePaymentMethodInput,
 } from '@/modules/sales/types/sale'
 import { ApiError, getBlob, getJson, patchJson, postJson } from '@/shared/services/api-client'
-import { getAuthAccessToken } from '@/shared/services/auth-session'
+import { getAuthAccessToken, getAuthBusinessId } from '@/shared/services/auth-session'
 import {
   normalizeSaleRecord,
   type SaleApiRecord,
@@ -27,9 +27,13 @@ export function createSaleIdempotencyKey() {
   return `sale-${Date.now()}-${Math.random().toString(36).slice(2)}`
 }
 
-export async function createSale(input: CreateSaleInput) {
-  const accessToken = getAuthAccessToken()
-  const requestSignature = `${accessToken ?? 'anonymous'}:${JSON.stringify(input)}`
+export async function createSale(
+  input: CreateSaleInput,
+  offlineSession?: { accessToken: string; businessId: string; userId: string },
+) {
+  const accessToken = offlineSession?.accessToken ?? getAuthAccessToken()
+  const businessId = offlineSession?.businessId ?? getAuthBusinessId()
+  const requestSignature = JSON.stringify([accessToken, businessId, offlineSession?.userId, input])
   const pendingRequest = pendingSaleRequests.get(requestSignature)
 
   if (pendingRequest) {
@@ -42,9 +46,16 @@ export async function createSale(input: CreateSaleInput) {
   const requestInput = {
     ...input,
     idempotencyKey,
+    ...(offlineSession && {
+      offlineBusinessId: offlineSession.businessId,
+      offlineUserId: offlineSession.userId,
+    }),
   }
-  const request = postJson<SaleApiRecord, CreateSaleInput>('/sales', requestInput, {
+  const request = postJson<SaleApiRecord, typeof requestInput>('/sales', requestInput, {
     accessToken,
+    businessId,
+    handleGlobalAuthFailure: !offlineSession,
+    suppressWriteErrorNotification: Boolean(offlineSession),
     suppressNetworkWriteNotification: true,
   }).then(normalizeSaleRecord)
 

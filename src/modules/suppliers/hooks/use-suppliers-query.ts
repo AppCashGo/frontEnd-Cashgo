@@ -39,9 +39,10 @@ function toSupplierSummary(supplier: SupplierDetail): SupplierSummary {
   }
 }
 
-export function useSuppliersQuery() {
+export function useSuppliersQuery(enabled = true) {
   return useQuery({
     queryKey: suppliersQueryKey,
+    enabled,
     queryFn: getSuppliers,
   })
 }

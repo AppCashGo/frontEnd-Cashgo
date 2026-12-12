@@ -11,6 +11,10 @@ export type InvoiceRow = {
   taxRate: string
   productId: string
   candidateIds: string[]
+  sourceKey?: string
+  rememberProduct?: boolean
+  rememberedProductId?: string
+  unitsPerPackage?: string
 }
 
 export function roundMonetaryAmount(value: number) {
@@ -83,7 +87,10 @@ export function matchInvoiceProduct(line: InvoiceProduct, products: Product[]) {
   if (exact.length) return match(exact.map(entry => entry.product))
 
   // Similar names can denote different flavors, sizes or packs. Offer them in the picker for confirmation.
-  const numbers = tokens.filter(token => /^\d+$/.test(token))
+  const sizeTokens = line.isPackage && line.catalogSearchName
+    ? invoiceNameTokens(line.catalogSearchName)
+    : tokens
+  const numbers = sizeTokens.filter(token => /^\d+$/.test(token))
   const candidates = entries.flatMap(({ product, tokens: candidate }) => {
     const candidateNumbers = candidate.filter(token => /^\d+$/.test(token))
     if (numbers.length && candidateNumbers.length && numbers.some(number => !candidateNumbers.includes(number))) return []
@@ -120,16 +127,41 @@ export function matchInvoiceSupplier(invoice: PurchaseInvoiceReview, suppliers: 
 }
 
 export function parseInvoiceRow(row: InvoiceRow) {
-  const quantity = /^\d+$/.test(row.quantity.trim()) ? Number(row.quantity) : NaN
+  const sourceQuantity = parseWholeQuantity(row.quantity)
+  const packSize = row.unitsPerPackage === undefined ? 1 : parseWholeQuantity(row.unitsPerPackage)
+  const quantity = sourceQuantity * packSize
   const baseCost = parseEditableDecimal(row.baseCost)
   const taxRate = row.taxRate.trim() ? parseEditableDecimal(row.taxRate) : 0
-  const unitCost = roundMonetaryAmount(baseCost * (1 + taxRate / 100))
-  const quantityValid = Number.isSafeInteger(quantity) && quantity > 0 && quantity <= 2_147_483_647
-  const valid = quantityValid &&
+  const unitCost = roundMonetaryAmount((baseCost / packSize) * (1 + taxRate / 100))
+  const quantityValid = Number.isFinite(sourceQuantity)
+  const conversionValid = Number.isSafeInteger(quantity) && quantity > 0 && quantity <= 2_147_483_647
+  const valid = conversionValid &&
     Number.isFinite(unitCost) && unitCost >= 0 && unitCost <= 99_999_999.99 &&
     taxRate >= 0 && taxRate <= 100
 
-  return { valid, quantityValid, quantity, unitCost }
+  return { valid, quantityValid, conversionValid, sourceQuantity, packSize, quantity, unitCost }
+}
+
+function parseWholeQuantity(value: string) {
+  const quantity = /^\d+$/.test(value.trim()) ? Number(value) : NaN
+  return Number.isSafeInteger(quantity) && quantity > 0 && quantity <= 2_147_483_647 ? quantity : NaN
+}
+
+export function getInvoiceProductLinks(rows: InvoiceRow[]) {
+  const chosen = new Map<string, Set<string>>()
+  for (const { sourceKey, productId } of rows) {
+    if (!sourceKey || !productId) continue
+    const productIds = chosen.get(sourceKey) ?? new Set<string>()
+    productIds.add(productId)
+    chosen.set(sourceKey, productIds)
+  }
+  const pending = new Map<string, string>()
+  for (const { sourceKey, productId, rememberProduct } of rows) {
+    if (sourceKey && rememberProduct && chosen.get(sourceKey)?.size === 1) {
+      pending.set(sourceKey, productId)
+    }
+  }
+  return Array.from(pending, ([sourceKey, productId]) => ({ sourceKey, productId }))
 }
 
 export function getReviewedPurchase(rows: InvoiceRow[]) {

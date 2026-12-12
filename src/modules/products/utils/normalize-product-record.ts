@@ -10,7 +10,7 @@ export type ProductApiRecord = Omit<
   categoryId: number | string | null;
   parentProductId?: number | string | null;
   imageUrls?: unknown;
-  cost: number | string;
+  cost?: number | string;
   price: number | string;
   taxRate: number | string;
   recipeAvailability?: {

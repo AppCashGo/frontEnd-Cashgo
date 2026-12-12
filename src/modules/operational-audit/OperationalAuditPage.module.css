@@ -1,0 +1,70 @@
+.titleIcon { width: 1.35em; height: 1.35em; vertical-align: middle; margin-right: .3em; }
+.filters { display: flex; flex-wrap: wrap; gap: .5rem; margin-bottom: 1.1rem; }
+.filters button {
+  padding: .45rem .8rem;
+  border: 1px solid var(--bs-border-color);
+  border-radius: .55rem;
+  background: var(--bs-body-bg);
+  color: var(--bs-body-color);
+  font-weight: 650;
+}
+.filters button[aria-pressed="true"] { border-color: var(--bs-primary); background: var(--bs-primary); color: #fff; }
+.timeline { display: grid; gap: .55rem; }
+.entry { border: 1px solid var(--bs-border-color); border-radius: .75rem; background: var(--bs-body-bg); }
+.entry summary {
+  display: grid;
+  grid-template-columns: minmax(0, 1.5fr) minmax(0, .8fr) max-content 1.2rem;
+  align-items: center;
+  gap: .8rem;
+  padding: .85rem;
+  cursor: pointer;
+  list-style: none;
+}
+.entry summary::-webkit-details-marker { display: none; }
+.entry summary:focus-visible { outline: 2px solid var(--bs-primary); border-radius: .7rem; }
+.action { display: flex; gap: .55rem; align-items: center; flex-wrap: wrap; }
+.area { font-size: .75rem; font-weight: 700; padding: .2rem .48rem; border-radius: .38rem; background: var(--bs-info-bg-subtle); color: var(--bs-info-text-emphasis); }
+.area[data-area="INVENTORY"] { background: var(--bs-success-bg-subtle); color: var(--bs-success-text-emphasis); }
+.area[data-area="CASH"] { background: var(--bs-warning-bg-subtle); color: var(--bs-warning-text-emphasis); }
+.subtle, .timezone { font-size: .82rem; color: var(--bs-secondary-color); }
+.actor { overflow-wrap: anywhere; }
+.entry[open] .chevron { transform: rotate(180deg); }
+.detail { padding: .85rem; border-top: 1px solid var(--bs-border-color); }
+.reason { margin: 0 0 .65rem; overflow-wrap: anywhere; }
+.changes { display: grid; gap: .35rem; margin: 0; }
+.change { display: grid; grid-template-columns: minmax(7rem, .65fr) 1fr 1fr; gap: .7rem; background: var(--bs-tertiary-bg); padding: .55rem .65rem; border-radius: .42rem; }
+.change dd { margin: 0; overflow-wrap: anywhere; white-space: pre-wrap; }
+.change small { display: block; color: var(--bs-secondary-color); }
+.more { margin-top: 1rem; text-align: center; }
+.timezone { margin: .9rem 0 0; }
+.empty { margin: 0; padding: 1rem; border: 1px dashed var(--bs-border-color); border-radius: .7rem; }
+@media (max-width: 670px) {
+  .entry summary { grid-template-columns: 1fr auto; gap: .35rem .5rem; }
+  .action { grid-column: 1 / -1; padding-right: 1.5rem; }
+  .chevron { grid-area: 1 / 2; }
+  .actor { font-size: .83rem; }
+  .change { grid-template-columns: 1fr 1fr; }
+  .change dt { grid-column: 1 / -1; }
+}
+.dateFilters {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(8rem, 1fr)) minmax(12rem, 1.5fr) auto;
+  align-items: end;
+  gap: .65rem;
+  margin: 0 0 1rem;
+}
+.dateFilters label { display: grid; gap: .3rem; min-width: 0; font-size: .85rem; font-weight: 650; }
+.dateFilters input, .dateFilters select {
+  width: 100%;
+  min-height: 2.4rem;
+  border: 1px solid var(--bs-border-color);
+  border-radius: .55rem;
+  padding: .4rem .55rem;
+  color: var(--bs-body-color);
+  background: var(--bs-body-bg);
+}
+.filterActions { display: flex; flex-wrap: wrap; gap: .4rem; }
+@media (max-width: 960px) { .dateFilters { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 490px) {
+  .dateFilters > :nth-child(3), .filterActions { grid-column: 1 / -1; }
+}

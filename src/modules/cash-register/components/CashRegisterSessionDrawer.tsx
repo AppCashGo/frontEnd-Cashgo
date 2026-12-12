@@ -380,6 +380,7 @@ export function CashRegisterSessionDrawer({
   const [successMessage, setSuccessMessage] = useState("");
   const managementFormId = useId();
   const [closingStep, setClosingStep] = useState<"form" | "review">("form");
+  const [closingSessionId, setClosingSessionId] = useState<string>();
   const [expandedPaymentMethod, setExpandedPaymentMethod] =
     useState<CashRegisterPaymentMethod>("CASH");
   const [openingBalances, setOpeningBalances] = useState<MethodAmounts>(() =>
@@ -556,6 +557,7 @@ export function CashRegisterSessionDrawer({
 
     try {
       await onManualEntry({
+        cashRegisterId: currentSession?.id,
         type: entryType,
         amount,
         reason: entryReason.trim(),
@@ -595,6 +597,7 @@ export function CashRegisterSessionDrawer({
 
     try {
       await onTransfer({
+        cashRegisterId: currentSession?.id,
         fromMethod: transferFrom,
         toMethod: transferTo,
         amount: parseAmountInput(transferAmount),
@@ -627,6 +630,7 @@ export function CashRegisterSessionDrawer({
 
     try {
       await onReserveTransfer({
+        cashRegisterId: currentSession?.id,
         method: reserveTransferMethod,
         direction: reserveTransferDirection,
         amount,
@@ -678,6 +682,7 @@ export function CashRegisterSessionDrawer({
 
   function handleCloseCountRequest() {
     setErrorMessage(null);
+    if (!currentSession) return;
     const invalid = paymentMethodsOrder.find(({ method }) =>
       !isValidClosingBalance(closingBalances[method]),
     );
@@ -688,6 +693,7 @@ export function CashRegisterSessionDrawer({
       return;
     }
     setClosingBalanceEdits(closingBalances);
+    setClosingSessionId(currentSession.id);
     setClosingStep("review");
     setExpandedPaymentMethod("CASH");
   }
@@ -702,6 +708,7 @@ export function CashRegisterSessionDrawer({
 
     try {
       const closedSession = await onCloseSession({
+        cashRegisterId: closingSessionId,
         closingAmount: closingAmountValue,
         closingBalances: paymentMethodsOrder.map(({ method }) => ({
           method,

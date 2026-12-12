@@ -1,0 +1,35 @@
+[
+  {
+    "id": "ventas",
+    "title": "Cobra una venta en efectivo",
+    "description": "Vende un café de $8.000, calcula el cambio y confirma el comprobante.",
+    "steps": [
+      { "title": "Encuentra el producto", "value": "$8.000 por unidad", "body": "En el punto de venta, busca Café de origen por nombre o código. En este ejemplo el producto cuesta ocho mil pesos y hay seis unidades disponibles." },
+      { "title": "Revisa la canasta", "value": "1 café · $8.000", "body": "Agrega una unidad y revisa la canasta. Confirma que la cantidad sea uno y que el total sea ocho mil pesos. Selecciona Ir al cobro." },
+      { "title": "Calcula el cambio", "value": "$10.000 − $8.000 = $2.000", "body": "Elige efectivo y escribe que el cliente entrega diez mil pesos. CashGo calcula dos mil pesos de cambio. Revisa el valor y presiona Confirmar." },
+      { "title": "Verifica la venta", "value": "Venta registrada", "body": "La confirmación muestra el total y el número de la venta. Puedes descargar el comprobante. Al guardar, la venta queda registrada y el inventario baja de seis a cinco unidades." }
+    ]
+  },
+  {
+    "id": "inventario",
+    "title": "Corrige una diferencia de inventario",
+    "description": "Compara lo registrado con lo que hay en estantería y deja constancia del ajuste.",
+    "steps": [
+      { "title": "Compara las existencias", "value": "5 en sistema · 4 en estantería", "body": "Después de vender el café quedan cinco unidades registradas. Al contar físicamente encontramos cuatro. En Inventario, selecciona Ajustar inventario." },
+      { "title": "Indica el saldo real", "value": "Stock final: 4", "body": "Selecciona Café de origen y el tipo de movimiento Ajustar stock. Escribe cuatro en Stock final. Este campo pide el total contado, así que ingresamos cuatro unidades." },
+      { "title": "Registra el motivo", "value": "Motivo: conteo físico", "body": "Escribe el motivo, por ejemplo, conteo físico de estantería. Revisa el producto y la cantidad. Selecciona Guardar ajuste para dejar constancia de la diferencia." },
+      { "title": "Comprueba el nuevo saldo", "value": "5 → 4 unidades", "body": "El inventario conserva cuatro unidades disponibles. Si necesitas explicar la diferencia más adelante, abre el historial de movimientos y consulta la nota que registraste." }
+    ]
+  },
+  {
+    "id": "movimientos",
+    "title": "Haz un arqueo y cierra caja",
+    "description": "Suma el fondo inicial y la venta en efectivo, cuenta el dinero y revisa la diferencia.",
+    "steps": [
+      { "title": "Revisa el efectivo esperado", "value": "$30.000 + $8.000 = $38.000", "body": "El turno empezó con treinta mil pesos. La venta dejó ocho mil pesos en efectivo, después de entregar el cambio. La caja espera treinta y ocho mil. Selecciona Cerrar caja." },
+      { "title": "Cuenta el efectivo", "value": "Efectivo contado: $38.000", "body": "Cuenta el dinero que realmente tienes en la caja y escríbelo en Efectivo. En este ejemplo contamos treinta y ocho mil pesos. Luego selecciona Revisar arqueo." },
+      { "title": "Compara los saldos", "value": "Diferencia: $0", "body": "El arqueo compara el valor esperado con lo que ingresaste. Aquí ambos son treinta y ocho mil pesos, así que la diferencia es cero. Si aparece una diferencia, revisa el conteo antes de confirmar." },
+      { "title": "Confirma el cierre", "value": "Turno cerrado", "body": "Confirma el cierre para terminar el turno. CashGo conserva el resultado para consultarlo en Cierres de caja. Un turno nuevo inicia con su propio fondo inicial." }
+    ]
+  }
+]

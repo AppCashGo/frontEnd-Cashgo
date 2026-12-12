@@ -40,7 +40,7 @@ type ExpenseFormPanelProps = {
   isOpen: boolean
   isSubmitting: boolean
   onClose: () => void
-  onOpenInventoryPurchase: () => void
+  onOpenInventoryPurchase?: () => void
   onSubmit: (input: ExpenseMutationInput) => Promise<void>
 }
 
@@ -187,7 +187,7 @@ export function ExpenseFormPanel({
                 proveedor y descontar de caja el valor realmente pagado.
               </small>
             </span>
-            <AppButton
+            {onOpenInventoryPurchase ? (<AppButton
               size="sm"
               startIcon={<PackagePlus aria-hidden="true" />}
               variant="success"
@@ -197,7 +197,7 @@ export function ExpenseFormPanel({
               }}
             >
               Registrar compra de mercancía
-            </AppButton>
+            </AppButton>) : null}
           </div>
         ) : null}
 

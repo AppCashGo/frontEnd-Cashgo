@@ -63,6 +63,8 @@ import {
 import { useSaleCart } from '@/modules/sales/hooks/use-sale-cart'
 import { SalesHistoryDrawer } from '@/modules/sales/components/SalesHistoryDrawer'
 import { SalesBusinessMark, SalesPaymentIcon, SalesProductPhoto } from '@/modules/sales/components/SalesVisuals'
+import { PreinvoicePreview } from '@/modules/sales/components/PreinvoicePreview'
+import type { PreinvoiceDocument } from '@/modules/sales/utils/preinvoice-document'
 import { CheckoutInvoiceOption } from '@/modules/sales/components/CheckoutInvoiceOption'
 import { getCheckoutInvoiceIssue, useCheckoutInvoice, type CheckoutInvoiceProgress } from '@/modules/sales/hooks/use-checkout-invoice'
 import { SaleCompletionActions } from '@/modules/sales/components/SaleCompletionActions'
@@ -529,20 +531,6 @@ function formatEditableNumber(value: number) {
   }
 
   return value.toFixed(2).replace(/\.?0+$/, '')
-}
-
-function escapeReceiptHtml(value: string | number) {
-  return String(value).replace(/[&<>"']/g, (character) => {
-    const replacements: Record<string, string> = {
-      '&': '&amp;',
-      '<': '&lt;',
-      '>': '&gt;',
-      '"': '&quot;',
-      "'": '&#39;',
-    }
-
-    return replacements[character] ?? character
-  })
 }
 
 function getPaymentSplitNumber(option: PaymentSplitOption) {
@@ -1197,6 +1185,7 @@ export function RetailSalesWorkspace() {
     createCatalogPaymentSplits(1, 0),
   )
   const [receiptNote, setReceiptNote] = useState('')
+  const [preinvoice, setPreinvoice] = useState<PreinvoiceDocument | null>(null)
   const [isQuickSaleDrawerOpen, setQuickSaleDrawerOpen] = useState(false)
   const [quickCustomerTarget, setQuickCustomerTarget] =
     useState<QuickCustomerTarget | null>(null)
@@ -1354,7 +1343,7 @@ export function RetailSalesWorkspace() {
     isBarcodeScannerOpen || selectedVariantEntry || isCashRegisterDrawerOpen ||
     isSalesHistoryOpen || isHeldSalesOpen || isHoldSaleModalOpen || isSortDrawerOpen ||
     quickCustomerTarget || isQuickSaleDrawerOpen || isQuickExpenseDrawerOpen ||
-    isChangeModalOpen || completedSale,
+    isChangeModalOpen || completedSale || preinvoice,
   )
 
   const handleBarcodeScan = useCallback(
@@ -1710,7 +1699,7 @@ export function RetailSalesWorkspace() {
   }, [paymentOption, selectedPaymentSplitCount, settlement, totalAmount])
 
   const checkoutInvoiceIssue = getCheckoutInvoiceIssue(
-    checkoutInvoice.mode,
+    checkoutInvoice.availabilityStatus,
     isOnline,
     customers.find((customer) => customer.id === selectedCustomerId),
   ) ?? (settlement !== 'PAID' || usesSplitPayments || !['CASH', 'TRANSFER'].includes(paymentOption)
@@ -1924,224 +1913,56 @@ export function RetailSalesWorkspace() {
     }
   }
 
-  function handlePrintCurrentOrder() {
-    if (cartItems.length === 0 || totalAmount <= 0) {
-      markCheckoutError('Agrega productos antes de imprimir la prefactura.')
-      return
+  function openPreinvoice() {
+    if (!cartItems.length || totalAmount <= 0) return
+
+    const settings = businessSettingsQuery.data
+    const customer = customers.find((entry) => entry.id === selectedCustomerId)
+    const payment: PreinvoiceDocument['payment'] = []
+
+    if (settlement === 'CREDIT') {
+      payment.push({ label: creditInitialPayment > 0 ? 'Venta a crédito' : 'A crédito, sin abono inicial' })
+      if (creditInitialPayment > 0) {
+        for (const row of creditPaymentRows.filter((entry) => entry.amount > 0)) {
+          payment.push({ label: `Abono inicial (${getPaymentOptionLabel(row.paymentOption)})`, amount: row.amount })
+        }
+        payment.push({ label: 'Total abonado', amount: creditInitialPayment })
+      }
+      payment.push({ label: 'Saldo pendiente', amount: creditPendingBalance })
+    } else if (usesSplitPayments) {
+      for (const row of splitPaymentRows) {
+        payment.push({ label: getPaymentOptionLabel(row.paymentOption), amount: parseAmountInput(row.amountInput) })
+      }
+    } else {
+      payment.push({ label: getPaymentOptionLabel(paymentOption), amount: totalAmount })
     }
 
-    const printWindow = window.open('', '_blank', 'width=420,height=720')
-
-    if (!printWindow) {
-      markCheckoutError('No pudimos abrir la ventana de impresión.')
-      return
-    }
-
-    const selectedCustomer = customers.find(
-      (customer) => customer.id === selectedCustomerId,
-    )
-    const customerName = selectedCustomer?.name ?? 'Consumidor final'
-    const businessName =
-      businessSettingsQuery.data?.legalName ??
-      businessSettingsQuery.data?.businessName ??
-      'Cashgo'
-    const businessLogoUrl = resolveApiAssetUrl(businessSettingsQuery.data?.logoUrl)
-    const printTicketWidth =
-      businessSettingsQuery.data?.printTicketWidth === '58mm' ? '58mm' : '80mm'
-    const printShowLogo = businessSettingsQuery.data?.printShowLogo ?? true
-    const printShowTaxDetail =
-      businessSettingsQuery.data?.printShowTaxDetail ?? true
-    const printFooterMessage =
-      businessSettingsQuery.data?.printFooterMessage?.trim() ||
-      'Gracias por tu compra.'
-    const brandMarkup = printShowLogo
-      ? businessLogoUrl
-        ? `<img class="brand-logo" src="${escapeReceiptHtml(businessLogoUrl)}" alt="${escapeReceiptHtml(businessName)}" />`
-        : `<span class="brand-fallback">${escapeReceiptHtml(businessName.slice(0, 1).toUpperCase())}</span>`
-      : ''
-    const paymentRows =
-      settlement === 'CREDIT'
-        ? creditInitialPayment > 0
-          ? `${creditPaymentRows
-              .filter((payment) => payment.amount > 0)
-              .map(
-                (payment) =>
-                  `<p><strong>Abono inicial (${escapeReceiptHtml(getPaymentOptionLabel(payment.paymentOption))}):</strong> ${escapeReceiptHtml(formatCurrency(payment.amount))}</p>`,
-              )
-              .join('')}<p><strong>Total abonado:</strong> ${escapeReceiptHtml(formatCurrency(creditInitialPayment))}</p><p><strong>Saldo pendiente:</strong> ${escapeReceiptHtml(formatCurrency(creditPendingBalance))}</p>`
-          : '<p><strong>Estado:</strong> A crédito, sin abono inicial</p>'
-        : usesSplitPayments
-          ? splitPaymentRows
-              .map(
-                (paymentSplit) =>
-                  `<p>${escapeReceiptHtml(getPaymentOptionLabel(paymentSplit.paymentOption))}: ${escapeReceiptHtml(formatCurrency(parseAmountInput(paymentSplit.amountInput)))}</p>`,
-              )
-              .join('')
-          : `<p>${escapeReceiptHtml(getPaymentOptionLabel(paymentOption))}: ${escapeReceiptHtml(formatCurrency(totalAmount))}</p>`
-    const itemRows = cartItems
-      .map((item) => {
-        const lineTotal = item.unitPrice * item.quantity
-
-        return `
-          <tr>
-            <td>
-              <strong>${escapeReceiptHtml(item.product.name)}</strong>
-              <span>${escapeReceiptHtml(item.quantity)} x ${escapeReceiptHtml(formatCurrency(item.unitPrice))}</span>
-            </td>
-            <td>${escapeReceiptHtml(formatCurrency(lineTotal))}</td>
-          </tr>
-        `
-      })
-      .join('')
-
-    printWindow.document.write(`
-      <!doctype html>
-      <html lang="es">
-        <head>
-          <meta charset="utf-8" />
-          <title>Prefactura</title>
-          <style>
-            @page {
-              size: ${printTicketWidth} auto;
-              margin: 0;
-            }
-            body {
-              margin: 0;
-              padding: 24px;
-              color: #172331;
-              font-family: Arial, sans-serif;
-            }
-            h1 {
-              margin: 0 0 8px;
-              font-size: 24px;
-            }
-            .brand {
-              display: flex;
-              align-items: center;
-              gap: 12px;
-              margin-bottom: 18px;
-            }
-            .brand-logo,
-            .brand-fallback {
-              width: 48px;
-              height: 48px;
-              border: 1px solid #d8e0ea;
-              border-radius: 12px;
-              background: #fff;
-            }
-            .brand-logo {
-              object-fit: contain;
-            }
-            .brand-fallback {
-              display: inline-flex;
-              align-items: center;
-              justify-content: center;
-              color: #fff;
-              background: #172331;
-              font-weight: 800;
-            }
-            .brand-name {
-              margin: 0;
-              color: #607089;
-              font-weight: 700;
-            }
-            p {
-              margin: 4px 0;
-            }
-            table {
-              width: 100%;
-              margin: 20px 0;
-              border-collapse: collapse;
-            }
-            td {
-              padding: 10px 0;
-              border-bottom: 1px solid #d8e0ea;
-              vertical-align: top;
-            }
-            td:last-child {
-              text-align: right;
-              font-weight: 700;
-            }
-            span {
-              display: block;
-              margin-top: 4px;
-              color: #607089;
-              font-size: 13px;
-            }
-            .summary {
-              margin-top: 18px;
-              padding-top: 14px;
-              border-top: 2px solid #172331;
-            }
-            .summary-row {
-              display: flex;
-              justify-content: space-between;
-              gap: 16px;
-              margin: 8px 0;
-            }
-            .total {
-              font-size: 20px;
-              font-weight: 800;
-            }
-          </style>
-        </head>
-        <body>
-          ${
-            printShowLogo
-              ? `<header class="brand">
-                  ${brandMarkup}
-                  <div>
-                    <h1>Prefactura</h1>
-                    <p class="brand-name">${escapeReceiptHtml(businessName)}</p>
-                  </div>
-                </header>`
-              : '<h1>Prefactura</h1>'
-          }
-          <p><strong>Fecha:</strong> ${escapeReceiptHtml(saleDate)}</p>
-          <p><strong>Cliente:</strong> ${escapeReceiptHtml(customerName)}</p>
-          <table>
-            <tbody>${itemRows}</tbody>
-          </table>
-          <div class="summary">
-            <div class="summary-row">
-              <span>Subtotal</span>
-              <strong>${escapeReceiptHtml(formatCurrency(cartFinancials.grossSubtotal))}</strong>
-            </div>
-            <div class="summary-row">
-              <span>Descuento</span>
-              <strong>${escapeReceiptHtml(formatCurrency(discountTotal))}</strong>
-            </div>
-            ${
-              printShowTaxDetail
-                ? `<div class="summary-row">
-                    <span>Impuestos</span>
-                    <strong>${escapeReceiptHtml(formatCurrency(cartFinancials.totalTaxes))}</strong>
-                  </div>`
-                : ''
-            }
-            <div class="summary-row total">
-              <span>Total</span>
-              <strong>${escapeReceiptHtml(formatCurrency(totalAmount))}</strong>
-            </div>
-          </div>
-          <section>
-            <h2>Pago</h2>
-            ${paymentRows}
-          </section>
-          ${
-            receiptNote.trim().length > 0
-              ? `<p><strong>Nota:</strong> ${escapeReceiptHtml(receiptNote)}</p>`
-              : ''
-          }
-          <p>${escapeReceiptHtml(printFooterMessage)}</p>
-        </body>
-      </html>
-    `)
-    printWindow.document.close()
-    printWindow.focus()
-    window.setTimeout(() => {
-      printWindow.print()
-    }, 200)
+    setPreinvoice({
+      businessName: settings?.businessName?.trim() || activeBusiness?.businessName || 'CashGo',
+      legalName: settings?.legalName?.trim(),
+      logoUrl: resolveApiAssetUrl(settings?.logoUrl ?? activeBusiness?.logoUrl),
+      showLogo: settings?.printShowLogo ?? true,
+      contact: [
+        settings?.taxId,
+        [settings?.address, settings?.city].filter(Boolean).join(' · '),
+        [settings?.phone, settings?.email].filter(Boolean).join(' · '),
+      ].filter((value): value is string => Boolean(value)),
+      date: saleDate,
+      customer: customer?.name ?? 'Consumidor final',
+      items: cartItems.map((item) => ({
+        name: item.product.name,
+        quantity: item.quantity,
+        unitPrice: item.unitPrice,
+      })),
+      subtotal: cartFinancials.grossSubtotal,
+      discount: cartFinancials.discountTotal,
+      taxes: settings?.printShowTaxDetail === false ? null : cartFinancials.totalTaxes,
+      total: totalAmount,
+      payment,
+      note: receiptNote.trim(),
+      footer: settings?.printFooterMessage?.trim() || 'Gracias por tu compra.',
+      ticketWidth: settings?.printTicketWidth === '58mm' ? '58mm' : '80mm',
+    })
   }
 
   async function handleCatalogSaleSubmit() {
@@ -2837,7 +2658,6 @@ export function RetailSalesWorkspace() {
                   aria-keyshortcuts="F2"
                   aria-label="Buscar o escanear código"
                   className={retailStyles.input}
-                  data-barcode-scanner="true"
                   id="retail-sale-search"
                   placeholder="Producto, SKU o código"
                   ref={searchRef}
@@ -2846,11 +2666,12 @@ export function RetailSalesWorkspace() {
                   onChange={(event) => setSearchValue(event.target.value)}
                   onKeyDown={(event) => {
                     if (event.key !== 'Enter' || event.defaultPrevented || event.nativeEvent.isComposing) return
-                    const query = searchValue.trim()
+                    const query = event.currentTarget.value.trim()
                     if (!query) return
                     const barcode = normalizeBarcode(query)
                     if (products.some((product) => normalizeBarcode(product.barcode ?? '') === barcode) ||
                         /^\d{4,}$/.test(barcode)) {
+                      event.preventDefault()
                       handleBarcodeScan(barcode)
                     } else if (deferredSearchValue === query.toLowerCase() && catalogEntries.length === 1) {
                       const [entry] = catalogEntries
@@ -3519,6 +3340,7 @@ export function RetailSalesWorkspace() {
                         checked={invoiceSelected}
                         isSubmitting={createSaleMutation.isPending}
                         reason={checkoutInvoiceIssue}
+                        onRetry={isOnline && checkoutInvoice.availabilityStatus === 'error' ? checkoutInvoice.retryAvailability : undefined}
                         onChange={checkoutInvoice.select}
                       />
 
@@ -3638,8 +3460,9 @@ export function RetailSalesWorkspace() {
                       aria-label="Imprimir prefactura"
                       className={styles.footerUtilityButton}
                       disabled={cartItems.length === 0 || totalAmount <= 0}
+                      title="Ver prefactura"
                       type="button"
-                      onClick={handlePrintCurrentOrder}
+                      onClick={openPreinvoice}
                     >
                       <PrinterIcon />
                     </button>
@@ -3738,6 +3561,8 @@ export function RetailSalesWorkspace() {
         onClose={() => setCashRegisterDrawerOpen(false)}
         onOpened={resumePendingCashIntent}
       />
+
+      {preinvoice ? <PreinvoicePreview data={preinvoice} onClose={() => setPreinvoice(null)} /> : null}
 
       <QuickCreateCustomerDrawer
         key={activeBusiness?.id}

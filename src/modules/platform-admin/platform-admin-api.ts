@@ -9,7 +9,7 @@ export const planModules = {
   billing: "Facturación",
   quotes: "Cotizaciones",
   reports: "Estadísticas",
-  deliveries: "Domicilios y catálogo público",
+  deliveries: "Compras y domicilios del catálogo",
   assistant: "Asistente CashGo",
 } as const;
 
@@ -32,6 +32,7 @@ export type PlatformBusiness = {
   _count: { memberships: number };
   platformSettings: (CommercialSettings & { managed: boolean }) | null;
   electronicBillingEnabled?: boolean;
+  catalogWebsiteAiEnabled?: boolean;
   ownerInvitations: Array<{ email: string; expiresAt: string; acceptedAt: string | null }>;
 };
 
@@ -43,13 +44,26 @@ export type PlatformBusinessChange = {
   createdAt: string;
 };
 
-export function usePlatformAccess() {
+type PlatformSession = { id: string; expiresAt: string };
+type PlatformAccess = { allowed: false } | {
+  allowed: true;
+  mfa: 'setup' | 'required';
+} | {
+  allowed: true;
+  mfa: 'verified';
+  session: PlatformSession;
+};
+
+function platformOptions() {
+  return { accessToken: getAuthAccessToken(), withCredentials: true };
+}
+
+export function usePlatformAccess(monitor = false) {
   const userId = useAuthSessionStore((state) => state.user?.id);
   return useQuery({
     queryKey: ["platform-access", userId],
-    queryFn: () => getJson<{ allowed: boolean }>("/platform-admin/access", {
-      accessToken: getAuthAccessToken(),
-    }),
+    queryFn: () => getJson<PlatformAccess>("/platform-admin/access", platformOptions()),
+    refetchInterval: monitor ? 10_000 : false,
     enabled: Boolean(userId),
     retry: false,
   });
@@ -57,7 +71,7 @@ export function usePlatformAccess() {
 
 export function listPlatformBusinesses() {
   return getJson<PlatformBusiness[]>("/platform-admin/businesses", {
-    accessToken: getAuthAccessToken(),
+    ...platformOptions(),
   });
 }
 
@@ -83,20 +97,28 @@ export function listAssistantUsage({ from, to, businessId, feature }: AssistantU
     totals: AssistantUsageTotals;
     rows: Array<AssistantUsageTotals & { businessId: number; businessName: string; feature: AssistantUsageFeature }>;
     businesses: Array<{ id: number; businessName: string }>;
-  }>(`/platform-admin/assistant-usage?${params}`, { accessToken: getAuthAccessToken() });
+  }>(`/platform-admin/assistant-usage?${params}`, platformOptions());
 }
 
 export function setElectronicBillingPermission(businessId: number, enabled: boolean) {
   return putJson<{ enabled: boolean }, { enabled: boolean }>(
     `/platform-admin/businesses/${businessId}/electronic-billing`,
     { enabled },
-    { accessToken: getAuthAccessToken(), suppressWriteErrorNotification: true },
+    { ...platformOptions(), suppressWriteErrorNotification: true },
+  );
+}
+
+export function setWebsiteAiPermission(businessId: number, enabled: boolean) {
+  return putJson<{ enabled: boolean }, { enabled: boolean }>(
+    `/platform-admin/businesses/${businessId}/website-ai`,
+    { enabled },
+    { ...platformOptions(), suppressWriteErrorNotification: true },
   );
 }
 
 export function listPlatformBusinessChanges(businessId: number) {
   return getJson<PlatformBusinessChange[]>(`/platform-admin/businesses/${businessId}/changes`, {
-    accessToken: getAuthAccessToken(),
+    ...platformOptions(),
   });
 }
 
@@ -105,7 +127,7 @@ export function savePlatformBusiness(businessId: number, settings: CommercialSet
   return putJson<NonNullable<PlatformBusiness["platformSettings"]>, CommercialSettings>(`/platform-admin/businesses/${businessId}`, {
     planName, status, maxUsers, validUntil, revision, modules,
   }, {
-    accessToken: getAuthAccessToken(),
+    ...platformOptions(),
   });
 }
 
@@ -125,26 +147,75 @@ type CreatePlatformBusiness = CommercialSettings & {
 
 export function createPlatformBusiness(input: CreatePlatformBusiness) {
   return postJson<InvitationDelivery, CreatePlatformBusiness>("/platform-admin/businesses", input, {
-    accessToken: getAuthAccessToken(),
+    ...platformOptions(),
   });
 }
 
 export function renewOwnerInvitation(businessId: number) {
   return postJson<InvitationDelivery, Record<string, never>>(`/platform-admin/businesses/${businessId}/owner-invitation`, {}, {
-    accessToken: getAuthAccessToken(),
+    ...platformOptions(),
   });
 }
 
 export function listPlatformBusinessEmployees(businessId: number) {
   return getJson<Pick<Employee, "id" | "name" | "email" | "role" | "canRemove">[]>(
     `/platform-admin/businesses/${businessId}/employees`,
-    { accessToken: getAuthAccessToken() },
+    platformOptions(),
   );
 }
 
 export function removePlatformBusinessEmployee(businessId: number, employeeId: string) {
   return deleteJson<void>(`/platform-admin/businesses/${businessId}/employees/${employeeId}`, {
-    accessToken: getAuthAccessToken(),
+    ...platformOptions(),
     suppressWriteErrorNotification: true,
   });
+}
+
+export function enrollPlatformMfa(activationCode: string) {
+  return postJson<{ secret: string }, { activationCode: string }>(
+    "/platform-admin/mfa/enroll",
+    { activationCode },
+    { ...platformOptions(), suppressWriteErrorNotification: true },
+  );
+}
+
+export function verifyPlatformMfa(code: string, activationCode?: string) {
+  return postJson<void, { code: string; activationCode?: string }>(
+    "/platform-admin/mfa/verify",
+    { code, activationCode },
+    { ...platformOptions(), suppressWriteErrorNotification: true },
+  );
+}
+
+export function listPlatformSessions() {
+  return getJson<Array<PlatformSession & { createdAt: string }>>(
+    "/platform-admin/sessions", platformOptions(),
+  );
+}
+
+export function revokePlatformSession(id: string) {
+  return deleteJson<void>(`/platform-admin/sessions/${id}`, {
+    ...platformOptions(), suppressWriteErrorNotification: true,
+  });
+}
+
+export const demoWhatsappSourceLabels = {
+  web: "Catálogo web",
+  pdf: "Botón del PDF",
+  qr: "Código QR",
+} as const;
+
+export type DemoWhatsappSource = keyof typeof demoWhatsappSourceLabels;
+export type DemoWhatsappFilters = { from: string; to: string; source: DemoWhatsappSource | "" };
+type DemoWhatsappReport = {
+  totals: Record<DemoWhatsappSource, number>;
+  rows: { date: string | null; source: DemoWhatsappSource; total: number }[];
+};
+
+export function getDemoWhatsappReport(filters: DemoWhatsappFilters) {
+  const params = new URLSearchParams();
+  if (filters.from) params.set("from", filters.from);
+  if (filters.to) params.set("to", filters.to);
+  if (filters.source) params.set("source", filters.source);
+  return getJson<DemoWhatsappReport>(`/platform-admin/demo-whatsapp/report?${params}`, platformOptions());
 }

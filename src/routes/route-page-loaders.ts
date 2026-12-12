@@ -77,6 +77,10 @@ export const routePageLoaders = {
     import("@/modules/money/pages/MoneyPage").then((module) => ({
       default: module.MoneyPage,
     })),
+  operationalAudit: () =>
+    import("@/modules/operational-audit/OperationalAuditPage").then((module) => ({
+      default: module.OperationalAuditPage,
+    })),
   reports: () =>
     import("@/modules/reports/pages/ReportsPage").then((module) => ({
       default: module.ReportsPage,

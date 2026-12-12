@@ -170,7 +170,7 @@ function StandardSalesPage() {
   const currentCashRegisterSession = currentCashRegisterQuery.data ?? null
 
   const checkoutInvoiceIssue = getCheckoutInvoiceIssue(
-    checkoutInvoice.mode,
+    checkoutInvoice.availabilityStatus,
     isOnline,
     customersQuery.data?.find((customer) => customer.id === selectedCustomerId),
   ) ?? (pendingBalance > 0 || !['CASH', 'TRANSFER'].includes(paymentMethod)
@@ -455,6 +455,7 @@ function StandardSalesPage() {
               checked={invoiceSelected}
               isSubmitting={createSaleMutation.isPending}
               reason={checkoutInvoiceIssue}
+              onRetry={isOnline && checkoutInvoice.availabilityStatus === 'error' ? checkoutInvoice.retryAvailability : undefined}
               onChange={checkoutInvoice.select}
             />
           }

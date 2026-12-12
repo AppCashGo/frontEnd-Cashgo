@@ -14,6 +14,11 @@ import { RouteErrorBoundary } from "@/shared/components/states/RouteErrorBoundar
 import { routePageLoaders } from "@/routes/route-page-loaders";
 
 const AuthPage = lazy(routePageLoaders.auth);
+const ProductCatalogPage = lazy(() =>
+  import("@/modules/product-catalog/ProductCatalogPage").then((module) => ({
+    default: module.ProductCatalogPage,
+  })),
+);
 const PlatformAdminPage = lazy(() =>
   import("@/modules/platform-admin/PlatformAdminPage").then((module) => ({
     default: module.PlatformAdminPage,
@@ -52,6 +57,7 @@ const CreateQuotationPage = lazy(routePageLoaders.createQuote);
 const PublicQuotationPage = lazy(routePageLoaders.publicQuote);
 const PublicCatalogPage = lazy(routePageLoaders.publicCatalog);
 const MoneyPage = lazy(routePageLoaders.money);
+const OperationalAuditPage = lazy(routePageLoaders.operationalAudit);
 const ReportsPage = lazy(routePageLoaders.reports);
 const SettingsPage = lazy(routePageLoaders.settings);
 const HelpCenterPage = lazy(routePageLoaders.help);
@@ -107,6 +113,15 @@ export const appRouter = createBrowserRouter([
     path: routePaths.ownerInvitation,
     errorElement: <RouteErrorBoundary />,
     element: withRouteSuspense(<OwnerInvitationPage />, "Cargando invitación", "Verificando acceso de propietario."),
+  },
+  {
+    path: routePaths.productCatalog,
+    errorElement: <RouteErrorBoundary />,
+    element: withRouteSuspense(
+      <ProductCatalogPage />,
+      "Cargando catálogo de CashGo",
+      "Preparando las funciones de la plataforma.",
+    ),
   },
   {
     path: `${routePaths.catalogPublic}/:slug`,
@@ -330,6 +345,15 @@ export const appRouter = createBrowserRouter([
               <MoneyPage />,
               "Cargando mi dinero",
               "Preparando cobros y herramientas financieras.",
+            ),
+          },
+          {
+            path: routeSegments.operationalAudit,
+            element: withModuleRouteSuspense(
+              routeSegments.operationalAudit,
+              <OperationalAuditPage />,
+              "Cargando auditoría",
+              "Consultando cambios del negocio.",
             ),
           },
           {

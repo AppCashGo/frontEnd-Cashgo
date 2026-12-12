@@ -29,7 +29,7 @@ export function PrivateMediaLink({
   const [result, setResult] = useState<{ key: string; url: string | null }>()
   const key = `${businessId}:${userId}:${path}:${attempt}`
   const match = attachmentPath.exec(path)
-  const endpoint = match && match[1] === businessId && accessToken
+  const endpoint = match && match[1] === String(businessId) && accessToken
     ? `/private-media/staff/${match[2]}/${encodeURIComponent(match[3])}`
     : null
   const enabled = endpoint !== null && Boolean(accessToken)

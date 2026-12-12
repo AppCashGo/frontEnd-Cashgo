@@ -10,6 +10,7 @@ import { ApiError } from '@/shared/services/api-client'
 import { getErrorMessage } from '@/shared/utils/get-error-message'
 
 type CheckoutInvoiceMode = 'electronic' | null
+type CheckoutInvoiceAvailability = 'loading' | 'error' | 'disabled' | 'ready'
 
 export type CheckoutInvoiceProgress =
   | { state: 'requesting' }
@@ -17,12 +18,14 @@ export type CheckoutInvoiceProgress =
   | { state: 'problem'; message: string }
 
 export function getCheckoutInvoiceIssue(
-  mode: CheckoutInvoiceMode,
+  availability: CheckoutInvoiceAvailability,
   online: boolean,
   customer: CustomerSummary | undefined,
 ) {
   if (!online) return 'Conéctate a internet para solicitar la factura electrónica.'
-  if (!mode) return 'Emisión desactivada para este negocio.'
+  if (availability === 'loading') return 'Verificando la disponibilidad de facturación electrónica…'
+  if (availability === 'error') return 'No pudimos verificar la facturación electrónica. Puedes reintentar sin perder la venta.'
+  if (availability === 'disabled') return 'Emisión desactivada para este negocio.'
   if (!customer) return 'Selecciona un cliente con documento y correo electrónico.'
   if (customer.documentType?.trim().toUpperCase() === 'NIT') {
     return 'La factura para compradores con NIT requiere clasificación fiscal adicional.'
@@ -42,6 +45,9 @@ export function useCheckoutInvoice(businessId: string, customerId: string) {
   const [selection, setSelection] = useState<{ businessId: string; customerId: string; mode: CheckoutInvoiceMode; checked: boolean } | null>(null)
   const [result, setResult] = useState<{ saleId: string; businessId: string; progress: CheckoutInvoiceProgress } | null>(null)
   const mode: CheckoutInvoiceMode = availability.data?.issuanceEnabled ? 'electronic' : null
+  const availabilityStatus: CheckoutInvoiceAvailability = availability.isPending || availability.isRefetching && availability.isError
+    ? 'loading'
+    : availability.isError ? 'error' : mode ? 'ready' : 'disabled'
   function isSelected(eligible: boolean) {
     if (selection?.businessId === businessId && selection.customerId === customerId &&
       selection.mode === mode) {
@@ -79,5 +85,9 @@ export function useCheckoutInvoice(businessId: string, customerId: string) {
     )
   }
 
-  return { mode, isSelected, select, resetSelection, issue, result: result?.businessId === businessId ? result : null }
+  return {
+    mode, availabilityStatus, isSelected, select, resetSelection, issue,
+    retryAvailability: () => void availability.refetch(),
+    result: result?.businessId === businessId ? result : null,
+  }
 }

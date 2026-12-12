@@ -1,3 +1,13 @@
+.group {
+  display: grid;
+  min-width: 0;
+  gap: 0.5rem;
+}
+
+.group > button {
+  justify-self: start;
+}
+
 .option {
   display: grid;
   grid-template-columns: 1.25rem minmax(0, 1fr) auto;

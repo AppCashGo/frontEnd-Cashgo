@@ -59,7 +59,7 @@ import type {
 } from '@/modules/customers/types/customer'
 import { useAuthSessionStore } from '@/modules/auth/hooks/use-auth-session-store'
 import { getActiveBusinessRole } from '@/modules/auth/utils/get-active-business'
-import { isTeamManagementRole } from '@/shared/constants/user-roles'
+import { canManageCustomerRecords, isTeamManagementRole } from '@/shared/constants/user-roles'
 import { useCurrentCashRegisterQuery } from '@/modules/cash-register/hooks/use-cash-register-query'
 import { CashRegisterFlowDrawer } from '@/modules/cash-register/components/CashRegisterFlowDrawer'
 import { SalesHistoryDrawer } from '@/modules/sales/components/SalesHistoryDrawer'
@@ -179,6 +179,7 @@ export function CustomersPage() {
   const isRetailPreset = navigationPreset === 'retail'
   const user = useAuthSessionStore((state) => state.user)
   const role = getActiveBusinessRole(user)
+  const canManageCustomers = canManageCustomerRecords(role)
   const canOpenCash = isTeamManagementRole(role) || role === 'CASHIER'
   const canRegisterPayment = canOpenCash || role === 'ACCOUNTANT'
   const [quickPaymentCustomerId, setQuickPaymentCustomerId] = useState<string | null>(null)
@@ -423,10 +424,12 @@ export function CustomersPage() {
   }
 
   async function handleSubmitCustomer(input: CustomerMutationInput, avatarFile?: File | null) {
+    const { balance, ...profile } = input
+    const changes = isTeamManagementRole(role) ? { ...profile, balance } : profile
     if (retailDrawerMode === 'edit' && selectedCustomerId) {
       const updatedCustomer = await updateCustomerMutation.mutateAsync({
         customerId: selectedCustomerId,
-        input,
+        input: changes,
       })
 
       if (avatarFile) {
@@ -440,7 +443,7 @@ export function CustomersPage() {
       return
     }
 
-    const createdCustomer = await createCustomerMutation.mutateAsync(input)
+    const createdCustomer = await createCustomerMutation.mutateAsync(changes)
 
     if (avatarFile) {
       await uploadCustomerAvatarMutation.mutateAsync({
@@ -580,14 +583,14 @@ export function CustomersPage() {
                 <Download aria-hidden="true" />
                 {isExporting ? 'Exportando...' : 'Exportar cartera'}
               </button>
-              <button
+              {canManageCustomers ? (<button
                 className={`${retailStyles.buttonDark} ${workspaceVisual.catalogAction} ${workspaceVisual.catalogPrimary}`}
                 type="button"
                 onClick={openCreateCustomer}
               >
                 <UserPlus aria-hidden="true" size={18} />
                 Crear cliente
-              </button>
+              </button>) : null}
             </>
           }
         >
@@ -1013,7 +1016,8 @@ export function CustomersPage() {
                                 >
                                   <Eye aria-hidden="true" />
                                 </CustomerRowAction>
-                                <CustomerRowAction
+                                {canManageCustomers ? (<>
+<CustomerRowAction
                                   label="Editar"
                                   tooltip="Editar cliente"
                                   onClick={() => openEditCustomer(customer.id)}
@@ -1030,6 +1034,7 @@ export function CustomersPage() {
                                 >
                                   <Trash2 aria-hidden="true" />
                                 </CustomerRowAction>
+</>) : null}
                               </div>
                             </td>
                           </tr>
@@ -1090,7 +1095,7 @@ export function CustomersPage() {
             updateReceivableTermsMutation.error
           }
           onClose={closeRetailCustomerDrawer}
-          onModeChange={setRetailDrawerMode}
+          onModeChange={canManageCustomers ? setRetailDrawerMode : undefined}
           onRefresh={() => {
             void customerDetailQuery.refetch()
           }}

@@ -10,6 +10,10 @@ export type InvoiceProduct = {
   unitCost: number | null
   taxRate: number | null
   lineTotal: number | null
+  isPackage?: boolean
+  unitsPerPackage?: number | null
+  sourceKey?: string
+  rememberedProductId?: number
 }
 
 export type PurchaseInvoiceReview = {

@@ -1,3 +1,5 @@
+import { useAuthSessionStore } from '@/modules/auth/hooks/use-auth-session-store'
+import { isTeamManagementRole } from '@/shared/constants/user-roles'
 import { useDeferredValue, useState } from 'react'
 import { InventoryAdjustmentPanel } from '@/modules/inventory/components/InventoryAdjustmentPanel'
 import { InventoryFiltersBar } from '@/modules/inventory/components/InventoryFiltersBar'
@@ -27,6 +29,7 @@ const defaultFilters: InventoryMovementFilters = {
 
 export function InventoryPage() {
   const navigationPreset = useBusinessNavigationPreset()
+  const canManageInventory = useAuthSessionStore((state) => isTeamManagementRole(state.user?.role))
   const isRetailPreset = navigationPreset === 'retail'
   const [filters, setFilters] = useState<InventoryMovementFilters>(defaultFilters)
   const deferredFilters = useDeferredValue(filters)
@@ -154,6 +157,7 @@ export function InventoryPage() {
         </div>
 
         <aside className={styles.secondaryColumn}>
+          {canManageInventory ? (
           <InventoryAdjustmentPanel
             isSubmitting={createInventoryAdjustmentMutation.isPending}
             products={products.filter((product) => product.inventoryBehavior !== 'MADE_TO_ORDER')}
@@ -167,6 +171,7 @@ export function InventoryPage() {
             }
             onSubmit={handleSubmitAdjustment}
           />
+          ) : null}
 
           <InventoryLowStockPanel
             alerts={lowStockAlerts}

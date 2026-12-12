@@ -31,7 +31,7 @@ import retailStyles from '@/shared/components/retail/RetailUI.module.css'
 import { useBusinessNavigationPreset } from '@/shared/hooks/use-business-navigation-preset'
 import { useConfirmDialog } from '@/shared/hooks/use-confirm-dialog'
 import { MetricCard } from '@/shared/components/ui/MetricCard'
-import { isAdminWorkspaceRole, userRoleLabels } from '@/shared/constants/user-roles'
+import { isAdminWorkspaceRole, isTeamManagementRole, userRoleLabels } from '@/shared/constants/user-roles'
 import { SurfaceCard } from '@/shared/components/ui/SurfaceCard'
 import { getErrorMessage } from '@/shared/utils/get-error-message'
 import { joinClassNames } from '@/shared/utils/join-class-names'
@@ -86,6 +86,7 @@ export function EmployeesPage() {
   const navigationPreset = useBusinessNavigationPreset()
   const isRetailPreset = navigationPreset === 'retail'
   const currentUser = useAuthSessionStore((state) => state.user)
+  const canViewTeam = isTeamManagementRole(currentUser?.role)
   const canManageTeam = isAdminWorkspaceRole(currentUser?.role)
   const [searchValue, setSearchValue] = useState('')
   const [roleFilter, setRoleFilter] = useState<Employee['role'] | 'all'>('all')
@@ -96,9 +97,9 @@ export function EmployeesPage() {
   const [isRetailEmployeeDrawerOpen, setRetailEmployeeDrawerOpen] =
     useState(false)
   const deferredSearchValue = useDeferredValue(searchValue.trim().toLowerCase())
-  const employeesQuery = useEmployeesQuery(canManageTeam)
-  const employeeRolesQuery = useEmployeeRolesQuery(canManageTeam)
-  const employeePresetsQuery = useEmployeePermissionPresetsQuery(canManageTeam)
+  const employeesQuery = useEmployeesQuery(canViewTeam)
+  const employeeRolesQuery = useEmployeeRolesQuery(canViewTeam)
+  const employeePresetsQuery = useEmployeePermissionPresetsQuery(canViewTeam)
   const createEmployeeMutation = useCreateEmployeeMutation()
   const updateEmployeeMutation = useUpdateEmployeeMutation()
   const uploadEmployeeAvatarMutation = useUploadEmployeeAvatarMutation()
@@ -120,7 +121,7 @@ export function EmployeesPage() {
     }
   }, [employeesQuery.data, selectedEmployeeId])
 
-  if (!canManageTeam) {
+  if (!canViewTeam) {
     return (
       <div className={styles.page}>
         <SurfaceCard className={styles.restrictedCard}>
@@ -203,7 +204,7 @@ export function EmployeesPage() {
   }
 
   function canRemoveEmployee(employee: Employee) {
-    return employee.canRemove && String(employee.id) !== String(currentUser?.id)
+    return canManageTeam && employee.canRemove && String(employee.id) !== String(currentUser?.id)
   }
 
   async function handleDeleteEmployee(employee: Employee) {
@@ -241,6 +242,7 @@ export function EmployeesPage() {
   }
 
   function startCreateEmployee() {
+    if (!canManageTeam) return
     setSelectedEmployeeId(null)
 
     if (isRetailPreset) {
@@ -249,6 +251,7 @@ export function EmployeesPage() {
   }
 
   function startEditEmployee(employeeId: string) {
+    if (!canManageTeam) return
     setSelectedEmployeeId(employeeId)
 
     if (isRetailPreset) {
@@ -286,7 +289,7 @@ export function EmployeesPage() {
           headerClassName={`${workspaceVisual.hero} ${workspaceVisual.catalogHeader}`}
           title={<WorkspaceBusinessTitle>Empleados</WorkspaceBusinessTitle>}
           meta={<span>Gestiona los accesos y roles de tu equipo.</span>}
-          actions={
+          actions={canManageTeam ? (
             <button
               className={`${retailStyles.buttonDark} ${workspaceVisual.catalogAction} ${workspaceVisual.catalogPrimary}`}
               type="button"
@@ -295,7 +298,7 @@ export function EmployeesPage() {
               <UserPlus aria-hidden="true" size={18} />
               Crear empleado
             </button>
-          }
+          ) : null}
         >
           <section className={styles.retailEmployeesWorkspace} aria-label="Equipo del negocio">
             <div className={styles.teamSummary} role="group" aria-label="Filtrar por estado de acceso">
@@ -390,7 +393,7 @@ export function EmployeesPage() {
                   !employeesQuery.isError &&
                   filteredEmployees.length > 0
                     ? filteredEmployees.map((employee) => {
-                        const canEditEmployee = employee.role !== 'OWNER'
+                        const canEditEmployee = canManageTeam && employee.role !== 'OWNER'
                         const email = employee.email.endsWith('@users.cashgo.local') ? null : employee.email
                         const active = employee.activationStatus === 'ACTIVE'
 
@@ -436,7 +439,7 @@ export function EmployeesPage() {
                                     {employee.canInviteAccess ? 'Gestionar acceso' : 'Editar'}
                                   </button>
                                 ) : null}
-                                {canRemoveEmployee(employee) ? (
+                                {canManageTeam && canRemoveEmployee(employee) ? (
                                   <button
                                     aria-label={`Eliminar a ${employee.name}`}
                                     className={`${styles.retailEditButton} ${styles.retailDeleteButton}`}
@@ -503,7 +506,7 @@ export function EmployeesPage() {
           </div>
 
           <div className={styles.heroActions}>
-            <button
+            {canManageTeam ? (<button
               className={styles.heroButton}
               type="button"
               onClick={() => {
@@ -511,7 +514,7 @@ export function EmployeesPage() {
               }}
             >
               Nuevo empleado
-            </button>
+            </button>) : null}
 
             <button
               className={styles.heroGhostButton}
@@ -579,11 +582,11 @@ export function EmployeesPage() {
               void handleRefresh()
             }}
             onSearchChange={setSearchValue}
-            onSelectEmployee={startEditEmployee}
-            onStartCreate={startCreateEmployee}
+            onSelectEmployee={canManageTeam ? startEditEmployee : undefined}
+            onStartCreate={canManageTeam ? startCreateEmployee : undefined}
           />
 
-          <div className={styles.drawerColumn}>
+          {canManageTeam ? (          <div className={styles.drawerColumn}>
             <EmployeeFormDrawer
               employee={selectedEmployee}
               isSubmitting={isSubmitting}
@@ -592,7 +595,7 @@ export function EmployeesPage() {
               onStartCreate={startCreateEmployee}
               onSubmit={handleSubmitEmployee}
             />
-          </div>
+          </div>) : null}
         </div>
       </div>
     </>

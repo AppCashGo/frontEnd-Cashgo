@@ -42,6 +42,8 @@ import { useCurrentCashRegisterQuery } from "@/modules/cash-register/hooks/use-c
 import { useCustomersQuery } from "@/modules/customers/hooks/use-customers-query";
 import { downloadSaleReturnCreditNote } from "@/modules/sales/services/sales-api";
 import { MetricCard } from "@/shared/components/ui/MetricCard";
+import { AsyncStateBlock } from "@/shared/components/states/AsyncStateBlock";
+import { AppButton } from "@/shared/components/ui/AppButton";
 import { RetailEmptyState } from "@/shared/components/retail/RetailEmptyState";
 import retailStyles from "@/shared/components/retail/RetailUI.module.css";
 import { useAppTranslation } from "@/shared/i18n/use-app-translation";
@@ -140,6 +142,7 @@ export function BillingPage() {
   const collectMutation = useCollectBillingDocumentMutation();
   const user = useAuthSessionStore((state) => state.user);
   const businessId = user?.businessId ?? "";
+  const canCreateInvoice = !!user && user.role !== "ACCOUNTANT";
   const canManageAlegra = user?.role === "OWNER" || user?.role === "ADMIN";
   const alegraConfiguration = useQuery({
     queryKey: ["billing", "alegra", businessId],
@@ -175,16 +178,11 @@ export function BillingPage() {
   const overdueCount = documents.filter(
     (document) => document.paymentStatus === "OVERDUE",
   ).length;
-  const hasError =
-    billingQuery.isError ||
-    billingConfigurationQuery.isError ||
-    customersQuery.isError ||
-    currentCashRegisterQuery.isError;
-  const error =
-    billingQuery.error ??
-    billingConfigurationQuery.error ??
-    customersQuery.error ??
-    currentCashRegisterQuery.error;
+  const showDocuments = billingQuery.isSuccess || documents.length > 0;
+  const failedSupportingQueries = [billingConfigurationQuery, customersQuery, currentCashRegisterQuery]
+    .filter((query) => query.isError);
+  const retryLabel = isEnglish ? "Try again" : "Reintentar";
+  const loadingDocuments = isEnglish ? "Loading billing documents…" : "Cargando comprobantes…";
 
   async function handleDownloadReport() {
     setIsExportingReport(true);
@@ -298,14 +296,14 @@ export function BillingPage() {
             <Download />
             {isExportingReport ? (isEnglish ? "Preparing Excel…" : "Preparando Excel…") : copy.exportButton}
           </button>
-          <button
+          {canCreateInvoice ? (<button
             className={`${retailStyles.buttonDark} ${styles.invoiceButton}`}
             type="button"
             onClick={() => setIsCreateInvoiceOpen(true)}
           >
             <ReceiptText />
             {copy.createButton}
-          </button>
+          </button>) : null}
         </div>
       </section>
 
@@ -314,7 +312,7 @@ export function BillingPage() {
           <section className={styles.billingInsights} aria-labelledby="billing-summary-heading">
             <section className={styles.billingRollup}>
               <h2 id="billing-summary-heading">{isEnglish ? "Billing summary" : "Resumen de facturación"}</h2>
-              <div className={styles.metricsGrid}>
+              {showDocuments ? <div className={styles.metricsGrid}>
                 <MetricCard
                   density="compact"
                   hint={copy.totalBilledHint}
@@ -342,11 +340,15 @@ export function BillingPage() {
                   tone={overdueCount > 0 ? "alert" : "default"}
                   value={overdueCount.toString()}
                 />
-              </div>
+              </div> : (
+                <p className={styles.stateCopy}>
+                  {billingQuery.isFetching ? loadingDocuments : isEnglish ? "Billing totals unavailable." : "Totales de facturación no disponibles."}
+                </p>
+              )}
             </section>
             <section className={styles.billingRollup}>
               <h2>{copy.configureButton}</h2>
-              <dl
+              {configuration ? <dl
                 aria-label={isEnglish ? "Fiscal configuration summary" : "Resumen de configuración fiscal"}
                 className={styles.configurationStrip}
               >
@@ -374,7 +376,13 @@ export function BillingPage() {
                     {configuration?.resolution?.currentNumber ?? "—"}
                   </dd>
                 </div>
-              </dl>
+              </dl> : (
+                <p className={styles.stateCopy}>
+                  {billingConfigurationQuery.isFetching
+                    ? (isEnglish ? "Loading fiscal configuration…" : "Cargando configuración fiscal…")
+                    : (isEnglish ? "Fiscal configuration unavailable." : "Configuración fiscal no disponible.")}
+                </p>
+              )}
             </section>
           </section>
           <div className={styles.billingDocuments}>
@@ -484,9 +492,18 @@ export function BillingPage() {
             </div>
 
             {reportError && <p className={styles.errorBanner} role="alert">{reportError}</p>}
-            {hasError && error ? (
-              <div className={styles.errorBanner}>
-                {error instanceof Error && error.message ? error.message : copy.loadError}
+            {failedSupportingQueries.length > 0 ? (
+              <div className={styles.supportingError}>
+                <span role="alert">
+                  {isEnglish ? "Some billing information could not be loaded." : "No pudimos cargar algunos datos de facturación."}
+                </span>
+                <AppButton
+                  size="sm"
+                  variant="secondary"
+                  onClick={() => void Promise.all(failedSupportingQueries.map((query) => query.refetch()))}
+                >
+                  {isEnglish ? "Retry additional data" : "Reintentar datos adicionales"}
+                </AppButton>
               </div>
             ) : null}
 
@@ -496,8 +513,29 @@ export function BillingPage() {
                   <h3 className={retailStyles.tableTitle}>{copy.tableTitle}</h3>
                 </div>
 
-                <div className={retailStyles.tableScroller}>
-                  <table className={`${retailStyles.table} ${styles.documentsTable}`}>
+                {billingQuery.isFetching ? (
+                  <div role="status" className={styles.historyFeedback}>
+                    {showDocuments ? (isEnglish ? "Updating billing documents…" : "Actualizando comprobantes…")
+                      : <AsyncStateBlock title={loadingDocuments} tone="loading" variant="inline" />}
+                  </div>
+                ) : billingQuery.isError ? (
+                  <div className={styles.historyFeedback}>
+                    <div role="alert">
+                      <AsyncStateBlock
+                        title={copy.loadError}
+                        description={showDocuments
+                          ? (isEnglish ? "Showing the last result for these filters." : "Mostramos la última consulta para estos filtros.")
+                          : undefined}
+                        tone="error"
+                        variant="inline"
+                      />
+                    </div>
+                    <AppButton variant="secondary" onClick={() => void billingQuery.refetch()}>{retryLabel}</AppButton>
+                  </div>
+                ) : null}
+
+                {showDocuments ? <div className={retailStyles.tableScroller}>
+                  <table className={`${retailStyles.table} ${styles.documentsTable}`} aria-busy={billingQuery.isFetching}>
                     <thead>
                       <tr>
                         <th scope="col">{copy.columns.document}</th>
@@ -605,7 +643,7 @@ export function BillingPage() {
                       )}
                     </tbody>
                   </table>
-                </div>
+                </div> : null}
               </div>
             </section>
           </div>
@@ -617,7 +655,7 @@ export function BillingPage() {
         initialSaleSearch={saleForInvoice}
         canIssueWithAlanube={canManageAlegra && alanubeConfiguration.data?.issuanceEnabled === true}
         canIssueWithAlegra={canManageAlegra && alegraConfiguration.data?.issuanceEnabled === true}
-        isOpen={isCreateInvoiceOpen || Boolean(saleForInvoice)}
+        isOpen={canCreateInvoice && (isCreateInvoiceOpen || Boolean(saleForInvoice))}
         isSubmitting={createInvoiceMutation.isPending}
         languageCode={languageCode}
         onClose={closeCreateInvoice}

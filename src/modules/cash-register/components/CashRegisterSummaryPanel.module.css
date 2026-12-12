@@ -294,16 +294,32 @@
 }
 
 .collectionItem {
-  display: flex;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, auto) auto;
   align-items: flex-start;
   justify-content: space-between;
   gap: 0.75rem;
   padding: 0.65rem 0.75rem;
+  cursor: pointer;
+  list-style: none;
+}
+
+.collectionItem::-webkit-details-marker {
+  display: none;
+}
+
+.collectionItem:focus-visible {
+  outline: 2px solid var(--metric-ink);
+  outline-offset: -2px;
+}
+
+.collection[open] .collectionItem .chevron {
+  transform: rotate(180deg);
 }
 
 .collectionGroup + .collectionGroup,
-.collectionGroup + .collectionItem,
-.collectionItem + .collectionItem {
+.collectionGroup + .collection,
+.collection + .collection {
   border-top: 1px solid #dceee6;
 }
 
@@ -347,6 +363,37 @@
   justify-items: end;
   text-align: right;
   font-variant-numeric: tabular-nums;
+}
+
+.collectionApplications,
+.collectionProducts {
+  display: grid;
+  gap: 0.3rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 0.75rem;
+  overflow-wrap: anywhere;
+}
+
+.collectionApplications {
+  gap: 0.55rem;
+  padding: 0.6rem 0.75rem;
+  background: var(--metric-tint);
+  border-top: 1px solid var(--metric-stroke);
+}
+
+.collectionApplicationTitle {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0.2rem 0.5rem;
+  color: #23364f;
+}
+
+.collectionProducts {
+  margin-top: 0.25rem;
+  color: #52637b;
 }
 
 .adjustments {

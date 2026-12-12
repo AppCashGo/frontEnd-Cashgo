@@ -10,6 +10,7 @@ import {
   X,
 } from "lucide-react";
 import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useDialogFocus } from "@/shared/hooks/use-dialog-focus";
 import { getErrorMessage } from "@/shared/utils/get-error-message";
 import {
   getGoogleClientId,
@@ -38,6 +39,7 @@ export function CustomerAuthModal({
   onAuthenticated: (response: CustomerAuthResponse) => void;
   onClose: () => void;
 }) {
+  const { panelRef, onKeyDown } = useDialogFocus<HTMLElement>(true, onClose);
   const [mode, setMode] = useState<AuthMode>("login");
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
@@ -221,6 +223,7 @@ export function CustomerAuthModal({
       <button
         aria-label="Cerrar acceso de clientes"
         className={styles.backdrop}
+        tabIndex={-1}
         onClick={onClose}
         type="button"
       />
@@ -228,7 +231,10 @@ export function CustomerAuthModal({
         aria-label="Acceso de clientes"
         aria-modal="true"
         className={styles.modal}
+        onKeyDown={onKeyDown}
+        ref={panelRef}
         role="dialog"
+        tabIndex={-1}
       >
         <button
           aria-label="Cerrar"

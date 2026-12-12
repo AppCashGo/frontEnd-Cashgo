@@ -20,8 +20,8 @@ type ProductImageUploadResponse = {
   imageUrls: string[]
 }
 
-export async function getProducts() {
-  const products = await getJson<ProductApiRecord[]>('/products', {
+export async function getProducts(operational = false) {
+  const products = await getJson<ProductApiRecord[]>(operational ? '/products/operational' : '/products', {
     accessToken: getAuthAccessToken(),
   })
 

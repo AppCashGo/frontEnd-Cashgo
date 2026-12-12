@@ -92,10 +92,11 @@ export function useBakeryDailySummaryQuery(date: string) {
   })
 }
 
-export function useBakeryCostAnalysisQuery(historyDays = 7) {
+export function useBakeryCostAnalysisQuery(historyDays = 7, enabled = true) {
   return useQuery({
     queryKey: [...bakeryCostAnalysisQueryKey, historyDays],
     queryFn: () => getBakeryCostAnalysis(historyDays),
+    enabled,
   })
 }
 

@@ -82,7 +82,7 @@ const businessPlanErrorCodes = new Set([
   "BUSINESS_USER_LIMIT",
 ]);
 
-function getApiBaseUrl() {
+export function getApiBaseUrl() {
   const configuredApiUrl = import.meta.env.VITE_API_URL?.trim();
 
   if (
@@ -437,6 +437,7 @@ export function unwrapApiSuccess<TData>(payload: ApiSuccess<TData>) {
 
 type JsonRequestOptions = {
   accessToken?: string;
+  withCredentials?: boolean;
   signal?: AbortSignal;
   businessId?: string;
   handleGlobalAuthFailure?: boolean;
@@ -489,6 +490,7 @@ async function requestJson<TResponse, TBody = undefined>(
     ),
     method,
     url: path,
+    withCredentials: options?.withCredentials,
   };
 
   try {

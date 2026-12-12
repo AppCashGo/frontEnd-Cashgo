@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
-import { resolveApiAssetUrl } from "@/shared/services/api-client";
+import { useCallback, useEffect, useState } from "react";
+import { usePrivateAvatar } from "@/shared/hooks/use-private-avatar";
 import { validateImageUploadFile } from "@/shared/utils/image-upload-validation";
 
 type UseImageUploadPreviewOptions = {
@@ -16,10 +16,7 @@ export function useImageUploadPreview({
   const [file, setFile] = useState<File | null>(null);
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const resolvedStoredImageUrl = useMemo(
-    () => resolveApiAssetUrl(storedImageUrl),
-    [storedImageUrl],
-  );
+  const resolvedStoredImageUrl = usePrivateAvatar(hideStoredImage ? null : storedImageUrl);
   const visibleImageUrl =
     previewUrl ?? (hideStoredImage ? null : resolvedStoredImageUrl);
 

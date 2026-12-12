@@ -27,6 +27,7 @@ export default defineConfig({
         JWT_SECRET: "browser-smoke-secret",
         NODE_ENV: "development",
         PORT: String(backendPort),
+        PLATFORM_ADMIN_USER_IDS: process.env.PLATFORM_ADMIN_USER_IDS ?? "1",
         REGISTRATION_VERIFICATION_PROVIDER: "none",
         SMS_PROVIDER: "none",
       },

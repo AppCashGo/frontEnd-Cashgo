@@ -1,6 +1,6 @@
-import { useRef, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Activity, ArrowLeft, Building2, Check, Circle, History, Plus, ReceiptText, RefreshCw, Search, ShieldCheck, Trash2, Users } from "lucide-react";
+import { Activity, ArrowLeft, Building2, Check, MessageCircle, Circle, History, Plus, ReceiptText, RefreshCw, Search, ShieldCheck, Sparkles, Trash2, Users } from "lucide-react";
 import { Link, useSearchParams } from "react-router-dom";
 import { useAuthSessionStore } from "@/modules/auth/hooks/use-auth-session-store";
 import { appDictionary } from "@/shared/i18n/app-dictionary";
@@ -18,6 +18,7 @@ import { getErrorMessage } from "@/shared/utils/get-error-message";
 import {
   listPlatformBusinessChanges,
   setElectronicBillingPermission,
+  setWebsiteAiPermission,
   listPlatformBusinessEmployees,
   removePlatformBusinessEmployee,
   listPlatformBusinesses,
@@ -32,6 +33,8 @@ import {
   type PlatformBusiness,
 } from "./platform-admin-api";
 import styles from "./PlatformAdminPage.module.css";
+import { PlatformMfaChallenge, PlatformSessions } from "./PlatformSecurityPanels";
+import { PlatformDemoWhatsappPanel } from "./PlatformDemoWhatsappPanel";
 import { PlatformAssistantUsagePanel } from "./PlatformAssistantUsagePanel";
 
 const statusLabels: Record<CommercialSettings["status"], string> = {
@@ -251,6 +254,15 @@ function BusinessEditor({ business, userId }: { business: PlatformBusiness; user
   const businessesKey = ["platform-businesses", userId];
   const changesKey = ["platform-business-changes", userId, business.id];
   const [draft, setDraft] = useState<CommercialSettings>(business.platformSettings ?? emptySettings);
+  const websiteAi = useMutation({
+    mutationFn: (enabled: boolean) => setWebsiteAiPermission(business.id, enabled),
+    onSuccess: ({ enabled }) => {
+      queryClient.setQueryData<PlatformBusiness[]>(businessesKey, (list) =>
+        list?.map((item) => item.id === business.id ? { ...item, catalogWebsiteAiEnabled: enabled } : item),
+      );
+      void queryClient.invalidateQueries({ queryKey: ["catalog-website", String(business.id)] });
+    },
+  });
   const electronicBilling = useMutation({
     mutationFn: (enabled: boolean) => setElectronicBillingPermission(business.id, enabled),
     onSuccess: ({ enabled }) => {
@@ -380,6 +392,26 @@ function BusinessEditor({ business, userId }: { business: PlatformBusiness; user
         </label>
         {electronicBilling.isError && <p className={styles.error} role="alert">{getErrorMessage(electronicBilling.error, "No pudimos actualizar el permiso.")}</p>}
       </div>
+      <div className={styles.billingAccess}>
+        <label className={styles.permissionRow}>
+          <span className={styles.panelIcon}><Sparkles aria-hidden="true" /></span>
+          <span>
+            <strong>IA para el sitio web</strong>
+            <small>Autoriza al propietario y a los administradores de este negocio a usar la IA del editor web.</small>
+          </span>
+          <span className={styles.checkbox}>
+            <input
+              aria-label="IA para el sitio web"
+              type="checkbox"
+              role="switch"
+              checked={business.catalogWebsiteAiEnabled ?? false}
+              disabled={websiteAi.isPending}
+              onChange={(event) => websiteAi.mutate(event.target.checked)}
+            />
+          </span>
+        </label>
+        {websiteAi.isError ? <p className={styles.error} role="alert">{getErrorMessage(websiteAi.error, "No pudimos actualizar el permiso.")}</p> : null}
+      </div>
       {ownerInvitation ? (
         <div className={styles.history}>
           <h3>Invitación al propietario</h3>
@@ -417,9 +449,25 @@ function BusinessEditor({ business, userId }: { business: PlatformBusiness; user
 }
 
 export function PlatformAdminPage() {
-  const access = usePlatformAccess();
+  const access = usePlatformAccess(true);
+  const session = access.data?.allowed && access.data.mfa === "verified" ? access.data.session : undefined;
+  const queryClient = useQueryClient();
+  const refetchAccess = access.refetch;
+  useEffect(() => {
+    if (!session) {
+      queryClient.removeQueries({
+        predicate: ({ queryKey }) => typeof queryKey[0] === "string" &&
+          /^platform-(?:business|assistant|sessions|demo-whatsapp)/.test(queryKey[0]),
+      });
+      return;
+    }
+    const remaining = Math.max(0, new Date(session.expiresAt).getTime() - Date.now());
+    const timeout = window.setTimeout(() => void refetchAccess(), remaining);
+    return () => window.clearTimeout(timeout);
+  }, [session, queryClient, refetchAccess]);
   const [params, setParams] = useSearchParams();
-  const tab = params.get("tab") === "ai-usage" ? "ai-usage" : "businesses";
+  const requestedTab = params.get("tab");
+  const tab = requestedTab === "ai-usage" || requestedTab === "demo-whatsapp" ? requestedTab : "businesses";
   const userId = useAuthSessionStore((state) => state.user?.id ?? "");
   const [search, setSearch] = useState("");
   const detailRef = useRef<HTMLElement>(null);
@@ -436,7 +484,7 @@ export function PlatformAdminPage() {
   const businesses = useQuery({
     queryKey: ["platform-businesses", userId],
     queryFn: listPlatformBusinesses,
-    enabled: Boolean(access.data?.allowed) && tab === "businesses",
+    enabled: Boolean(session) && tab === "businesses",
     refetchOnWindowFocus: true,
   });
   const query = search.trim().toLocaleLowerCase("es-CO");
@@ -451,7 +499,7 @@ export function PlatformAdminPage() {
     ));
   const selected = businesses.data?.find((business) => business.id === businessId);
 
-  if (access.isLoading || (tab === "businesses" && access.data?.allowed && businesses.isLoading)) {
+  if (access.isLoading || (tab === "businesses" && session && businesses.isLoading)) {
     return <PageLoadingState title={access.isLoading ? "Verificando acceso…" : "Cargando empresas…"} />;
   }
 
@@ -480,13 +528,17 @@ export function PlatformAdminPage() {
           <p className={styles.secondary}>Esta sección es exclusiva de administración de CashGo.</p>
           <Link to="/">Ir al inicio del negocio</Link>
         </section>
+      ) : access.data.mfa !== "verified" ? (
+        <PlatformMfaChallenge key={`${userId}-${access.data.mfa}`} setup={access.data.mfa === "setup"} onVerified={refetchAccess} />
       ) : (
         <div className={styles.adminViews}>
+          <PlatformSessions currentSession={access.data.session.id} onAccessChanged={refetchAccess} />
           <WorkspaceTabs id="platform-view" label="Administración CashGo" value={tab}
             className={styles.adminTabs} tabClassName={styles.adminTab}
             tabs={[
               { value: "businesses", label: "Empresas", icon: <Building2 aria-hidden="true" /> },
               { value: "ai-usage", label: "Consumo de IA", icon: <Activity aria-hidden="true" /> },
+              { value: "demo-whatsapp", label: "Solicitudes de demo", icon: <MessageCircle aria-hidden="true" /> },
             ]}
             onChange={(next) => setParams((current) => {
               const updated = new URLSearchParams(current);
@@ -496,7 +548,9 @@ export function PlatformAdminPage() {
             })}
           />
           <div id="platform-view-panel" role="tabpanel" aria-labelledby={`platform-view-${tab}`}>
-            {tab === "ai-usage" ? <PlatformAssistantUsagePanel key={userId} userId={userId} /> : (
+            {tab === "ai-usage" ? <PlatformAssistantUsagePanel key={userId} userId={userId} />
+              : tab === "demo-whatsapp" ? <PlatformDemoWhatsappPanel key={session?.id} sessionId={access.data.session.id} />
+              : (
         <div className={styles.workspace}>
           <section className={styles.card} aria-labelledby="platform-companies-heading">
             <div className={styles.detailHeading}>

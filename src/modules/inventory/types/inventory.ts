@@ -295,6 +295,7 @@ export type InventoryPurchaseInput = {
     expectedProductUpdatedAt?: string;
   }>;
   returnItems?: Array<{ productId: string; quantity: number; unitCost: number }>;
+  invoiceProductLinks?: Array<{ sourceKey: string; productId: string }>;
   reference?: string;
   paymentMethod?: ExpensePaymentMethod;
   fundSource?: PaymentFundSource;

@@ -54,6 +54,11 @@ export type CashRegisterTransaction = {
   concept: string;
   customerId?: number;
   customerName?: string | null;
+  paymentBatchId?: string | null;
+  receivableApplication?: {
+    saleNumber: string;
+    products: Array<{ name: string; quantity: number }>;
+  };
   amount: number;
   paymentMethod: CashRegisterPaymentMethod | null;
   paymentMethods?: CashRegisterPaymentMethod[];
@@ -151,12 +156,14 @@ export type OpenCashRegisterInput = {
 };
 
 export type CloseCashRegisterInput = {
+  cashRegisterId?: string;
   closingAmount: number;
   closingBalances?: CashRegisterMethodBalanceInput[];
   closingNote?: string;
 };
 
 export type PaymentMethodTransferInput = {
+  cashRegisterId?: string;
   fromMethod: CashRegisterPaymentMethod;
   toMethod: CashRegisterPaymentMethod;
   amount: number;
@@ -191,6 +198,7 @@ export type ReserveSummary = {
 };
 
 export type ReserveTransferInput = {
+  cashRegisterId?: string;
   method: CashRegisterPaymentMethod;
   direction: ReserveTransferDirection;
   amount: number;
@@ -204,6 +212,7 @@ export type ReserveBalanceAdjustmentInput = {
 };
 
 export type CashRegisterManualEntryInput = {
+  cashRegisterId?: string;
   type: CashRegisterEntryType;
   amount: number;
   reason: string;

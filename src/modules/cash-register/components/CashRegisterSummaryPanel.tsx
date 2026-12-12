@@ -225,11 +225,38 @@ export function CashRegisterSummaryPanel({
   );
 }
 
+type Collection = CashRegisterTransaction & {
+  allocations: CashRegisterTransaction[];
+};
+
+function groupCollections(transactions: CashRegisterTransaction[]) {
+  const groups = new Map<string, Collection>();
+  for (const transaction of transactions) {
+    if (transaction.kind !== "RECEIVABLE_PAYMENT") continue;
+
+    const key = transaction.paymentBatchId
+      ? `batch:${transaction.paymentBatchId}`
+      : `payment:${transaction.id}`;
+    const group = groups.get(key);
+    if (!group) {
+      groups.set(key, { ...transaction, allocations: [transaction] });
+      continue;
+    }
+
+    group.amount += transaction.amount;
+    group.allocations.push(transaction);
+    if (new Date(transaction.createdAt) < new Date(group.createdAt)) {
+      group.createdAt = transaction.createdAt;
+    }
+  }
+  return Array.from(groups.values()).sort(
+    (left, right) => Date.parse(right.createdAt) - Date.parse(left.createdAt),
+  );
+}
+
 function CollectionsMetric({ session }: { session: CashRegisterSession }) {
   const [todayOnly, setTodayOnly] = useState(false);
-  const collections = session.transactions.filter(
-    (transaction) => transaction.kind === "RECEIVABLE_PAYMENT",
-  );
+  const collections = groupCollections(session.transactions);
   const today = collectionsDayFormatter.format();
   const visibleCollections = todayOnly
     ? collections.filter(
@@ -240,7 +267,7 @@ function CollectionsMetric({ session }: { session: CashRegisterSession }) {
   const todayTotal = todayOnly
     ? visibleCollections.reduce((total, { amount }) => total + amount, 0)
     : null;
-  const customerCollections = new Map<number, CashRegisterTransaction[]>();
+  const customerCollections = new Map<number, Collection[]>();
   const individualCollections = [];
   for (const collection of visibleCollections) {
     const { customerId } = collection;
@@ -367,28 +394,53 @@ function CollectionRow({
   collection,
   showCustomer = false,
 }: {
-  collection: CashRegisterTransaction;
+  collection: Collection;
   showCustomer?: boolean;
 }) {
+  const paymentMethods = Array.from(new Set(collection.allocations.map(
+    ({ paymentMethod }) =>
+      paymentMethod ? getPaymentMethodLabel(paymentMethod) : "Sin especificar",
+  )));
+
   return (
-    <div className={styles.collectionItem}>
-      <span>
-        {showCustomer ? (
-          <strong>{getCollectionCustomerName(collection)}</strong>
-        ) : null}
-        <small>
-          {collectionsDateTimeFormatter.format(new Date(collection.createdAt))}
-        </small>
-      </span>
-      <span className={styles.collectionAmount}>
-        <strong>{formatCashRegisterCurrency(collection.amount)}</strong>
-        <small>
-          {collection.paymentMethod
-            ? getPaymentMethodLabel(collection.paymentMethod)
-            : "Sin especificar"}
-        </small>
-      </span>
-    </div>
+    <details className={styles.collection}>
+      <summary className={styles.collectionItem}>
+        <span>
+          <strong>
+            {showCustomer ? getCollectionCustomerName(collection) : "Abono"}
+          </strong>
+          <small>
+            {collectionsDateTimeFormatter.format(new Date(collection.createdAt))}
+          </small>
+        </span>
+        <span className={styles.collectionAmount}>
+          <strong>{formatCashRegisterCurrency(collection.amount)}</strong>
+          <small>{paymentMethods.join(" / ")}</small>
+        </span>
+        <ChevronDown aria-hidden="true" className={styles.chevron} />
+      </summary>
+      <ul className={styles.collectionApplications} aria-label="Ventas y productos del abono">
+        {collection.allocations.map(({ id, amount, receivableApplication }) => (
+          <li key={id}>
+            <div className={styles.collectionApplicationTitle}>
+              <strong>
+                {receivableApplication
+                  ? `Venta ${receivableApplication.saleNumber}`
+                  : "Venta sin detalle disponible"}
+              </strong>
+              <span>Aplicado {formatCashRegisterCurrency(amount)}</span>
+            </div>
+            {receivableApplication?.products.length ? (
+              <ul className={styles.collectionProducts}>
+                {receivableApplication.products.map(({ name, quantity }, index) => (
+                  <li key={index}>{quantity} × {name}</li>
+                ))}
+              </ul>
+            ) : null}
+          </li>
+        ))}
+      </ul>
+    </details>
   );
 }
 

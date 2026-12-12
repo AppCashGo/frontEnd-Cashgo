@@ -516,7 +516,7 @@ export function RetailInventoryWorkspace() {
     activeBusinessRole,
   ).some((route) => route.segment === routeSegments.products && route.isVisible)
   const canOperateBakery = canManageInventory || activeBusinessRole === 'STAFF'
-  const suppliersQuery = useSuppliersQuery()
+  const suppliersQuery = useSuppliersQuery(canManageInventory)
   const categoriesQuery = useInventoryCategoriesQuery()
   const lowStockQuery = useInventoryLowStockQuery()
   const inventoryMovementsQuery = useInventoryMovementsQuery()
@@ -531,7 +531,7 @@ export function RetailInventoryWorkspace() {
   const registerPurchaseMutation = useRegisterInventoryPurchaseMutation()
   const uploadPurchaseInvoiceMutation =
     useUploadInventoryPurchaseInvoiceMutation()
-  const businessSettingsQuery = useBusinessSettingsQuery()
+  const businessSettingsQuery = useBusinessSettingsQuery(canManageInventory)
   const updateBusinessSettingsMutation = useUpdateBusinessSettingsMutation()
   const products = useMemo(() => productsQuery.data ?? [], [productsQuery.data])
   const trackedProducts = useMemo(
@@ -597,6 +597,7 @@ export function RetailInventoryWorkspace() {
   const [isPurchaseDrawerOpen, setPurchaseDrawerOpen] = useState(false)
   const [isPurchaseSourceOpen, setPurchaseSourceOpen] = useState(false)
   const [invoicePurchaseData, setInvoicePurchaseData] = useState<InvoicePurchaseDraft['invoice'] | null>(null)
+  const [invoiceProductLinks, setInvoiceProductLinks] = useState<InvoicePurchaseDraft['productLinks']>([])
   const isInvoicePurchase = invoicePurchaseData !== null
   const [isQuickSupplierOpen, setQuickSupplierOpen] = useState(false)
   const [isAdjustmentDrawerOpen, setAdjustmentDrawerOpen] = useState(false)
@@ -842,12 +843,32 @@ export function RetailInventoryWorkspace() {
     paymentsByBalance.set(key, { ...payment, amount: roundMonetaryAmount((previous?.amount ?? 0) + payment.amount) })
   }
   const purchaseBalanceWarnings = [...paymentsByBalance.values()].flatMap((payment) => {
+    if (payment.fundSource === 'REGISTER' && payment.method === 'CASH') return []
     const available = payment.fundSource === 'RESERVE'
       ? reserveSummaryQuery.data?.balances?.find((balance) => balance.method === payment.method)?.amount ?? 0
       : currentCashRegisterQuery.data?.paymentMethods?.find((balance) => balance.method === payment.method)?.expectedAmount ?? 0
     const shortfall = roundMonetaryAmount(payment.amount - available)
     return shortfall >= 0.01 ? [{ ...payment, available, shortfall }] : []
   })
+  const registerCashPayment = paymentsByBalance.get('REGISTER:CASH')?.amount ?? 0
+  const currentRegister = currentCashRegisterQuery.data
+  const availableCash = roundMonetaryAmount(currentRegister?.cashExpectedTotal ?? 0)
+  let purchaseCashError: string | null = null
+  if (registerCashPayment > 0) {
+    if (currentCashRegisterQuery.isError || currentRegister === undefined) {
+      purchaseCashError = languageCode === 'en'
+        ? 'The register balance could not be verified yet.'
+        : 'Aún no se pudo verificar el saldo de caja.'
+    } else if (currentRegister === null) {
+      purchaseCashError = languageCode === 'en'
+        ? 'Open a cash register before paying for this purchase in cash.'
+        : 'Abre una caja antes de pagar esta compra en efectivo.'
+    } else if (registerCashPayment > availableCash) {
+      purchaseCashError = languageCode === 'en'
+        ? `Insufficient cash in the register. Available ${formatCurrency(availableCash)}. Cash payment ${formatCurrency(registerCashPayment)}.`
+        : `Saldo insuficiente en caja. Disponible ${formatCurrency(availableCash)}. Pago en efectivo ${formatCurrency(registerCashPayment)}.`
+    }
+  }
   const splitPaymentError = invalidSplitPayment
     ? languageCode === 'en'
       ? 'Enter two positive amounts with up to two decimal places.'
@@ -1137,6 +1158,7 @@ export function RetailInventoryWorkspace() {
     setPurchaseDrawerOpen(false)
     setPurchaseSourceOpen(false)
     setInvoicePurchaseData(null)
+    setInvoiceProductLinks([])
     setPurchaseFormError(null)
     setPurchaseInvoiceFile(null)
     if (purchaseInvoiceInputRef.current) {
@@ -1151,7 +1173,7 @@ export function RetailInventoryWorkspace() {
     setPurchaseDrawerOpen(true)
   }
 
-  function applyInvoicePurchase({ invoice, items, attachment }: InvoicePurchaseDraft) {
+  function applyInvoicePurchase({ invoice, items, productLinks, attachment }: InvoicePurchaseDraft) {
     setPurchaseFormState((current) => {
       const paymentMethod = invoice.paymentMethod === 'UNKNOWN' ? 'CREDIT' : invoice.paymentMethod
       const status = invoice.paymentStatus === 'PAID' && paymentMethod !== 'CREDIT' ? 'PAID' : 'PENDING'
@@ -1178,6 +1200,7 @@ export function RetailInventoryWorkspace() {
     })
     setPurchaseInvoiceFile(attachment)
     setInvoicePurchaseData(invoice)
+    setInvoiceProductLinks(productLinks)
     setPurchaseSourceOpen(false)
     setPurchaseDrawerOpen(true)
   }
@@ -1536,6 +1559,7 @@ export function RetailInventoryWorkspace() {
 
   async function handleRegisterPurchase() {
     if (purchaseSubmissionRef.current) return
+    if (purchaseCashError) return
     resetFeedback()
 
     const purchaseItems = purchaseFormState.items.map((item) => {
@@ -1613,9 +1637,12 @@ export function RetailInventoryWorkspace() {
     purchaseSubmissionRef.current = true
 
     try {
+      const purchasedProductIds = new Set(purchaseItems.map(({ productId }) => productId))
+      const productLinks = invoiceProductLinks.filter(({ productId }) => purchasedProductIds.has(productId))
       const purchase = await registerPurchaseMutation.mutateAsync({
         supplierId: purchaseFormState.supplierId,
         items: purchaseItems,
+        ...(isInvoicePurchase && productLinks.length ? { invoiceProductLinks: productLinks } : {}),
         ...(returnItems.length ? {
           returnItems: returnItems.map(({ productId, units, product }) => ({
             productId,
@@ -1677,6 +1704,9 @@ export function RetailInventoryWorkspace() {
       }
       if (error instanceof ApiError && error.code === 'PURCHASE_RETURN_COST_CHANGED') {
         await productsQuery.refetch()
+      }
+      if (error instanceof ApiError && (error.code === 'INSUFFICIENT_PURCHASE_CASH_BALANCE' || error.code === 'CASH_SESSION_REQUIRED')) {
+        await currentCashRegisterQuery.refetch()
       }
       setPurchaseFormError(
         getErrorMessage(error, 'No fue posible registrar la compra.'),
@@ -1982,7 +2012,7 @@ export function RetailInventoryWorkspace() {
             <small>{copy.referencesHint}</small>
           </article>
 
-          <article className={styles.summaryCard}>
+          {canManageInventory ? (<article className={styles.summaryCard}>
             <div className={styles.summaryCardHeader}>
               <span
                 className={`${styles.summaryIcon} ${styles.summaryIconGreen}`}
@@ -1993,7 +2023,7 @@ export function RetailInventoryWorkspace() {
             </div>
             <strong>{formatCurrency(totalInventoryCost)}</strong>
             <small>{copy.inventoryValuationHint}</small>
-          </article>
+          </article>) : null}
 
           <article className={styles.promoCard}>
             <h2>{copy.auditTitle}</h2>
@@ -2216,14 +2246,14 @@ export function RetailInventoryWorkspace() {
                 >
                   <TaxIcon />
                 </InventoryAction> : null}
-                <InventoryAction
+                {canManageInventory ? (<InventoryAction
                   label={copy.downloadInventory}
                   onClick={() => {
                     void handleDownloadInventory()
                   }}
                 >
                   <DownloadIcon />
-                </InventoryAction>
+                </InventoryAction>) : null}
               </div>
             </div>
           </div>
@@ -2233,9 +2263,9 @@ export function RetailInventoryWorkspace() {
                 <tr>
                   <th>{copy.productColumn}</th>
                   <th>{copy.priceColumn}</th>
-                  <th>{copy.costColumn}</th>
+                  {canManageInventory ? <th>{copy.costColumn}</th> : null}
                   <th>{copy.stockColumn}</th>
-                  <th>{copy.marginColumn}</th>
+                  {canManageInventory ? <th>{copy.marginColumn}</th> : null}
                   <th aria-label={copy.actionsColumn} />
                 </tr>
               </thead>
@@ -2301,7 +2331,7 @@ export function RetailInventoryWorkspace() {
                           />
                         </label> : <span>{formatCurrency(product.price)}</span>}
                       </td>
-                      <td data-label={copy.costColumn}>
+                      {canManageInventory ? (<td data-label={copy.costColumn}>
                         {canManageInventory ? <label
                           className={styles.inlineEditBox}
                           onClick={(event) => event.stopPropagation()}
@@ -2332,7 +2362,7 @@ export function RetailInventoryWorkspace() {
                             }
                           />
                         </label> : <span>{formatCurrency(product.cost)}</span>}
-                      </td>
+                      </td>) : null}
                       <td data-label={copy.stockColumn}>
                         <div className={styles.stockCell}>
                           {product.inventoryBehavior === 'MADE_TO_ORDER' ? (
@@ -2382,13 +2412,13 @@ export function RetailInventoryWorkspace() {
                           ) : null}
                         </div>
                       </td>
-                      <td data-label={copy.marginColumn}>
+                      {canManageInventory ? (<td data-label={copy.marginColumn}>
                         <div className={styles.gainCell}>
                           <span className={styles.marginPill}>
                             {`${margin.toFixed(1)}%`}
                           </span>
                         </div>
-                      </td>
+                      </td>) : null}
                       <td data-label={copy.actionsColumn}>
                         {canManageInventory ? <button
                           aria-label={`${copy.editProduct}: ${product.name}`}
@@ -3051,6 +3081,7 @@ export function RetailInventoryWorkspace() {
           }
           footer={
             <div className={styles.purchaseFooter}>
+              {purchaseCashError && <p id="purchase-cash-error" className={styles.purchaseBalanceWarning} role="alert">{purchaseCashError}</p>}
               <dl className={styles.purchaseFooterSummary}>
                 <div>
                   <dt>{copy.estimatedTotal}</dt>
@@ -3088,11 +3119,13 @@ export function RetailInventoryWorkspace() {
                 <button
                   className={retailStyles.buttonDark}
                   disabled={
+                    Boolean(purchaseCashError) ||
                     isPurchasePickerOpen ||
                     productsQuery.isFetching ||
                     registerPurchaseMutation.isPending ||
                     uploadPurchaseInvoiceMutation.isPending
                   }
+                  aria-describedby={purchaseCashError ? 'purchase-cash-error' : undefined}
                   type="button"
                   onClick={() => {
                     void handleRegisterPurchase()
