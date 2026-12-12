@@ -79,6 +79,7 @@ import { useConfirmDialog } from '@/shared/hooks/use-confirm-dialog'
 import { matchesCustomerSearch } from '@/modules/customers/utils/matches-customer-search'
 import { exportCustomerAgingReport } from '@/modules/customers/services/customers-api'
 import { formatCurrency } from '@/shared/utils/format-currency'
+import { playWorkspaceSound, prepareWorkspaceSound } from '@/shared/hooks/use-workspace-sound'
 import { downloadCsvAsWorkbook } from '@/shared/utils/download-workbook'
 import { getErrorMessage } from '@/shared/utils/get-error-message'
 import styles from './CustomersPage.module.css'
@@ -457,10 +458,12 @@ export function CustomersPage() {
   }
 
   async function handleRegisterCustomerPayment(receivableId: string, input: CustomerPaymentInput) {
+    prepareWorkspaceSound()
     const result = await registerPaymentMutation.mutateAsync({
       receivableId,
       input,
     })
+    playWorkspaceSound('payment')
 
     await Promise.allSettled([customersQuery.refetch(), customerDetailQuery.refetch()])
 
@@ -471,10 +474,12 @@ export function CustomersPage() {
     customerId: string,
     input: CustomerPaymentInput,
   ) {
+    prepareWorkspaceSound()
     const result = await registerOldestPaymentMutation.mutateAsync({
       customerId,
       input,
     })
+    playWorkspaceSound('payment')
 
     await Promise.allSettled([customersQuery.refetch(), customerDetailQuery.refetch()])
 

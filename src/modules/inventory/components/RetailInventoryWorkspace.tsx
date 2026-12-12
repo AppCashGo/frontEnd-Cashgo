@@ -105,6 +105,7 @@ import { FormValidationAlert } from '@/shared/components/ui/FormValidationAlert'
 import { SideDrawer } from '@/shared/components/ui/SideDrawer'
 import { downloadCsvAsWorkbook } from '@/shared/utils/download-workbook'
 import { formatCurrency } from '@/shared/utils/format-currency'
+import { playWorkspaceSound, prepareWorkspaceSound } from '@/shared/hooks/use-workspace-sound'
 import { ApiError } from '@/shared/services/api-client'
 import { getErrorMessage } from '@/shared/utils/get-error-message'
 import { BarcodeScannerModal } from '@/shared/barcode/BarcodeScannerModal'
@@ -1635,6 +1636,7 @@ export function RetailInventoryWorkspace() {
 
     setPurchaseFormError(null)
     purchaseSubmissionRef.current = true
+    prepareWorkspaceSound()
 
     try {
       const purchasedProductIds = new Set(purchaseItems.map(({ productId }) => productId))
@@ -1663,6 +1665,7 @@ export function RetailInventoryWorkspace() {
           : undefined,
         reason: normalizeOptionalText(purchaseFormState.reason),
       })
+      playWorkspaceSound('purchase')
 
       if (purchaseInvoiceFile) {
         try {

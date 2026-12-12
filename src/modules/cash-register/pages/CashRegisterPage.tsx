@@ -102,6 +102,10 @@ import {
 } from "@/modules/owner-loans/hooks/use-owner-loans-query";
 import { AppIcon } from "@/shared/components/icons/AppIcon";
 import { COLLECTED_PAYMENT_METHOD_OPTIONS } from "@/shared/payments/payment-methods";
+import {
+  playWorkspaceSound,
+  prepareWorkspaceSound,
+} from "@/shared/hooks/use-workspace-sound";
 import { RetailEmptyState } from "@/shared/components/retail/RetailEmptyState";
 import { RetailPageLayout } from "@/shared/components/retail/RetailPageLayout";
 import { resolveApiAssetUrl } from "@/shared/services/api-client";
@@ -1153,7 +1157,9 @@ export function CashRegisterPage({
   }
 
   async function handleClose(input: CloseCashRegisterInput) {
+    prepareWorkspaceSound();
     await closeMutation.mutateAsync(input);
+    playWorkspaceSound("cashClose");
     setPeriodOption("daily");
     setSelectedDate(toDateInputValue(new Date()));
   }

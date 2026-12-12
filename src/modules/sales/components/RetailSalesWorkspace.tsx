@@ -109,6 +109,7 @@ import {
   toOperationDateTime,
 } from '@/shared/utils/date-input'
 import { formatCurrency } from '@/shared/utils/format-currency'
+import { playWorkspaceSound, prepareWorkspaceSound } from '@/shared/hooks/use-workspace-sound'
 import { getErrorMessage } from '@/shared/utils/get-error-message'
 import { ApiError, resolveApiAssetUrl } from '@/shared/services/api-client'
 import { isCashSessionRequiredError } from '@/modules/cash-register/utils/is-cash-session-required-error'
@@ -354,7 +355,6 @@ type PaymentSplitOption = (typeof paymentSplitOptions)[number]
 const changeCalculatorQuickAmounts = [1000, 2000, 5000, 10000] as const
 const defaultSortOption: ProductSortOption = 'NAME_ASC'
 const PRODUCT_PAGE_SIZE = 48
-let cashRegisterAudioContext: AudioContext | null = null
 
 const productSortSections: Array<{
   title: string
@@ -578,107 +578,6 @@ function normalizeOptionalText(value: string) {
 
 function getPaymentOptionLabel(option: RetailPaymentOption) {
   return getSharedPaymentMethodLabel(option)
-}
-
-function getCashRegisterAudioContext() {
-  if (typeof window === 'undefined') {
-    return null
-  }
-
-  const audioWindow = window as Window & {
-    webkitAudioContext?: typeof AudioContext
-  }
-  const AudioContextConstructor =
-    (typeof AudioContext !== 'undefined' ? AudioContext : undefined) ??
-    audioWindow.webkitAudioContext
-
-  if (!AudioContextConstructor) {
-    return null
-  }
-
-  if (!cashRegisterAudioContext || cashRegisterAudioContext.state === 'closed') {
-    cashRegisterAudioContext = new AudioContextConstructor()
-  }
-
-  return cashRegisterAudioContext
-}
-
-function scheduleCashRegisterTone(
-  audioContext: AudioContext,
-  startTime: number,
-  frequency: number,
-  duration: number,
-  type: OscillatorType,
-  volume: number,
-) {
-  const oscillator = audioContext.createOscillator()
-  const gain = audioContext.createGain()
-
-  oscillator.type = type
-  oscillator.frequency.setValueAtTime(frequency, startTime)
-  gain.gain.setValueAtTime(0.0001, startTime)
-  gain.gain.exponentialRampToValueAtTime(volume, startTime + 0.01)
-  gain.gain.exponentialRampToValueAtTime(0.0001, startTime + duration)
-
-  oscillator.connect(gain)
-  gain.connect(audioContext.destination)
-  oscillator.start(startTime)
-  oscillator.stop(startTime + duration + 0.03)
-}
-
-function prepareCashRegisterSound() {
-  const audioContext = getCashRegisterAudioContext()
-
-  if (!audioContext || audioContext.state !== 'suspended') {
-    return
-  }
-
-  void audioContext.resume().catch(() => undefined)
-}
-
-function playCashRegisterSound() {
-  const audioContext = getCashRegisterAudioContext()
-
-  if (!audioContext) {
-    return
-  }
-
-  const playSequence = () => {
-    const startTime = audioContext.currentTime + 0.02
-
-    scheduleCashRegisterTone(audioContext, startTime, 1568, 0.09, 'triangle', 0.08)
-    scheduleCashRegisterTone(
-      audioContext,
-      startTime + 0.08,
-      2093,
-      0.11,
-      'triangle',
-      0.07,
-    )
-    scheduleCashRegisterTone(
-      audioContext,
-      startTime + 0.18,
-      2637,
-      0.13,
-      'sine',
-      0.05,
-    )
-    scheduleCashRegisterTone(
-      audioContext,
-      startTime + 0.28,
-      130,
-      0.08,
-      'square',
-      0.045,
-    )
-  }
-
-  if (audioContext.state === 'suspended') {
-    void audioContext.resume().then(playSequence).catch(() => undefined)
-    return
-  }
-
-  playSequence()
 }
 
 function mapRetailPaymentOptionToSaleMethod(
@@ -1970,7 +1869,7 @@ export function RetailSalesWorkspace() {
       markCheckoutError(checkoutInvoiceIssue)
       return
     }
-    prepareCashRegisterSound()
+    if (saleCompletionSoundEnabled) prepareWorkspaceSound()
 
     if (!currentCashRegister) {
       beginCashSessionFlow('CATALOG_CHECKOUT')
@@ -2169,7 +2068,7 @@ export function RetailSalesWorkspace() {
       completeSale(sale)
       setActiveHeldSaleId(null)
       if (saleCompletionSoundEnabled) {
-        playCashRegisterSound()
+        playWorkspaceSound('sale')
       }
       resetPaymentStep()
       setSaleStep('CATALOG')
@@ -2331,7 +2230,7 @@ export function RetailSalesWorkspace() {
 
       completeSale(sale)
       if (saleCompletionSoundEnabled) {
-        playCashRegisterSound()
+        playWorkspaceSound('sale')
       }
       setQuickSaleDrawerOpen(false)
       setQuickSaleForm(createDefaultQuickSaleState())
@@ -3798,7 +3697,7 @@ export function RetailSalesWorkspace() {
               disabled={createSaleMutation.isPending}
               type="button"
               onClick={() => {
-                prepareCashRegisterSound()
+                if (saleCompletionSoundEnabled) prepareWorkspaceSound()
                 void handleCreateQuickSale()
               }}
             >
@@ -4087,7 +3986,7 @@ export function RetailSalesWorkspace() {
           onAmountTenderedChange={setAmountTenderedInput}
           onClose={() => setChangeModalOpen(false)}
           onConfirm={() => {
-            prepareCashRegisterSound()
+            if (saleCompletionSoundEnabled) prepareWorkspaceSound()
             void handleCreateCatalogSale()
           }}
         />

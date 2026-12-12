@@ -160,8 +160,8 @@ export function AdditionalSettingsPanel({
                   Sonido al crear venta
                 </span>
                 <span className={styles.settingDescription}>
-                  Reproduce un sonido de caja registradora cuando se completa
-                  una venta exitosamente
+                  Reproduce un timbre al completar una venta si el sonido de la
+                  interfaz está activado.
                 </span>
               </span>
               <input
