@@ -33,7 +33,7 @@ import {
   type PlatformBusiness,
 } from "./platform-admin-api";
 import styles from "./PlatformAdminPage.module.css";
-import { PlatformMfaChallenge, PlatformSessions } from "./PlatformSecurityPanels";
+import { PlatformSessions } from "./PlatformSecurityPanels";
 import { PlatformDemoWhatsappPanel } from "./PlatformDemoWhatsappPanel";
 import { PlatformAssistantUsagePanel } from "./PlatformAssistantUsagePanel";
 
@@ -450,7 +450,8 @@ function BusinessEditor({ business, userId }: { business: PlatformBusiness; user
 
 export function PlatformAdminPage() {
   const access = usePlatformAccess(true);
-  const session = access.data?.allowed && access.data.mfa === "verified" ? access.data.session : undefined;
+  const session = access.data?.allowed ? access.data.session : undefined;
+  const clearSession = useAuthSessionStore((state) => state.clearSession);
   const queryClient = useQueryClient();
   const refetchAccess = access.refetch;
   useEffect(() => {
@@ -528,11 +529,15 @@ export function PlatformAdminPage() {
           <p className={styles.secondary}>Esta sección es exclusiva de administración de CashGo.</p>
           <Link to="/">Ir al inicio del negocio</Link>
         </section>
-      ) : access.data.mfa !== "verified" ? (
-        <PlatformMfaChallenge key={`${userId}-${access.data.mfa}`} setup={access.data.mfa === "setup"} onVerified={refetchAccess} />
+      ) : !session ? (
+        <section className={`${styles.card} ${styles.accessState}`} aria-labelledby="platform-session-closed">
+          <h2 id="platform-session-closed">Sesión del panel cerrada</h2>
+          <p className={styles.secondary}>Vuelve a iniciar sesión para acceder a la administración de CashGo.</p>
+          <AppButton variant="secondary" onClick={clearSession}>Volver a iniciar sesión</AppButton>
+        </section>
       ) : (
         <div className={styles.adminViews}>
-          <PlatformSessions currentSession={access.data.session.id} onAccessChanged={refetchAccess} />
+          <PlatformSessions currentSession={session.id} onAccessChanged={refetchAccess} />
           <WorkspaceTabs id="platform-view" label="Administración CashGo" value={tab}
             className={styles.adminTabs} tabClassName={styles.adminTab}
             tabs={[
@@ -549,7 +554,7 @@ export function PlatformAdminPage() {
           />
           <div id="platform-view-panel" role="tabpanel" aria-labelledby={`platform-view-${tab}`}>
             {tab === "ai-usage" ? <PlatformAssistantUsagePanel key={userId} userId={userId} />
-              : tab === "demo-whatsapp" ? <PlatformDemoWhatsappPanel key={session?.id} sessionId={access.data.session.id} />
+              : tab === "demo-whatsapp" ? <PlatformDemoWhatsappPanel key={session.id} sessionId={session.id} />
               : (
         <div className={styles.workspace}>
           <section className={styles.card} aria-labelledby="platform-companies-heading">

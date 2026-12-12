@@ -1,69 +1,9 @@
-import { useState, type FormEvent } from "react";
+import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { AppButton } from "@/shared/components/ui/AppButton";
 import { getErrorMessage } from "@/shared/utils/get-error-message";
-import { enrollPlatformMfa, listPlatformSessions, revokePlatformSession, verifyPlatformMfa } from "./platform-admin-api";
+import { listPlatformSessions, revokePlatformSession } from "./platform-admin-api";
 import styles from "./PlatformAdminPage.module.css";
-
-export function PlatformMfaChallenge({ setup, onVerified }: { setup: boolean; onVerified: () => Promise<unknown> }) {
-  const [activationCode, setActivationCode] = useState("");
-  const [secret, setSecret] = useState("");
-  const [code, setCode] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
-  const needsActivation = setup && !secret;
-
-  async function submit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    setBusy(true);
-    setError("");
-    try {
-      if (needsActivation) {
-        const enrollment = await enrollPlatformMfa(activationCode.trim());
-        setSecret(enrollment.secret);
-      } else {
-        await verifyPlatformMfa(code, setup ? activationCode.trim() : undefined);
-        setActivationCode("");
-        setCode("");
-        setSecret("");
-        await onVerified();
-      }
-    } catch (cause) {
-      setError(getErrorMessage(cause, "No pudimos verificar el acceso. Inténtalo nuevamente."));
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  return (
-    <section className={`${styles.card} ${styles.accessState}`} aria-labelledby="platform-mfa">
-      <h2 id="platform-mfa">{setup ? "Configura la autenticación en dos pasos" : "Verifica tu identidad"}</h2>
-      <p className={styles.secondary}>
-        {needsActivation
-          ? "Ingresa el código de activación que te entregó el responsable de CashGo."
-          : "Escribe el código de seis dígitos de tu aplicación autenticadora."}
-      </p>
-      {secret && (
-        <p className={styles.secondary}>Agrega una cuenta de tipo «Basada en tiempo» en tu aplicación e ingresa esta clave manual. <code className={styles.mfaSecret}>{secret}</code></p>
-      )}
-      <form className={styles.securityForm} onSubmit={(event) => void submit(event)}>
-        {needsActivation ? (
-          <label>Código de activación
-            <input type="password" autoComplete="off" required maxLength={64} pattern="[0-9a-f]{64}"
-              value={activationCode} onChange={(event) => setActivationCode(event.target.value.trim())} />
-          </label>
-        ) : (
-          <label>Código de seis dígitos
-            <input type="text" inputMode="numeric" autoComplete="one-time-code" required pattern="[0-9]{6}" maxLength={6}
-              value={code} onChange={(event) => setCode(event.target.value.replace(/\D/g, ""))} />
-          </label>
-        )}
-        {error && <p role="alert">{error}</p>}
-        <AppButton type="submit" disabled={busy}>{busy ? "Verificando…" : needsActivation ? "Mostrar clave de configuración" : "Verificar acceso"}</AppButton>
-      </form>
-    </section>
-  );
-}
 
 export function PlatformSessions({ currentSession, onAccessChanged }: {
   currentSession: string;

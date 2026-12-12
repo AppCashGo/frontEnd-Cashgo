@@ -45,17 +45,10 @@ export type PlatformBusinessChange = {
 };
 
 type PlatformSession = { id: string; expiresAt: string };
-type PlatformAccess = { allowed: false } | {
-  allowed: true;
-  mfa: 'setup' | 'required';
-} | {
-  allowed: true;
-  mfa: 'verified';
-  session: PlatformSession;
-};
+type PlatformAccess = { allowed: false } | { allowed: true; session: PlatformSession | null };
 
 function platformOptions() {
-  return { accessToken: getAuthAccessToken(), withCredentials: true };
+  return { accessToken: getAuthAccessToken() };
 }
 
 export function usePlatformAccess(monitor = false) {
@@ -169,22 +162,6 @@ export function removePlatformBusinessEmployee(businessId: number, employeeId: s
     ...platformOptions(),
     suppressWriteErrorNotification: true,
   });
-}
-
-export function enrollPlatformMfa(activationCode: string) {
-  return postJson<{ secret: string }, { activationCode: string }>(
-    "/platform-admin/mfa/enroll",
-    { activationCode },
-    { ...platformOptions(), suppressWriteErrorNotification: true },
-  );
-}
-
-export function verifyPlatformMfa(code: string, activationCode?: string) {
-  return postJson<void, { code: string; activationCode?: string }>(
-    "/platform-admin/mfa/verify",
-    { code, activationCode },
-    { ...platformOptions(), suppressWriteErrorNotification: true },
-  );
 }
 
 export function listPlatformSessions() {
