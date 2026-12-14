@@ -16,6 +16,7 @@ import {
   Wheat,
 } from 'lucide-react'
 import { BakeryRecipeDrawer } from '@/modules/inventory/components/BakeryRecipeDrawer'
+import { BakeryBatchesPanel } from '@/modules/inventory/components/BakeryBatchesPanel'
 import {
   useProductRecipesQuery,
   useProductionPlanQuery,
@@ -33,11 +34,12 @@ import { formatDateTime } from '@/shared/utils/format-date-time'
 import { downloadWorkbook } from '@/shared/utils/download-workbook'
 import styles from './BakeryDailyOperationsPanel.module.css'
 
-type Operation = 'PLAN' | 'PRODUCTION' | 'WASTE' | 'RECIPES' | 'CLOSE' | 'COSTS'
+type Operation = 'PLAN' | 'PRODUCTION' | 'MOJES' | 'WASTE' | 'RECIPES' | 'CLOSE' | 'COSTS'
 
 const operations = new Set<Operation>([
   'PLAN',
   'PRODUCTION',
+  'MOJES',
   'WASTE',
   'RECIPES',
   'CLOSE',
@@ -79,7 +81,7 @@ function getMovementBusinessDate(value: string) {
 
 function getAuthorizedOperation(requested: Operation, canManageInventory: boolean, canOperateBakery: boolean): Operation {
   if ((requested === 'PRODUCTION' || requested === 'WASTE') && !canOperateBakery) return 'PLAN'
-  if ((requested === 'RECIPES' || requested === 'COSTS') && !canManageInventory) return 'PLAN'
+  if ((requested === 'RECIPES' || requested === 'COSTS' || requested === 'MOJES') && !canManageInventory) return 'PLAN'
   return requested
 }
 
@@ -240,6 +242,7 @@ export function BakeryDailyOperationsPanel({ canManageInventory, canOperateBaker
       <div className={styles.tabs} role="tablist" aria-label="Operación de panadería">
         <button className={operation === 'PLAN' ? styles.activeTab : undefined} type="button" onClick={() => selectOperation('PLAN')}><Sparkles aria-hidden="true" /> Plan sugerido</button>
         {canOperateBakery ? <button className={operation === 'PRODUCTION' ? styles.activeTab : undefined} type="button" onClick={() => selectOperation('PRODUCTION')}><Boxes aria-hidden="true" /> Producción</button> : null}
+        {canManageInventory ? <button className={operation === 'MOJES' ? styles.activeTab : undefined} type="button" onClick={() => selectOperation('MOJES')}><Wheat aria-hidden="true" /> Mojes</button> : null}
         {canOperateBakery ? <button className={operation === 'WASTE' ? styles.activeTab : undefined} type="button" onClick={() => selectOperation('WASTE')}><AlertTriangle aria-hidden="true" /> Merma</button> : null}
         {canManageInventory ? <button className={operation === 'RECIPES' ? styles.activeTab : undefined} type="button" onClick={() => selectOperation('RECIPES')}><ClipboardList aria-hidden="true" /> Recetas</button> : null}
         <button className={operation === 'CLOSE' ? styles.activeTab : undefined} type="button" onClick={() => selectOperation('CLOSE')}><CalendarCheck2 aria-hidden="true" /> Cierre diario</button>
@@ -247,6 +250,8 @@ export function BakeryDailyOperationsPanel({ canManageInventory, canOperateBaker
       </div>
 
       {!canOperateBakery ? <div className={styles.readOnlyNotice}><LockKeyhole aria-hidden="true" /><span><strong>Consulta habilitada</strong><small>Tu rol puede revisar planes y cierres. La producción, merma y recetas requieren permisos operativos.</small></span></div> : null}
+
+      {operation === 'MOJES' && canManageInventory ? <BakeryBatchesPanel products={products} /> : null}
 
       {operation === 'PLAN' ? (
         <div className={styles.planWorkspace}>

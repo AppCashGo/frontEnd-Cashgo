@@ -205,7 +205,7 @@ export function useRegisterInventoryWasteMutation() {
   })
 }
 
-async function invalidateInventoryDependencies(queryClient: ReturnType<typeof useQueryClient>) {
+export async function invalidateInventoryDependencies(queryClient: ReturnType<typeof useQueryClient>) {
   await Promise.all([
     queryClient.invalidateQueries({
       queryKey: inventoryMovementsQueryKey,

@@ -20,7 +20,7 @@ export const inventoryMovementTypes = [
 
 export type InventoryMovementType = (typeof inventoryMovementTypes)[number];
 export type InventoryMovementFilterType = "ALL" | InventoryMovementType;
-export type InventoryReferenceType = "MANUAL" | "SALE" | "PURCHASE" | "RETURN" | "PURCHASE_OFFSET_RETURN";
+export type InventoryReferenceType = "MANUAL" | "SALE" | "PURCHASE" | "RETURN" | "PURCHASE_OFFSET_RETURN" | "BAKERY_BATCH";
 export const manualInventoryAdjustmentTypes = [
   "IN",
   "OUT",

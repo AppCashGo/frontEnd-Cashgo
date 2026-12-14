@@ -15,6 +15,7 @@ import { useState, type ReactNode } from "react";
 import type {
   CashRegisterPaymentMethod,
   CashRegisterSession,
+  CashRegisterSupplierPayment,
   CashRegisterTransaction,
   ReserveSummary,
 } from "@/modules/cash-register/types/cash-register";
@@ -147,6 +148,11 @@ export function CashRegisterSummaryPanel({
         </div>
       </div>
 
+      <SupplierPayments
+        key={session.id}
+        payments={session.supplierPayments ?? []}
+      />
+
       {reserveSummary ? (
         <div className={styles.fundsOverview}>
           <details className={styles.reserveOverview}>
@@ -228,6 +234,75 @@ export function CashRegisterSummaryPanel({
 type Collection = CashRegisterTransaction & {
   allocations: CashRegisterTransaction[];
 };
+
+function SupplierPayments({
+  payments,
+}: {
+  payments: CashRegisterSupplierPayment[];
+}) {
+  const [todayOnly, setTodayOnly] = useState(false);
+  const today = collectionsDayFormatter.format();
+  const visible = todayOnly
+    ? payments.filter(({ paymentDate }) =>
+        collectionsDayFormatter.format(new Date(paymentDate)) === today,
+      )
+    : payments;
+  const total = visible.reduce((sum, { amount }) => sum + amount, 0);
+
+  return (
+    <details
+      className={`${styles.metric} ${styles.collectionsMetric}`}
+      data-tone="expense"
+    >
+      <summary>
+        <span className={styles.collectionsTitle}>
+          <span className={styles.metricIcon}>
+            <ArrowUpRight aria-hidden="true" />
+          </span>
+          Pagos a proveedores
+          <ChevronDown className={styles.collectionsChevron} aria-hidden="true" />
+        </span>
+        <strong>{formatCashRegisterCurrency(total)}</strong>
+        <small>{todayOnly ? "Total de hoy" : "Total de esta caja"}</small>
+      </summary>
+      <div
+        className={styles.collectionsFilters}
+        role="group"
+        aria-label="Periodo de pagos a proveedores"
+      >
+        <button type="button" aria-pressed={todayOnly} onClick={() => setTodayOnly(true)}>
+          Hoy
+        </button>
+        <button type="button" aria-pressed={!todayOnly} onClick={() => setTodayOnly(false)}>
+          Toda la caja
+        </button>
+      </div>
+      <div className={styles.collectionsList} aria-live="polite">
+        {visible.length === 0 ? (
+          <p className={styles.collectionsEmpty}>
+            {todayOnly ? "No hay pagos a proveedores hoy en esta caja." : "No hay pagos a proveedores en esta caja."}
+          </p>
+        ) : (
+          <ul className={styles.supplierPaymentsList} aria-label="Pagos a proveedores">
+            {visible.map(({ id, supplierName, purchaseId, purchaseReference, amount, method, paymentDate }) => (
+              <li className={styles.supplierPayment} key={id}>
+                <div>
+                  <strong>{supplierName}</strong>
+                  <small>Compra {purchaseReference || `#${purchaseId}`}</small>
+                  <small>{collectionsDateTimeFormatter.format(new Date(paymentDate))}</small>
+                </div>
+                <div className={styles.collectionAmount}>
+                  <strong>{formatCashRegisterCurrency(amount)}</strong>
+                  <small>{getPaymentMethodLabel(method)}</small>
+                </div>
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+    </details>
+  );
+}
 
 function groupCollections(transactions: CashRegisterTransaction[]) {
   const groups = new Map<string, Collection>();

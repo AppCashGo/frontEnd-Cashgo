@@ -192,11 +192,11 @@
 }
 
 .collectionsMetric summary:hover {
-  background: #e3f5ed;
+  background: var(--metric-chip);
 }
 
 .collectionsMetric summary:focus-visible {
-  outline: 2px solid #137154;
+  outline: 2px solid var(--metric-ink);
   outline-offset: -2px;
 }
 
@@ -217,7 +217,7 @@
 }
 
 .collectionsMetric summary > small {
-  color: #137154;
+  color: var(--metric-ink);
   font-size: 0.72rem;
   font-weight: 700;
 }
@@ -363,6 +363,35 @@
   justify-items: end;
   text-align: right;
   font-variant-numeric: tabular-nums;
+}
+
+.supplierPaymentsList {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.supplierPayment {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, auto);
+  gap: 0.75rem;
+  padding: 0.65rem 0.75rem;
+  color: #23364f;
+  font-size: 0.8rem;
+  overflow-wrap: anywhere;
+}
+
+.supplierPayment + .supplierPayment {
+  border-top: 1px solid var(--metric-stroke);
+}
+
+.supplierPayment > div {
+  display: grid;
+  gap: 0.12rem;
+}
+
+.supplierPayment small {
+  color: #607086;
 }
 
 .collectionApplications,

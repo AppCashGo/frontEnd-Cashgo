@@ -110,6 +110,16 @@ export type CashRegisterEntry = {
   createdAt: string;
 };
 
+export type CashRegisterSupplierPayment = {
+  id: number;
+  supplierName: string;
+  purchaseId: number;
+  purchaseReference: string | null;
+  amount: number;
+  method: CashRegisterPaymentMethod;
+  paymentDate: string;
+};
+
 export type CashRegisterSession = {
   id: string;
   status: CashRegisterSessionStatus;
@@ -140,6 +150,7 @@ export type CashRegisterSession = {
   closedAt: string | null;
   entries: CashRegisterEntry[];
   transactions: CashRegisterTransaction[];
+  supplierPayments?: CashRegisterSupplierPayment[];
   transfers: PaymentMethodTransfer[];
 };
 
