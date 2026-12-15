@@ -61,6 +61,14 @@
 .recipeList > button > span:nth-child(2) { display: grid; gap: .16rem; }
 .recipeList small { color: #7b8494; }
 .recipeList b { color: #5a45c7; font-size: .78rem; }
+.productionRecipes {
+  padding: .75rem;
+  border: 1px solid var(--ui-border);
+  border-radius: var(--ui-radius-md);
+  background: var(--ui-surface);
+}
+.productionRecipes summary { color: var(--ui-text); font-size: .85rem; font-weight: 750; cursor: pointer; }
+.productionRecipes > p { margin: .55rem 0 .7rem; color: var(--ui-text-secondary); font-size: .82rem; }
 .recipeReadyIcon, .recipePendingIcon { display: grid; place-items: center; width: 2.25rem; height: 2.25rem; border-radius: .72rem; }
 .recipeReadyIcon { background: #eaf9f0; color: #248653; }
 .recipePendingIcon { background: #fff4e5; color: #b66424; }

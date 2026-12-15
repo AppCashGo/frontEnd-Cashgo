@@ -1,0 +1,99 @@
+.savedNotice, .history, .detail { min-width: 0; color: var(--ui-text); }
+.savedNotice {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: .8rem;
+  align-items: center;
+  padding: .85rem 1rem;
+  border: 1px solid var(--ui-border);
+  border-inline-start: 3px solid var(--ui-success);
+  border-radius: var(--ui-radius-md);
+  background: var(--ui-success-soft);
+}
+.savedNotice > svg { width: 1.25rem; color: var(--ui-success-hover); }
+.savedNotice p, .heading p, .detail p, .empty p { margin: .2rem 0 0; }
+.savedNotice p, .heading p, .detailSection header p, .empty { color: var(--ui-text-secondary); font-size: .86rem; line-height: 1.45; }
+.history { overflow: hidden; border: 1px solid var(--ui-border); border-radius: var(--ui-radius-lg); background: var(--ui-surface); }
+.heading { display: flex; gap: .7rem; align-items: center; padding: 1rem; }
+.heading h4, .detail h4, .detail h5 { margin: 0; color: var(--ui-text); font-size: 1rem; font-weight: 750; }
+.icon {
+  display: grid;
+  place-items: center;
+  flex: 0 0 auto;
+  width: 2.5rem;
+  height: 2.5rem;
+  border-radius: var(--ui-radius-md);
+  color: var(--ui-primary-strong);
+  background: var(--ui-primary-soft);
+}
+.icon svg, .salesTitle svg { width: 1.15rem; }
+.empty { display: flex; gap: .6rem; align-items: center; padding: .8rem 1rem 1rem; border-top: 1px solid var(--ui-border-subtle); }
+.empty > svg { flex: 0 0 auto; width: 1.1rem; }
+.historyList, .ingredientDetails ul { list-style: none; margin: 0; padding: 0; }
+.historyList li { border-top: 1px solid var(--ui-border-subtle); }
+.historyOpen {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  gap: .85rem;
+  align-items: center;
+  width: 100%;
+  min-height: 3.35rem;
+  padding: .75rem 1rem;
+  border: 0;
+  background: transparent;
+  color: var(--ui-text);
+  text-align: start;
+  font: inherit;
+  cursor: pointer;
+}
+.historyOpen:hover { background: var(--ui-surface-subtle); }
+.historyOpen:focus-visible { outline: 2px solid var(--ui-primary); outline-offset: -3px; }
+.historyCopy { display: grid; gap: .14rem; overflow-wrap: anywhere; }
+.historyCopy > span, .historyStats > span { color: var(--ui-text-secondary); font-size: .8rem; }
+.historyStats { display: grid; gap: .14rem; justify-items: end; text-align: end; font-variant-numeric: tabular-nums; }
+.historyFooter { padding: .35rem .65rem; border-top: 1px solid var(--ui-border-subtle); }
+.chevron { width: 1rem; color: var(--ui-text-secondary); }
+.detail { display: grid; gap: 1.15rem; }
+.metrics, .panValues { margin: 0; font-variant-numeric: tabular-nums; }
+.metrics { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .65rem; }
+.metrics > div { min-width: 0; padding: .85rem; border-radius: var(--ui-radius-md); background: var(--ui-primary-soft); }
+.metrics :is(dt, small) { color: var(--ui-text-secondary); font-size: .81rem; }
+.metrics dd { margin: .15rem 0; color: var(--ui-primary-strong); font-size: 1.25rem; font-weight: 800; overflow-wrap: anywhere; }
+.note { padding: .65rem .8rem; border-inline-start: 2px solid var(--ui-border); background: var(--ui-surface-subtle); color: var(--ui-text-secondary); font-size: .86rem; overflow-wrap: anywhere; }
+.note strong { color: var(--ui-text); }
+.detailSection, .panGrid, .pan { display: grid; min-width: 0; gap: .75rem; }
+.panGrid { grid-template-columns: repeat(auto-fit, minmax(min(100%, 13.5rem), 1fr)); align-items: start; }
+.pan { padding: .85rem; border: 1px solid var(--ui-border); border-radius: var(--ui-radius-md); background: var(--ui-surface); }
+.pan header { display: flex; justify-content: space-between; flex-wrap: wrap; gap: .2rem .5rem; }
+.pan header > span { color: var(--ui-text-secondary); font-size: .8rem; }
+.panValues > div { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .2rem .75rem; padding-block: .3rem; }
+.panValues dt, .panValues dd { font-size: .84rem; }
+.panValues dt { color: var(--ui-text-secondary); }
+.panValues dd { margin: 0; font-weight: 650; }
+.panValues .marginRow { margin-top: .35rem; padding-top: .6rem; border-top: 1px solid var(--ui-border-subtle); }
+.margin { color: var(--ui-text); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.margin[data-tone='gain'] { color: var(--ui-success-hover); }
+.margin[data-tone='loss'] { color: var(--ui-danger-hover); }
+.extras { display: grid; gap: .2rem; padding: .55rem .65rem; border-radius: var(--ui-radius-md); background: var(--ui-surface-subtle); font-size: .8rem; }
+.extras ul { margin: 0; padding-inline-start: 1rem; color: var(--ui-text-secondary); }
+.ingredientDetails { padding: .75rem .9rem; border: 1px solid var(--ui-border); border-radius: var(--ui-radius-md); background: var(--ui-surface); }
+.ingredientDetails summary { cursor: pointer; font-weight: 750; }
+.ingredientDetails summary span { float: inline-end; font-variant-numeric: tabular-nums; }
+.ingredientDetails ul { margin-top: .45rem; }
+.ingredientDetails li { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: .6rem; padding-block: .3rem; border-top: 1px solid var(--ui-border-subtle); font-size: .86rem; }
+.ingredientDetails li > span { text-align: end; font-variant-numeric: tabular-nums; }
+.sales { min-width: 0; border: 1px solid var(--ui-border); border-radius: var(--ui-radius-lg); background: var(--ui-surface); }
+.salesTitle { display: inline-flex; align-items: center; gap: .45rem; }
+.salesTitle svg { color: var(--ui-primary-strong); }
+.salesTable.salesTable { min-width: 37rem; font-variant-numeric: tabular-nums; }
+.salesTable.salesTable th { background: var(--ui-surface-subtle); color: var(--ui-text-secondary); }
+.salesTable.salesTable td { color: var(--ui-text); border-color: var(--ui-border-subtle); }
+.salesTable.salesTable :is(th, td) { padding: .65rem; }
+
+@media (max-width: 520px) {
+  .savedNotice { grid-template-columns: auto minmax(0, 1fr); }
+  .savedNotice > button { grid-column: 2; justify-self: start; }
+  .historyOpen { gap: .45rem; }
+  .metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .metrics > div:last-child { grid-column: 1 / -1; }
+}

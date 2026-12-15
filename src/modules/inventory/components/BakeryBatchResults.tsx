@@ -1,0 +1,150 @@
+import { ArrowUpRight, CheckCircle2, ChevronRight, Clock3, PackageOpen, Wheat } from 'lucide-react'
+import { useId, useState } from 'react'
+import { AppButton } from '@/shared/components/ui/AppButton'
+import { AppDataTable, type AppDataTableColumn } from '@/shared/components/ui/AppDataTable'
+import { AppDrawer } from '@/shared/components/ui/AppDrawer'
+import { DrawerActionFooter } from '@/shared/components/ui/DrawerActionFooter'
+import type { Moje, MojeSalesMargin } from '@/modules/inventory/services/bakery-batches-api'
+import type { ProductUnit } from '@/modules/products/types/product'
+import styles from './BakeryBatchResults.module.css'
+
+const money = new Intl.NumberFormat('es-CO', { style: 'currency', currency: 'COP', maximumFractionDigits: 2, minimumFractionDigits: 0 })
+const number = new Intl.NumberFormat('es-CO')
+const date = new Intl.DateTimeFormat('es-CO', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'America/Bogota' })
+const unitLabels: Record<ProductUnit, string> = {
+  UNIT: 'unid.', GRAM: 'g', KG: 'kg', MILLILITER: 'ml', LITER: 'L',
+  METER: 'm', BOX: 'cajas', PACK: 'paquetes', SERVICE: 'servicio',
+}
+
+const cop = (amount: number) => money.format(amount)
+const count = (amount: number) => number.format(amount)
+const unit = (value: string) => unitLabels[value as ProductUnit] ?? value
+
+function Margin({ amount }: { amount: number }) {
+  return <strong className={styles.margin} data-tone={amount < 0 ? 'loss' : amount > 0 ? 'gain' : 'neutral'}>{cop(amount)}</strong>
+}
+
+export function MojeSavedNotice({ batch, onOpen }: { batch: Moje; onOpen: () => void }) {
+  return (
+    <div className={styles.savedNotice}>
+      <CheckCircle2 aria-hidden="true" />
+      <div role="status">
+        <strong>Moje #{batch.id} guardado</strong>
+        <p>{count(batch.actualYield)} panes entraron al inventario. Costo total de ingredientes: {cop(batch.totalCost)}.</p>
+      </div>
+      <AppButton variant="secondary" size="sm" onClick={onOpen}>Ver costos del moje</AppButton>
+    </div>
+  )
+}
+
+export function MojeHistory({ batches, loading, failed, onOpen, onRetry }: {
+  batches: Moje[]; loading: boolean; failed: boolean; onOpen: (batch: Moje) => void; onRetry: () => void
+}) {
+  const listId = useId()
+  const [showAll, setShowAll] = useState(false)
+  const visible = showAll ? batches : batches.slice(0, 4)
+  return (
+    <section className={styles.history}>
+      <header className={styles.heading}>
+        <span className={styles.icon}><Clock3 aria-hidden="true" /></span>
+        <div><h4>Mojes recientes</h4><p>Abre un registro para ver sus insumos y costos por pan.</p></div>
+      </header>
+      {loading ? <p className={styles.empty} role="status">Cargando mojes…</p> : null}
+      {failed ? <div className={styles.empty} role="alert">No se pudieron cargar los mojes. <AppButton size="sm" variant="secondary" onClick={onRetry}>Reintentar</AppButton></div> : null}
+      {!loading && !failed && batches.length === 0 ? (
+        <div className={styles.empty}><PackageOpen aria-hidden="true" /><p>Los mojes guardados aparecerán aquí.</p></div>
+      ) : null}
+      {batches.length > 0 ? <ul id={listId} className={styles.historyList}>
+        {visible.map((batch) => (
+          <li key={batch.id}>
+            <button type="button" className={styles.historyOpen} onClick={() => onOpen(batch)}
+              aria-label={`Ver detalle del moje #${batch.id}, ${batch.recipeName}`}>
+              <span className={styles.historyCopy}>
+                <strong>{batch.recipeName}</strong>
+                <span>Moje #{batch.id} · <time dateTime={batch.createdAt}>{date.format(new Date(batch.createdAt))}</time></span>
+              </span>
+              <span className={styles.historyStats}>
+                <span>{count(batch.actualYield)} panes aptos</span><strong>{cop(batch.totalCost)}</strong>
+              </span>
+              <ChevronRight aria-hidden="true" className={styles.chevron} />
+            </button>
+          </li>
+        ))}
+      </ul> : null}
+      {batches.length > 4 ? <div className={styles.historyFooter}>
+        <AppButton variant="ghost" size="sm" aria-expanded={showAll} aria-controls={listId}
+          onClick={() => setShowAll(!showAll)}>{showAll ? 'Mostrar menos' : `Ver los ${batches.length} mojes recientes`}</AppButton>
+      </div> : null}
+    </section>
+  )
+}
+
+export function MojeDetailsDrawer({ batch, onClose }: { batch: Moje; onClose: () => void }) {
+  return (
+    <AppDrawer isOpen size="xl" title={`Detalle del moje #${batch.id}`}
+      description={`${batch.recipeName} · ${date.format(new Date(batch.createdAt))}`}
+      titleAccessory={<span className={styles.icon}><Wheat aria-hidden="true" /></span>}
+      footer={<DrawerActionFooter layout="inline"><AppButton variant="secondary" onClick={onClose}>Cerrar detalle</AppButton></DrawerActionFooter>}
+      onClose={onClose}>
+      <div className={styles.detail}>
+        <dl className={styles.metrics}>
+          <div><dt>Panes aptos</dt><dd>{count(batch.actualYield)}</dd><small>De {count(batch.expectedYield)} esperados</small></div>
+          <div><dt>Masa por unidad</dt><dd>{cop(batch.baseCostPerUnit)}</dd><small>Promedio antes de extras</small></div>
+          <div><dt>Costo total</dt><dd>{cop(batch.totalCost)}</dd><small>Masa y extras</small></div>
+        </dl>
+        {batch.note ? <p className={styles.note}><strong>Nota de producción</strong> {batch.note}</p> : null}
+        <section className={styles.detailSection}>
+          <header><h4>Cuánto cuesta cada pan</h4><p>El margen estimado usa el precio registrado al guardar el moje, antes de gastos indirectos.</p></header>
+          <div className={styles.panGrid}>
+            {batch.outputs.map((output) => (
+              <article className={styles.pan} key={output.productId}>
+                <header><h5>{output.name}</h5><span>{count(output.quantity)} aptos</span></header>
+                <dl className={styles.panValues}>
+                  <div><dt>Costo por pan</dt><dd>{cop(output.unitCost)}</dd></div>
+                  <div><dt>Precio por pan</dt><dd>{cop(output.salePrice)}</dd></div>
+                  <div className={styles.marginRow}><dt>Margen estimado por pan</dt><dd><Margin amount={output.estimatedMargin} /></dd></div>
+                </dl>
+                {output.extras.length ? (
+                  <div className={styles.extras}>
+                    <strong>Extras de este pan · {cop(output.extraCost)}</strong>
+                    <ul>{output.extras.map((extra) => <li key={extra.productId}>{extra.name} · {count(extra.quantity)} {unit(extra.unit)}</li>)}</ul>
+                  </div>
+                ) : null}
+              </article>
+            ))}
+          </div>
+        </section>
+        <details className={styles.ingredientDetails}>
+          <summary>Insumos del moje <span>{cop(batch.baseCost)}</span></summary>
+          <ul>{batch.ingredients.map((ingredient) => <li key={ingredient.productId}>
+            <strong>{ingredient.name}</strong>
+            <span>{count(ingredient.quantity)} {unit(ingredient.unit)}</span>
+            <span>{cop(ingredient.cost)}</span>
+          </li>)}</ul>
+        </details>
+      </div>
+    </AppDrawer>
+  )
+}
+
+const marginColumns: AppDataTableColumn<MojeSalesMargin>[] = [
+  { id: 'name', header: 'Pan', cell: (row) => <strong>{row.name}</strong> },
+  { id: 'quantity', header: 'Vendidos', align: 'right', cell: (row) => count(row.quantity) },
+  { id: 'marginPerUnit', header: 'Margen por pan', align: 'right', cell: (row) => <Margin amount={row.marginPerUnit} /> },
+  { id: 'revenue', header: 'Venta neta estimada', align: 'right', cell: (row) => cop(row.revenue) },
+  { id: 'cost', header: 'Costo vendido', align: 'right', cell: (row) => cop(row.cost) },
+  { id: 'margin', header: 'Margen total', align: 'right', cell: (row) => <Margin amount={row.margin} /> },
+]
+
+export function MojeSalesResults({ margins, loading, failed, onRetry }: {
+  margins: MojeSalesMargin[]; loading: boolean; failed: boolean; onRetry: () => void
+}) {
+  return (
+    <AppDataTable className={styles.sales} tableClassName={styles.salesTable} rows={margins} columns={marginColumns} getRowKey={(row) => row.productId}
+      title={<span className={styles.salesTitle}><ArrowUpRight aria-hidden="true" /> Margen de ventas</span>}
+      description="Últimos 30 días · Usa el costo guardado en cada venta. El margen excluye gastos indirectos."
+      isLoading={loading} loadingLabel="Cargando margen de ventas…"
+      errorMessage={failed ? 'No se pudo cargar el margen de ventas.' : undefined} onRetry={onRetry}
+      emptyTitle="Todavía no hay ventas de mojes" emptyDescription="Cuando vendas panes producidos por moje, verás aquí cuánto dejó cada tipo." />
+  )
+}
