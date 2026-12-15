@@ -17,6 +17,10 @@ export const routePageLoaders = {
     import("@/modules/inventory/pages/InventoryPage").then((module) => ({
       default: module.InventoryPage,
     })),
+  bakery: () =>
+    import("@/modules/inventory/pages/BakeryPage").then((module) => ({
+      default: module.BakeryPage,
+    })),
   inventoryPurchaseOrders: () =>
     import("@/modules/inventory/pages/PurchaseOrdersPage").then((module) => ({
       default: module.PurchaseOrdersPage,
@@ -110,6 +114,7 @@ const routePreloaders = new Map<string, RoutePageLoader>([
   [routePaths.dashboard, routePageLoaders.dashboard],
   [routePaths.products, routePageLoaders.products],
   [routePaths.inventory, routePageLoaders.inventory],
+  [routePaths.bakery, routePageLoaders.bakery],
   [routePaths.inventoryPurchaseOrders, routePageLoaders.inventoryPurchaseOrders],
   [routePaths.sales, routePageLoaders.salesOverview],
   [routePaths.salesNew, routePageLoaders.salesRegister],

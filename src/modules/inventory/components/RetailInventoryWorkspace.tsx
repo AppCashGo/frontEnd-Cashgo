@@ -8,7 +8,7 @@ import type { PaymentFundSource } from '@/modules/cash-register/types/cash-regis
 import type { KeyboardEvent, ReactNode } from 'react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { useNavigate, useSearchParams } from 'react-router-dom'
+import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import {
   AlertTriangle,
   ArrowDownUp,
@@ -29,7 +29,6 @@ import {
   Trash2,
   Truck,
 } from 'lucide-react'
-import { BakeryDailyOperationsPanel } from '@/modules/inventory/components/BakeryDailyOperationsPanel'
 import { PurchaseProductPicker } from '@/modules/inventory/components/PurchaseProductPicker'
 import { InventoryCountDrawer } from '@/modules/inventory/components/InventoryCountDrawer'
 import { useAuthSessionStore } from '@/modules/auth/hooks/use-auth-session-store'
@@ -53,7 +52,6 @@ import {
   useDeleteInventoryCategoryMutation,
   useInventoryCategoriesQuery,
   useInventoryLowStockQuery,
-  useInventoryMovementsQuery,
   useCreateInventoryAdjustmentMutation,
   useRegisterInventoryPurchaseMutation,
   useUploadInventoryPurchaseInvoiceMutation,
@@ -516,11 +514,9 @@ export function RetailInventoryWorkspace() {
     businessCategory,
     activeBusinessRole,
   ).some((route) => route.segment === routeSegments.products && route.isVisible)
-  const canOperateBakery = canManageInventory || activeBusinessRole === 'STAFF'
   const suppliersQuery = useSuppliersQuery(canManageInventory)
   const categoriesQuery = useInventoryCategoriesQuery()
   const lowStockQuery = useInventoryLowStockQuery()
-  const inventoryMovementsQuery = useInventoryMovementsQuery()
   const currentCashRegisterQuery = useCurrentCashRegisterQuery()
   const reserveSummaryQuery = useReserveSummaryQuery()
   const createCategoryMutation = useCreateInventoryCategoryMutation()
@@ -1997,7 +1993,7 @@ export function RetailInventoryWorkspace() {
       {isBakery ? (
         <nav className={styles.stockNavigation} aria-label={languageCode === 'en' ? 'Inventory views' : 'Áreas de inventario'}>
           <a href="#inventory-stock"><Layers3 aria-hidden="true" /> {languageCode === 'en' ? 'Available stock' : 'Ver existencias'}</a>
-          <a href="#bakery-operations">{languageCode === 'en' ? 'Bakery operations' : 'Operación de panadería'} <ArrowRight aria-hidden="true" /></a>
+          <Link to={routePaths.bakery}>{languageCode === 'en' ? 'Go to Bakery' : 'Ir a Panadería'} <ArrowRight aria-hidden="true" /></Link>
         </nav>
       ) : null}
 
@@ -2044,20 +2040,6 @@ export function RetailInventoryWorkspace() {
           </article>
         </section>
       </section>
-
-      {isBakery ? (
-        <div className={styles.inventoryJumpTarget} id="bakery-operations" tabIndex={-1}>
-          <BakeryDailyOperationsPanel
-            canManageInventory={canManageInventory}
-            canOperateBakery={canOperateBakery}
-            movements={inventoryMovementsQuery.data ?? []}
-            movementsLoading={inventoryMovementsQuery.isLoading}
-            movementsFailed={inventoryMovementsQuery.isError}
-            onRetryMovements={() => void inventoryMovementsQuery.refetch()}
-            products={products}
-          />
-        </div>
-      ) : null}
 
       {isPremiumBannerVisible && lowStockCount > 0 && Boolean(lowStockQuery.data?.length) ? (
         <section className={styles.banner}>

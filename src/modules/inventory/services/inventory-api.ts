@@ -22,7 +22,6 @@ import type {
   InventoryProductionInput,
   ProductRecipe,
   ProductRecipeInput,
-  ProductionPlan,
   PurchaseOrder,
   PurchaseOrderInput,
   ReplenishmentSuggestion,
@@ -274,41 +273,6 @@ export function deleteProductRecipe(productId: string) {
     `/inventory/recipes/${productId}`,
     { accessToken: getAuthAccessToken() },
   );
-}
-
-export async function getProductionPlan(coverageDays = 1) {
-  const plan = await getJson<ProductionPlan>(
-    `/inventory/production-plan?coverageDays=${coverageDays}`,
-    { accessToken: getAuthAccessToken() },
-  );
-  return {
-    ...plan,
-    products: plan.products.map((product) => ({
-      ...product,
-      productId: normalizeId(product.productId),
-      stock: normalizeNumber(product.stock),
-      soldUnits: normalizeNumber(product.soldUnits),
-      averageDailySales: normalizeNumber(product.averageDailySales),
-      generalAverageDailySales: normalizeNumber(product.generalAverageDailySales),
-      weekdayAverageDailySales: normalizeNumber(product.weekdayAverageDailySales),
-      forecastDemand: normalizeNumber(product.forecastDemand),
-      comparableDays: normalizeNumber(product.comparableDays),
-      historicalWasteUnits: normalizeNumber(product.historicalWasteUnits),
-      wasteRatePercent: normalizeNumber(product.wasteRatePercent),
-      wasteBuffer: normalizeNumber(product.wasteBuffer),
-      safetyStock: normalizeNumber(product.safetyStock),
-      pendingDemand: normalizeNumber(product.pendingDemand),
-      targetStock: normalizeNumber(product.targetStock),
-      suggestedProduction: normalizeNumber(product.suggestedProduction),
-    })),
-    ingredients: plan.ingredients.map((ingredient) => ({
-      ...ingredient,
-      productId: normalizeId(ingredient.productId),
-      stock: normalizeNumber(ingredient.stock),
-      required: normalizeNumber(ingredient.required),
-      missing: normalizeNumber(ingredient.missing),
-    })),
-  };
 }
 
 export async function getBakeryDailySummary(date: string) {

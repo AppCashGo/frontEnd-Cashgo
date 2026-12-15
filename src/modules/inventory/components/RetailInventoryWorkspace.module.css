@@ -2710,4 +2710,4 @@
 
 .stockNavigation a:hover { background: var(--ui-primary-soft); }
 .stockNavigation svg { width: .95rem; height: .95rem; }
-.inventoryJumpTarget, .stockHeading h2 { scroll-margin-top: 4.5rem; }
+.stockHeading h2 { scroll-margin-top: 4.5rem; }

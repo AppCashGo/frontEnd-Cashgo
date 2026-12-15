@@ -195,7 +195,6 @@
 }
 
 .priorityIconPurple,
-.priorityIconBlue,
 .priorityIconAmber,
 .priorityIconRed,
 .priorityIconGreen {
@@ -211,7 +210,6 @@
 }
 
 .priorityIconPurple { color: #6941c6; background: #f0eaff; }
-.priorityIconBlue { color: #175cd3; background: #e8f1ff; }
 .priorityIconAmber { color: #b54708; background: #fff1d6; }
 .priorityIconRed { color: #b42318; background: #fee4e2; }
 .priorityIconGreen { color: #067647; background: #dcfae6; }

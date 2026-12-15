@@ -104,43 +104,6 @@ export type ProductRecipeInput = {
   ingredients: Array<{ productId: string; quantity: number }>;
 };
 
-export type ProductionPlan = {
-  historyDays: number;
-  coverageDays: number;
-  targetDate: string;
-  method: 'WEEKDAY_WEIGHTED';
-  generatedAt: string;
-  products: Array<{
-    productId: string;
-    name: string;
-    stock: number;
-    soldUnits: number;
-    averageDailySales: number;
-    generalAverageDailySales: number;
-    weekdayAverageDailySales: number;
-    forecastDemand: number;
-    comparableDays: number;
-    historicalWasteUnits: number;
-    wasteRatePercent: number;
-    wasteBuffer: number;
-    safetyStock: number;
-    pendingDemand: number;
-    targetStock: number;
-    suggestedProduction: number;
-    hasRecipe: boolean;
-    confidence: 'LOW' | 'MEDIUM' | 'HIGH';
-    strategy: 'WEEKDAY_WEIGHTED' | 'GENERAL_AVERAGE';
-  }>;
-  ingredients: Array<{
-    productId: string;
-    name: string;
-    unit: Product['unit'];
-    stock: number;
-    required: number;
-    missing: number;
-  }>;
-};
-
 export type BakeryDailyProductStatus =
   | 'NO_ACTIVITY'
   | 'BALANCED'
@@ -200,6 +163,7 @@ export type BakeryCostAnalysis = {
     price: number;
     registeredUnitCost: number;
     recipeUnitCost: number | null;
+    costSource?: 'MOJE' | 'RECIPE' | 'PRODUCT';
     unitCost: number;
     marginValue: number;
     marginPercent: number;

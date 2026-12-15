@@ -2,7 +2,6 @@ import {
   AlertTriangle,
   ArrowRight,
   Banknote,
-  Boxes,
   CalendarCheck2,
   ChefHat,
   CircleDollarSign,
@@ -18,7 +17,6 @@ import { Link } from 'react-router-dom'
 import {
   useBakeryCostAnalysisQuery,
   useBakeryDailySummaryQuery,
-  useProductionPlanQuery,
 } from '@/modules/inventory/hooks/use-inventory-query'
 import { useOfflineSales } from '@/modules/sales/hooks/use-offline-sales'
 import { useSalesHistoryQuery } from '@/modules/sales/hooks/use-sales-history-query'
@@ -44,7 +42,7 @@ function getBusinessDate() {
 }
 
 function inventoryAction(tab: string) {
-  return `${routePaths.inventory}?bakeryTab=${tab}`
+  return `${routePaths.bakery}?bakeryTab=${tab}`
 }
 
 export function BakeryOperationsDashboard({
@@ -56,7 +54,6 @@ export function BakeryOperationsDashboard({
 }: BakeryOperationsDashboardProps) {
   const today = getBusinessDate()
   const dailySummaryQuery = useBakeryDailySummaryQuery(today)
-  const productionPlanQuery = useProductionPlanQuery(1)
   const costAnalysisQuery = useBakeryCostAnalysisQuery(7)
   const salesHistoryQuery = useSalesHistoryQuery({
     from: today,
@@ -67,7 +64,6 @@ export function BakeryOperationsDashboard({
   })
   const offlineSales = useOfflineSales(businessId, userId)
   const daily = dailySummaryQuery.data
-  const plan = productionPlanQuery.data
   const costs = costAnalysisQuery.data
   const salesSummary = salesHistoryQuery.data?.summary
   const pendingOfflineSales = offlineSales.records.filter(
@@ -75,13 +71,6 @@ export function BakeryOperationsDashboard({
   )
   const pendingOfflineTotal = pendingOfflineSales.reduce(
     (total, record) => total + record.total,
-    0,
-  )
-  const suggestedProducts = plan?.products.filter(
-    (product) => product.suggestedProduction > 0,
-  ) ?? []
-  const suggestedUnits = suggestedProducts.reduce(
-    (total, product) => total + product.suggestedProduction,
     0,
   )
   const marginRisks = costs?.products.filter(
@@ -107,7 +96,6 @@ export function BakeryOperationsDashboard({
   const highestSoldQuantity = soldProducts[0]?.sold ?? 0
   const hasOperationalAlert =
     pendingOfflineSales.length > 0 ||
-    suggestedProducts.length > 0 ||
     marginRisks.length > 0 ||
     lowStockCount > 0 ||
     (daily?.totals.waste ?? 0) > 0
@@ -119,7 +107,7 @@ export function BakeryOperationsDashboard({
           <p className={styles.eyebrow}>Centro operativo de hoy</p>
           <h2>La panadería, de un vistazo</h2>
           <p>
-            Decide qué producir, revisa lo vendido y atiende primero lo que puede
+            Revisa lo producido y vendido, y atiende primero lo que puede
             afectar el margen o el inventario.
           </p>
         </div>
@@ -180,13 +168,6 @@ export function BakeryOperationsDashboard({
                 <ArrowRight />
               </Link>
             ) : null}
-            {suggestedProducts.length > 0 ? (
-              <Link to={inventoryAction('PLAN')}>
-                <span className={styles.priorityIconBlue}><Boxes /></span>
-                <span><strong>Producir {suggestedUnits} unidades</strong><small>{suggestedProducts.length} productos tienen demanda estimada.</small></span>
-                <ArrowRight />
-              </Link>
-            ) : null}
             {marginRisks.length > 0 ? (
               <Link to={inventoryAction('COSTS')}>
                 <span className={styles.priorityIconAmber}><TrendingUp /></span>
@@ -225,7 +206,6 @@ export function BakeryOperationsDashboard({
             <Link to={inventoryAction('RECIPES')}><ChefHat /><span><strong>Preparaciones</strong><small>Registrar una olla o tanda</small></span></Link>
             <Link to={`${routePaths.inventory}?mode=purchase`}><PackagePlus /><span><strong>Comprar</strong><small>Registrar insumos recibidos</small></span></Link>
             <Link to={inventoryAction('WASTE')}><AlertTriangle /><span><strong>Merma</strong><small>Reportar pérdidas</small></span></Link>
-            <Link to={inventoryAction('PLAN')}><Boxes /><span><strong>Plan sugerido</strong><small>Qué preparar hoy</small></span></Link>
             <Link to={inventoryAction('CLOSE')}><CalendarCheck2 /><span><strong>Cierre diario</strong><small>Comparar resultados</small></span></Link>
             <Link to={inventoryAction('COSTS')}><CircleDollarSign /><span><strong>Rentabilidad</strong><small>Revisar costos y margen</small></span></Link>
           </div>

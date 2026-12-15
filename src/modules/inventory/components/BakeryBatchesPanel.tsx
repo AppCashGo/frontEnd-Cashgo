@@ -2,6 +2,7 @@ import { useId, useRef, useState, type FormEvent } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { BookOpen, ChefHat, Plus, Save, Trash2, Wheat } from 'lucide-react'
 import { invalidateInventoryDependencies } from '@/modules/inventory/hooks/use-inventory-query'
+import type { InventoryProductCategory } from '@/modules/inventory/types/inventory'
 import { MojeDetailsDrawer, MojeHistory, MojeSalesResults, MojeSavedNotice } from '@/modules/inventory/components/BakeryBatchResults'
 import {
   getMojeRecipes, getMojes, getMojeSalesMargins, mojeQueryKey, registerMoje, saveMojeRecipe,
@@ -29,6 +30,12 @@ const complete = (rows: Row[]) => rows.every((row) => row.productId && isCount(r
   new Set(rows.map(({ productId }) => productId)).size === rows.length
 const asInput = (rows: Row[]) => rows.map(({ productId, quantity }) => ({ productId: Number(productId), quantity: Number(quantity) }))
 const recipesKey = [...mojeQueryKey, 'recipes'] as const
+const breadCategories = new Set(['pan', 'panes'])
+const breadName = /^(?:pan(?:es|ecillo|ecillos)?|pandebonos?|almojabanas?|mogollas?|croissants?|baguettes?|brioches?)(?:\b|$)/
+
+function normalizeName(value: string) {
+  return value.normalize('NFD').replace(/\p{Diacritic}/gu, '').trim().toLowerCase()
+}
 
 function useDraftClose(onClose: () => void, dirty: boolean, pending: boolean) {
   const { confirm, confirmationDialog } = useConfirmDialog()
@@ -55,7 +62,7 @@ function IngredientRows({ label, addLabel, rows, options, onChange, limit = 50 }
       {rows.map((row, index) => {
         const product = options.find(({ id }) => id === row.productId)
         return (
-          <div className={styles.row} key={row.key}>
+          <div className={styles.ingredientRow} key={row.key}>
             <label className={styles.field}>{label} {index + 1}
               <SearchableSelect aria-label={`${label} ${index + 1}`} searchPlaceholder="Buscar insumo…" value={row.productId}
                 onChange={(event) => update(row.key, { productId: event.target.value })}>
@@ -67,7 +74,7 @@ function IngredientRows({ label, addLabel, rows, options, onChange, limit = 50 }
               </SearchableSelect>
             </label>
             <label className={styles.field}>Cantidad {product ? `(${units[product.unit]})` : ''}
-              <input type="number" min="1" max="1000000000" step="1" required value={row.quantity}
+              <input type="number" min="1" max="1000000000" step="1" inputMode="numeric" required value={row.quantity}
                 onChange={(event) => update(row.key, { quantity: event.target.value })} />
             </label>
             <AppButton variant="ghost" iconOnly startIcon={<Trash2 aria-hidden="true" />}
@@ -113,10 +120,11 @@ function RecipeDrawer({ recipe, ingredients, onSave, onClose, pending, error }: 
         </DrawerActionFooter>}>
         <form id={formId} onSubmit={submit}>
           <fieldset disabled={pending} className={styles.formStack}>
-            <section className={styles.formSection} aria-label="Rendimiento de la receta">
+            <section className={styles.sectionCard} aria-labelledby={`${formId}-recipe`}>
+              <div className={styles.sectionTitle}><h4 id={`${formId}-recipe`}>Datos de la receta</h4></div>
               <div className={styles.recipeFields}>
-                <label className={styles.field}>Nombre de la receta<input required maxLength={120} value={name} onChange={(event) => setName(event.target.value)} /></label>
-                <label className={styles.field}>Panes esperados por moje<input required type="number" min="1" max="1000000" step="1" value={expected} onChange={(event) => setExpected(event.target.value)} /></label>
+                <label className={styles.field}>Nombre de la receta<input required maxLength={120} placeholder="Ej. Masa para pan de leche" value={name} onChange={(event) => setName(event.target.value)} /></label>
+                <label className={styles.field}>Panes esperados por moje<input required type="number" min="1" max="1000000" step="1" inputMode="numeric" value={expected} onChange={(event) => setExpected(event.target.value)} /></label>
               </div>
             </section>
             <section className={styles.formSection}>
@@ -150,7 +158,7 @@ function BatchDrawer({ recipe, ingredients, breads, onSaved, onClose }: {
     inputOptions.some(({ id }) => id === productId))
   const baseIds = new Set((actual ?? recipe.ingredients).map(({ productId }) => String(productId)))
   const valid = isCount(count) && outputs.length > 0 && complete(outputs) &&
-    outputs.every(({ productId, extras }) => !baseIds.has(productId) && validIngredients(extras)) &&
+    outputs.every(({ productId, extras }) => !baseIds.has(productId) && breads.some(({ id }) => id === productId) && validIngredients(extras)) &&
     (actual ? actual.length > 0 && validIngredients(actual) : [...baseIds].every((id) => inputOptions.some((product) => product.id === id)))
   const dirty = count !== '1' || actual !== null || note !== '' || outputs.length !== 1 ||
     outputs.some(({ productId, quantity, extras }) => productId || quantity || extras.length > 0)
@@ -184,9 +192,10 @@ function BatchDrawer({ recipe, ingredients, breads, onSaved, onClose }: {
         </DrawerActionFooter>}>
         <form id={formId} onSubmit={submit}>
           <fieldset disabled={mutation.isPending} className={styles.formStack}>
-            <section className={styles.formSection}>
+            <section className={styles.sectionCard} aria-labelledby={`${formId}-yield`}>
+              <div className={styles.sectionTitle}><h4 id={`${formId}-yield`}>Rendimiento del moje</h4></div>
               <div className={styles.batchSummary}>
-                <label className={styles.field}>Mojes preparados<input type="number" min="1" max="100" step="1" required value={count} onChange={(event) => setCount(event.target.value)} /></label>
+                <label className={styles.field}>Mojes preparados<input type="number" min="1" max="100" step="1" inputMode="numeric" required value={count} onChange={(event) => setCount(event.target.value)} /></label>
                 <dl aria-live="polite">
                   <div><dt>Panes esperados</dt><dd>{expected || 0}</dd></div>
                   <div><dt>Panes aptos</dt><dd>{total}</dd></div>
@@ -196,42 +205,49 @@ function BatchDrawer({ recipe, ingredients, breads, onSaved, onClose }: {
                 onClick={() => setActual(actual ? null : recipe.ingredients.map((item) => asRow({ ...item, quantity: item.quantity * (Number(count) || 1) })))}>
                 {actual ? 'Volver al consumo de la receta' : 'Ajustar insumos usados'}
               </AppButton>
-              {actual ? <>
+              {actual ? <div className={styles.extraSection}>
                 <p className={styles.muted}>Ingresa el consumo total de los mojes preparados.</p>
                 <IngredientRows label="Insumo usado" addLabel="Agregar insumo usado" rows={actual} options={inputOptions} onChange={setActual} />
-              </> : null}
+              </div> : null}
             </section>
             <section className={styles.formSection}>
               <div className={styles.sectionTitle}><h4>Panes que salieron</h4><p>Registra las unidades aptas y los extras totales que usaste en cada tipo de pan.</p></div>
               {outputs.map((row, index) => {
                 const name = breads.find(({ id }) => id === row.productId)?.name
                 return (
-                  <fieldset key={row.key} className={styles.output}>
-                    <legend>Pan {index + 1}</legend>
+                  <div key={row.key} className={styles.output} role="group" aria-labelledby={`${formId}-pan-${row.key}`}>
+                    <header className={styles.outputHeading}>
+                      <h5 id={`${formId}-pan-${row.key}`}>{name ?? 'Nuevo tipo de pan'}</h5>
+                      {outputs.length > 1 ? <AppButton variant="ghost" size="sm" iconOnly startIcon={<Trash2 aria-hidden="true" />}
+                        aria-label={`Quitar ${name ?? `pan ${index + 1}`}`} onClick={() => setOutputs((rows) => rows.filter(({ key }) => key !== row.key))} /> : null}
+                    </header>
                     <div className={styles.row}>
                       <label className={styles.field}>Tipo de pan
                         <SearchableSelect aria-label={`Tipo de pan ${index + 1}`} searchPlaceholder="Buscar pan…" value={row.productId}
                           onChange={(event) => update(row.key, { productId: event.target.value })}>
-                          <option value="">Selecciona un pan</option>
+                          <option value="" disabled>Selecciona un pan</option>
+                          {row.productId && !name ? <option value={row.productId} disabled>Pan no disponible</option> : null}
                           {breads.map((bread) => <option key={bread.id} value={bread.id}
                             disabled={baseIds.has(bread.id) || outputs.some((other) => other.key !== row.key && other.productId === bread.id)}>{bread.name}</option>)}
                         </SearchableSelect>
                       </label>
-                      <label className={styles.field}>Unidades aptas<input type="number" min="1" max="1000000000" step="1" required value={row.quantity}
+                      <label className={styles.field}>Unidades aptas<input type="number" min="1" max="1000000000" step="1" inputMode="numeric" required value={row.quantity}
                         onChange={(event) => update(row.key, { quantity: event.target.value })} /></label>
-                      <AppButton variant="ghost" iconOnly startIcon={<Trash2 aria-hidden="true" />} disabled={outputs.length === 1}
-                        aria-label={`Quitar ${name ?? `pan ${index + 1}`}`} onClick={() => setOutputs((rows) => rows.filter(({ key }) => key !== row.key))} />
                     </div>
-                    {row.productId ? <IngredientRows label="Extra" addLabel="Agregar extra" limit={30} rows={row.extras}
-                      options={inputOptions} onChange={(extras) => update(row.key, { extras })} /> : null}
-                  </fieldset>
+                    {name ? <div className={styles.extraSection}>
+                      {row.extras.length ? <p className={styles.extraTitle}>Extras de este pan</p> : null}
+                      <IngredientRows label="Extra" addLabel="Agregar extra" limit={30} rows={row.extras}
+                        options={inputOptions} onChange={(extras) => update(row.key, { extras })} />
+                    </div> : null}
+                  </div>
                 )
               })}
               <AppButton variant="secondary" size="sm" className={styles.start} startIcon={<Plus aria-hidden="true" />}
                 disabled={outputs.length >= Math.min(30, breads.filter(({ id }) => !baseIds.has(id)).length)}
                 onClick={() => setOutputs((rows) => [...rows, { ...newRow(), extras: [] }])}>Agregar otro tipo de pan</AppButton>
+              <p className={styles.muted}>Si falta un pan, asígnale la categoría «Panes» en Inventario.</p>
             </section>
-            <label className={styles.field}>Nota (opcional)<input maxLength={255} value={note} onChange={(event) => setNote(event.target.value)} placeholder="Ej. salieron menos porque las piezas fueron más grandes" /></label>
+            <label className={styles.field}>Nota (opcional)<textarea rows={2} maxLength={255} value={note} onChange={(event) => setNote(event.target.value)} placeholder="Ej. Salieron menos porque las piezas fueron más grandes" /></label>
             {mutation.isError ? <p role="alert" className={styles.error}>{getErrorMessage(mutation.error, 'No se pudo registrar el moje.')}</p> : null}
           </fieldset>
         </form>
@@ -241,7 +257,7 @@ function BatchDrawer({ recipe, ingredients, breads, onSaved, onClose }: {
   )
 }
 
-export function BakeryBatchesPanel({ products }: { products: Product[] }) {
+export function BakeryBatchesPanel({ products, categories }: { products: Product[]; categories: InventoryProductCategory[] }) {
   const client = useQueryClient()
   const recipes = useQuery({ queryKey: recipesKey, queryFn: getMojeRecipes })
   const history = useQuery({ queryKey: [...mojeQueryKey, 'history'], queryFn: getMojes })
@@ -255,7 +271,9 @@ export function BakeryBatchesPanel({ products }: { products: Product[] }) {
     .filter((item) => item.isActive && item.productType !== 'VARIANT_PARENT' && item.inventoryBehavior !== 'MADE_TO_ORDER' && item.unit !== 'SERVICE')
     .sort((a, b) => Number(a.inventoryBehavior !== 'PURCHASED') - Number(b.inventoryBehavior !== 'PURCHASED') ||
       a.name.localeCompare(b.name, 'es'))
-  const breads = ingredients.filter((item) => item.inventoryBehavior === 'PRODUCED' && item.unit === 'UNIT')
+  const breadCategoryIds = new Set(categories.filter((category) => breadCategories.has(normalizeName(category.name))).map(({ id }) => id))
+  const breads = ingredients.filter((item) => item.inventoryBehavior === 'PRODUCED' && item.unit === 'UNIT' &&
+    (breadCategoryIds.has(item.categoryId ?? '') || breadName.test(normalizeName(item.variantGroup?.name ?? '')) || breadName.test(normalizeName(item.name))))
   const selected = recipes.data?.find(({ id }) => id === selectedId) ?? recipes.data?.[0]
   const closeDrawer = () => setDrawer(undefined)
   const save = useMutation({
@@ -305,7 +323,7 @@ export function BakeryBatchesPanel({ products }: { products: Product[] }) {
           <AppButton variant="ghost" size="sm" onClick={() => openRecipe(selected)}>Editar receta</AppButton>
           <AppButton variant="ghost" size="sm" onClick={() => openRecipe()}>Nueva receta</AppButton>
         </div> : null}
-        {selected && !breads.length ? <p className={styles.muted}>Crea al menos un pan con la opción «Lo producimos por cantidades» y unidad «Unidad».</p> : null}
+        {selected && !breads.length ? <p className={styles.muted}>Para registrar un moje, asigna la categoría «Panes» a un producto elaborado por cantidades y vendido por unidad.</p> : null}
       </section> : null}
       {receipt ? <MojeSavedNotice batch={receipt} onOpen={() => openDetail(receipt)} /> : null}
       <MojeHistory batches={history.data ?? []} loading={history.isPending} failed={history.isError}

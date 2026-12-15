@@ -1,6 +1,8 @@
 import { useAuthSessionStore } from '@/modules/auth/hooks/use-auth-session-store'
+import { getActiveBusinessCategory } from '@/modules/auth/utils/get-active-business'
 import { isTeamManagementRole } from '@/shared/constants/user-roles'
 import { useDeferredValue, useState } from 'react'
+import { Navigate, useLocation } from 'react-router-dom'
 import { InventoryAdjustmentPanel } from '@/modules/inventory/components/InventoryAdjustmentPanel'
 import { InventoryFiltersBar } from '@/modules/inventory/components/InventoryFiltersBar'
 import { InventoryLowStockPanel } from '@/modules/inventory/components/InventoryLowStockPanel'
@@ -17,6 +19,7 @@ import type {
 } from '@/modules/inventory/types/inventory'
 import { filterInventoryMovements } from '@/modules/inventory/utils/filter-inventory-movements'
 import { useProductsQuery } from '@/modules/products/hooks/use-products-query'
+import { routePaths } from '@/routes/route-paths'
 import { useBusinessNavigationPreset } from '@/shared/hooks/use-business-navigation-preset'
 import { getErrorMessage } from '@/shared/utils/get-error-message'
 import styles from './InventoryPage.module.css'
@@ -29,8 +32,20 @@ const defaultFilters: InventoryMovementFilters = {
 
 export function InventoryPage() {
   const navigationPreset = useBusinessNavigationPreset()
+  const businessCategory = useAuthSessionStore((state) => getActiveBusinessCategory(state.user))
+  const { hash, search } = useLocation()
+  const bakeryTab = new URLSearchParams(search).get('bakeryTab')
+
+  if (businessCategory === 'bakery_pastry' && (bakeryTab !== null || hash === '#bakery-operations')) {
+    const bakerySearch = bakeryTab ? new URLSearchParams({ bakeryTab }).toString() : ''
+    return <Navigate replace to={{ pathname: routePaths.bakery, search: bakerySearch }} />
+  }
+
+  return navigationPreset === 'retail' ? <RetailInventoryWorkspace /> : <InventoryMovementsWorkspace />
+}
+
+function InventoryMovementsWorkspace() {
   const canManageInventory = useAuthSessionStore((state) => isTeamManagementRole(state.user?.role))
-  const isRetailPreset = navigationPreset === 'retail'
   const [filters, setFilters] = useState<InventoryMovementFilters>(defaultFilters)
   const deferredFilters = useDeferredValue(filters)
   const inventoryMovementsQuery = useInventoryMovementsQuery()
@@ -54,10 +69,6 @@ export function InventoryPage() {
 
   async function handleSubmitAdjustment(input: InventoryAdjustmentInput) {
     await createInventoryAdjustmentMutation.mutateAsync(input)
-  }
-
-  if (isRetailPreset) {
-    return <RetailInventoryWorkspace />
   }
 
   return (

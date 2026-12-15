@@ -42,6 +42,7 @@ const PasswordResetPage = lazy(() =>
 const DashboardPage = lazy(routePageLoaders.dashboard);
 const ProductsPage = lazy(routePageLoaders.products);
 const InventoryPage = lazy(routePageLoaders.inventory);
+const BakeryPage = lazy(routePageLoaders.bakery);
 const PurchaseOrdersPage = lazy(routePageLoaders.inventoryPurchaseOrders);
 const SalesOverviewPage = lazy(routePageLoaders.salesOverview);
 const SalesPage = lazy(routePageLoaders.salesRegister);
@@ -201,6 +202,15 @@ export const appRouter = createBrowserRouter([
               <InventoryPage />,
               "Cargando inventario",
               "Preparando movimientos, filtros y controles de ajuste.",
+            ),
+          },
+          {
+            path: routeSegments.bakery,
+            element: withModuleRouteSuspense(
+              routeSegments.bakery,
+              <BakeryPage />,
+              "Cargando panadería",
+              "Preparando mojes, recetas y el cierre diario.",
             ),
           },
           {

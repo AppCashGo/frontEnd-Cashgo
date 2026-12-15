@@ -13,7 +13,6 @@ import {
   registerInventoryWaste,
   deleteProductRecipe,
   getProductRecipes,
-  getProductionPlan,
   upsertProductRecipe,
   cancelPurchaseOrder,
   createPurchaseOrder,
@@ -44,7 +43,6 @@ export const inventoryMovementsQueryKey = ['inventory', 'movements'] as const
 export const inventoryLowStockQueryKey = ['inventory', 'low-stock'] as const
 export const inventoryCategoriesQueryKey = ['inventory', 'categories'] as const
 export const productRecipesQueryKey = ['inventory', 'recipes'] as const
-export const productionPlanQueryKey = ['inventory', 'production-plan'] as const
 export const purchaseOrdersQueryKey = ['inventory', 'purchase-orders'] as const
 export const replenishmentSuggestionsQueryKey = ['inventory', 'replenishment-suggestions'] as const
 export const bakeryDailySummaryQueryKey = ['inventory', 'bakery-daily-summary'] as const
@@ -75,13 +73,6 @@ export function useProductRecipesQuery() {
   return useQuery({
     queryKey: productRecipesQueryKey,
     queryFn: getProductRecipes,
-  })
-}
-
-export function useProductionPlanQuery(coverageDays = 1) {
-  return useQuery({
-    queryKey: [...productionPlanQueryKey, coverageDays],
-    queryFn: () => getProductionPlan(coverageDays),
   })
 }
 
@@ -230,7 +221,6 @@ export async function invalidateInventoryDependencies(queryClient: ReturnType<ty
     queryClient.invalidateQueries({ queryKey: ['cash-register'] }),
     queryClient.invalidateQueries({ queryKey: ['movements'] }),
     queryClient.invalidateQueries({ queryKey: productRecipesQueryKey }),
-    queryClient.invalidateQueries({ queryKey: productionPlanQueryKey }),
     queryClient.invalidateQueries({ queryKey: purchaseOrdersQueryKey }),
     queryClient.invalidateQueries({ queryKey: replenishmentSuggestionsQueryKey }),
     queryClient.invalidateQueries({ queryKey: bakeryDailySummaryQueryKey }),

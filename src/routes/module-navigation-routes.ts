@@ -76,6 +76,12 @@ const baseModuleNavigationRoutes: BaseRoute[] = [
     group: "business",
   },
   {
+    shortLabel: "PN",
+    path: routePaths.bakery,
+    segment: routeSegments.bakery,
+    group: "business",
+  },
+  {
     shortLabel: "PD",
     path: routePaths.products,
     segment: routeSegments.products,
@@ -478,14 +484,17 @@ export function getModuleNavigationRoutes(
     : undefined;
 
   return baseModuleNavigationRoutes.map((route) => {
-    const accessSegment =
-      route.segment === routeSegments.cashRegister ? routeSegments.movements : route.segment;
+    const isBakeryRoute = route.segment === routeSegments.bakery;
+    const accessSegment = isBakeryRoute
+      ? routeSegments.inventory
+      : route.segment === routeSegments.cashRegister ? routeSegments.movements : route.segment;
 
     return {
       ...route,
       ...getRouteCopy(route, languageCode, preset),
       children: getRouteChildren(route, languageCode, preset),
-      isVisible: visibleSegments.has(accessSegment) &&
+      isVisible: (!isBakeryRoute || businessCategory === "bakery_pastry") &&
+        visibleSegments.has(accessSegment) &&
         (accessSegment !== routeSegments.dashboard || !role || financialOverviewRoles.some((allowedRole) => allowedRole === role)) &&
         (!roleVisibleSegments || roleVisibleSegments.has(accessSegment)),
     };

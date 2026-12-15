@@ -97,6 +97,8 @@ function getRouteIconName(segment: string): SidebarIconName {
       return "reports";
     case routeSegments.inventory:
       return "inventory";
+    case routeSegments.bakery:
+      return "bakery";
     case routeSegments.products:
       return "products";
     case routeSegments.expenses:

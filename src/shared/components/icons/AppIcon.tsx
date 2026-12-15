@@ -4,6 +4,7 @@ import {
   BookOpen,
   Boxes,
   ChartColumnIncreasing,
+  ChefHat,
   CircleHelp,
   FileText,
   Gem,
@@ -26,6 +27,7 @@ import {
 } from "lucide-react";
 
 export type AppIconName =
+  | "bakery"
   | "billing"
   | "cash"
   | "customers"
@@ -56,6 +58,7 @@ type AppIconProps = LucideProps & {
 };
 
 const iconMap: Record<AppIconName, LucideIcon> = {
+  bakery: ChefHat,
   billing: ReceiptText,
   cash: Banknote,
   customers: UserRoundPlus,

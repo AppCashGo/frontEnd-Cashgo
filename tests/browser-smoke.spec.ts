@@ -2757,7 +2757,11 @@ test("downloads the bakery daily close with a totals row on mobile", async ({ pa
     } });
   });
   await page.goto("/inventory");
+  await expect(page.getByRole("button", { name: "Cierre diario", exact: true })).toHaveCount(0);
+  await page.getByRole("link", { name: "Ir a Panadería", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Panadería", exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Cierre diario", exact: true }).click();
+  await expect(page).toHaveURL(/\/bakery\?bakeryTab=CLOSE$/);
   const pending = page.waitForEvent("download");
   await page.getByRole("button", { name: "Descargar Excel", exact: true }).click();
   const file = await pending;

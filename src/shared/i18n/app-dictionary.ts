@@ -1402,6 +1402,10 @@ export const appDictionary = {
           label: "Inventario",
           description: "Movimientos de stock, ajustes manuales y alertas.",
         },
+        bakery: {
+          label: "Panadería",
+          description: "Mojes, recetas, merma, cierre diario y rentabilidad.",
+        },
         sales: {
           label: "Ventas",
           description: "Resumen, historial y registro de ventas.",
@@ -1682,6 +1686,10 @@ export const appDictionary = {
         inventory: {
           label: "Inventory",
           description: "Stock movements, manual adjustments and alerts.",
+        },
+        bakery: {
+          label: "Bakery",
+          description: "Dough batches, recipes, waste, daily close and profitability.",
         },
         sales: {
           label: "Sales",
