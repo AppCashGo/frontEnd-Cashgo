@@ -106,11 +106,13 @@
 .closeMetrics span { display: grid; gap: .08rem; }
 .closeMetrics small { color: #7b8494; font-size: .65rem; }
 .closeMetrics strong { color: #202939; font-size: 1.05rem; }
+.closeExplanation { margin: 0; color: #667085; font-size: .8rem; line-height: 1.45; }
 .closeProductList { display: grid; grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr)); gap: .65rem; }
 .closeProductList > article { display: grid; gap: .65rem; padding: .8rem; border: 1px solid #e4e8ef; border-radius: 1rem; background: #fff; }
-.closeProductHeading { display: flex; align-items: flex-start; justify-content: space-between; gap: .6rem; }
+.closeProductHeading { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: .45rem .6rem; }
 .closeProductHeading > span { display: grid; gap: .14rem; }
 .closeProductHeading small { color: #7b8494; }
+.closeProductHeading small b { color: #202939; font-size: .9rem; }
 .closeProductHeading em { padding: .25rem .45rem; border-radius: 999px; font-size: .63rem; font-style: normal; font-weight: 850; white-space: nowrap; }
 .statusNeutral { background: #f1f3f6; color: #667085; }
 .statusBalanced { background: #edf2ff; color: #3d5cad; }
@@ -118,7 +120,7 @@
 .statusWarning { background: #fff2df; color: #a35a1e; }
 .statusDanger { background: #ffebeb; color: #bd3232; }
 .statusInfo { background: #eaf6ff; color: #24709f; }
-.closeProductNumbers { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .35rem; }
+.closeProductNumbers { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)) minmax(0, 1.35fr); gap: .35rem; }
 .closeProductNumbers span { display: grid; gap: .1rem; padding: .42rem; border-radius: .65rem; background: #f6f7f9; }
 .closeProductNumbers small { color: #7b8494; font-size: .61rem; }
 .closeProductNumbers b { color: #273142; }

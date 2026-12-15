@@ -86,9 +86,14 @@ function getCloseStatus(status: BakeryDailyProductStatus) {
     SELLING_WELL: { label: 'Buena salida', detail: 'Se vendió la mayor parte de lo producido.', className: styles.statusGood },
     OVERPRODUCTION: { label: 'Revisar producción', detail: 'Quedó más producto del esperado frente a las ventas.', className: styles.statusWarning },
     WASTE_ALERT: { label: 'Merma alta', detail: 'Conviene revisar cantidades o manipulación del producto.', className: styles.statusDanger },
-    SOLD_FROM_STOCK: { label: 'Venta de inventario previo', detail: 'Hubo ventas sin producción registrada hoy.', className: styles.statusInfo },
+    SOLD_FROM_STOCK: { label: 'Ventas de inventario previo', detail: 'Se vendieron productos que ya estaban en inventario.', className: styles.statusInfo },
   }
   return statuses[status]
+}
+
+function formatInventoryChange(change: number) {
+  if (change === 0) return 'Sin cambio'
+  return `${Math.abs(change).toLocaleString('es-CO')} ${change < 0 ? 'menos' : 'más'}`
 }
 
 function getCostStatus(status: BakeryCostStatus) {
@@ -191,10 +196,10 @@ export function BakeryDailyOperationsPanel({
       await downloadWorkbook({
         title: `Cierre de panadería · ${closeDate}`,
         filename: `cierre-panaderia-${closeDate}.xlsx`,
-        headers: ['Producto', 'Producido', 'Vendido', 'Devuelto', 'Merma', 'Existencia final', 'Balance', 'Estado'],
+        headers: ['Producto', 'Elaborados', 'Vendidos netos', 'Devueltos', 'Merma', 'Existencias actuales', 'Cambio de inventario', 'Estado'],
         rows: summary.products.map((product) => [
           product.name, product.produced, product.sold, product.returned,
-          product.waste, product.stock, product.netDailyFlow, product.status,
+          product.waste, product.stock, product.netDailyFlow, getCloseStatus(product.status).label,
         ]),
         formats: { 1: 'number', 2: 'number', 3: 'number', 4: 'number', 5: 'number', 6: 'number' },
         totals: ['Totales', summary.totals.produced, summary.totals.sold, summary.totals.returned,
@@ -336,7 +341,7 @@ export function BakeryDailyOperationsPanel({
       {operation === 'CLOSE' ? (
         <div className={styles.closeWorkspace}>
           <div className={styles.closeToolbar}>
-            <div><strong>Cierre operativo</strong><span>Compara lo producido, vendido y desperdiciado para ajustar el siguiente día.</span></div>
+            <div><strong>Resumen del día</strong><span>Revisa la actividad de la fecha seleccionada y las existencias actuales de cada producto.</span></div>
             <div className={styles.closeActions}>
               <label><span>Fecha</span><input aria-label="Fecha del cierre diario" max={getBusinessDate()} type="date" value={closeDate} onChange={(event) => setCloseDate(event.target.value)} /></label>
               <button disabled={!dailySummaryQuery.data || isExportingClose} type="button" onClick={() => void downloadDailyClose()}><FileDown aria-hidden="true" /> {isExportingClose ? 'Preparando Excel…' : 'Descargar Excel'}</button>
@@ -348,19 +353,25 @@ export function BakeryDailyOperationsPanel({
           {dailySummaryQuery.data ? (
             <>
               <div className={styles.closeMetrics}>
-                <article><PackageCheck aria-hidden="true" /><span><small>Producido</small><strong>{dailySummaryQuery.data.totals.produced}</strong></span></article>
-                <article><TrendingUp aria-hidden="true" /><span><small>Vendido</small><strong>{dailySummaryQuery.data.totals.sold}</strong></span></article>
+                <article><PackageCheck aria-hidden="true" /><span><small>Elaborados</small><strong>{dailySummaryQuery.data.totals.produced}</strong></span></article>
+                <article><TrendingUp aria-hidden="true" /><span><small>Vendidos netos</small><strong>{dailySummaryQuery.data.totals.sold}</strong></span></article>
                 <article><AlertTriangle aria-hidden="true" /><span><small>Merma</small><strong>{dailySummaryQuery.data.totals.waste}</strong></span></article>
-                <article><Boxes aria-hidden="true" /><span><small>Balance del día</small><strong>{dailySummaryQuery.data.totals.netDailyFlow > 0 ? '+' : ''}{dailySummaryQuery.data.totals.netDailyFlow}</strong></span></article>
+                <article><Boxes aria-hidden="true" /><span><small>Cambio de inventario</small><strong>{formatInventoryChange(dailySummaryQuery.data.totals.netDailyFlow)}</strong></span></article>
               </div>
+              <p className={styles.closeExplanation}><strong>Cambio de inventario</strong> = elaborados − vendidos netos de devoluciones − merma. Los ajustes manuales se muestran en el historial de abajo.</p>
               {dailySummaryQuery.data.products.some((product) => product.produced || product.sold || product.waste) ? (
                 <div className={styles.closeProductList}>
                   {dailySummaryQuery.data.products.filter((product) => product.produced || product.sold || product.waste).map((product) => {
                     const status = getCloseStatus(product.status)
                     return (
                       <article key={product.productId}>
-                        <div className={styles.closeProductHeading}><span><strong>{product.name}</strong><small>Existencia final: {product.stock}</small></span><em className={status.className}>{status.label}</em></div>
-                        <div className={styles.closeProductNumbers}><span><small>Producido</small><b>{product.produced}</b></span><span><small>Vendido</small><b>{product.sold}</b></span><span><small>Merma</small><b>{product.waste}</b></span><span><small>Balance</small><b>{product.netDailyFlow > 0 ? '+' : ''}{product.netDailyFlow}</b></span></div>
+                        <div className={styles.closeProductHeading}><span><strong>{product.name}</strong><small>Existencias actuales <b>{product.stock.toLocaleString('es-CO')}</b></small></span><em className={status.className}>{status.label}</em></div>
+                        <div className={styles.closeProductNumbers}>
+                          <span><small>Elaborados</small><b>{product.produced}</b></span>
+                          <span><small>Vendidos netos</small><b>{product.sold}</b></span>
+                          <span><small>Merma</small><b>{product.waste}</b></span>
+                          <span><small>Cambio de inventario</small><b>{formatInventoryChange(product.netDailyFlow)}</b></span>
+                        </div>
                         <p>{status.detail}</p>
                       </article>
                     )
@@ -375,8 +386,8 @@ export function BakeryDailyOperationsPanel({
                 </div>
               ) : null}
               <div className={styles.auditTrail}>
-                <div className={styles.auditHeading}><History aria-hidden="true" /><span><strong>Trazabilidad operativa</strong><small>Últimos movimientos registrados para la fecha seleccionada.</small></span></div>
-                {closeAuditMovements.length ? <div className={styles.auditList}>{closeAuditMovements.map((movement) => <article key={movement.id}><span><strong>{movement.product.name}</strong><small>{formatDateTime(movement.createdAt)}</small></span><span><b>{movement.type === 'PRODUCTION_IN' ? 'Producción' : movement.type === 'ADJUSTMENT' ? 'Ajuste' : 'Merma'} · {Math.abs(movement.quantity)} unidades</b><small>{movement.performedByUser?.name ?? 'Proceso automático'}{movement.reason ? ` · ${movement.reason}` : ''}</small></span></article>)}</div> : <p className={styles.empty}>No hay movimientos operativos registrados para esta fecha.</p>}
+                <div className={styles.auditHeading}><History aria-hidden="true" /><span><strong>Historial de producción, merma y ajustes</strong><small>Movimientos recientes de la fecha seleccionada.</small></span></div>
+                {closeAuditMovements.length ? <div className={styles.auditList}>{closeAuditMovements.map((movement) => <article key={movement.id}><span><strong>{movement.product.name}</strong><small>{formatDateTime(movement.createdAt)}</small></span><span><b>{movement.type === 'PRODUCTION_IN' ? 'Producción' : movement.type === 'ADJUSTMENT' ? 'Ajuste' : 'Merma'} · {Math.abs(movement.quantity)} unidades</b><small>{movement.performedByUser?.name ?? 'Proceso automático'}{movement.reason ? ` · ${movement.reason}` : ''}</small></span></article>)}</div> : <p className={styles.empty}>No se registraron producciones, mermas ni ajustes en esta fecha.</p>}
               </div>
             </>
           ) : null}
