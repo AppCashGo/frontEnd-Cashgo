@@ -394,6 +394,20 @@
   color: #607086;
 }
 
+.supplierPaymentSource {
+  padding: 0.12rem 0.45rem;
+  border-radius: 0.5rem;
+  background: var(--metric-tint);
+  color: var(--metric-ink);
+  font-size: 0.68rem;
+  font-weight: 700;
+}
+
+.supplierPaymentSource[data-source="RESERVE"] {
+  background: #eee8fa;
+  color: #563b8b;
+}
+
 .collectionApplications,
 .collectionProducts {
   display: grid;

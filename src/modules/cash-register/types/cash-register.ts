@@ -117,6 +117,7 @@ export type CashRegisterSupplierPayment = {
   purchaseReference: string | null;
   amount: number;
   method: CashRegisterPaymentMethod;
+  fundSource?: PaymentFundSource;
   paymentDate: string;
 };
 

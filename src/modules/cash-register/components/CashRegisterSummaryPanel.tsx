@@ -17,6 +17,7 @@ import type {
   CashRegisterSession,
   CashRegisterSupplierPayment,
   CashRegisterTransaction,
+  PaymentFundSource,
   ReserveSummary,
 } from "@/modules/cash-register/types/cash-register";
 import {
@@ -41,6 +42,11 @@ const methodIcons = {
   BANK_DEPOSIT: Landmark,
   OTHER: ReceiptText,
   CREDIT: HandCoins,
+};
+
+const supplierPaymentSourceLabels: Record<PaymentFundSource, string> = {
+  REGISTER: "Caja del turno",
+  RESERVE: "Reserva del negocio",
 };
 
 const collectionsDayFormatter = new Intl.DateTimeFormat("es-CO", {
@@ -247,7 +253,10 @@ function SupplierPayments({
         collectionsDayFormatter.format(new Date(paymentDate)) === today,
       )
     : payments;
-  const total = visible.reduce((sum, { amount }) => sum + amount, 0);
+  const totals = { REGISTER: 0, RESERVE: 0 };
+  for (const { amount, fundSource = "REGISTER" } of visible) {
+    totals[fundSource] += amount;
+  }
 
   return (
     <details
@@ -262,8 +271,12 @@ function SupplierPayments({
           Pagos a proveedores
           <ChevronDown className={styles.collectionsChevron} aria-hidden="true" />
         </span>
-        <strong>{formatCashRegisterCurrency(total)}</strong>
-        <small>{todayOnly ? "Total de hoy" : "Total de esta caja"}</small>
+        <strong>
+          {formatCashRegisterCurrency(totals.REGISTER + totals.RESERVE)}
+        </strong>
+        <small>
+          {todayOnly ? "Total de hoy en el turno" : "Total del turno"} · Caja y reserva
+        </small>
       </summary>
       <div
         className={styles.collectionsFilters}
@@ -274,30 +287,48 @@ function SupplierPayments({
           Hoy
         </button>
         <button type="button" aria-pressed={!todayOnly} onClick={() => setTodayOnly(false)}>
-          Toda la caja
+          Todo el turno
         </button>
       </div>
       <div className={styles.collectionsList} aria-live="polite">
         {visible.length === 0 ? (
           <p className={styles.collectionsEmpty}>
-            {todayOnly ? "No hay pagos a proveedores hoy en esta caja." : "No hay pagos a proveedores en esta caja."}
+            {todayOnly ? "No hay pagos a proveedores hoy en este turno." : "No hay pagos a proveedores en este turno."}
           </p>
         ) : (
-          <ul className={styles.supplierPaymentsList} aria-label="Pagos a proveedores">
-            {visible.map(({ id, supplierName, purchaseId, purchaseReference, amount, method, paymentDate }) => (
-              <li className={styles.supplierPayment} key={id}>
-                <div>
-                  <strong>{supplierName}</strong>
-                  <small>Compra {purchaseReference || `#${purchaseId}`}</small>
-                  <small>{collectionsDateTimeFormatter.format(new Date(paymentDate))}</small>
-                </div>
-                <div className={styles.collectionAmount}>
-                  <strong>{formatCashRegisterCurrency(amount)}</strong>
-                  <small>{getPaymentMethodLabel(method)}</small>
-                </div>
-              </li>
-            ))}
-          </ul>
+          <>
+            <p className={styles.collectionGroupTotal}>
+              <span>Caja {formatCashRegisterCurrency(totals.REGISTER)}</span>
+              <span>Reserva {formatCashRegisterCurrency(totals.RESERVE)}</span>
+            </p>
+            <ul className={styles.supplierPaymentsList} aria-label="Pagos a proveedores">
+              {visible.map(({
+                id,
+                supplierName,
+                purchaseId,
+                purchaseReference,
+                amount,
+                method,
+                paymentDate,
+                fundSource = "REGISTER",
+              }) => (
+                <li className={styles.supplierPayment} key={id}>
+                  <div>
+                    <strong>{supplierName}</strong>
+                    <small>Compra {purchaseReference || `#${purchaseId}`}</small>
+                    <small>{collectionsDateTimeFormatter.format(new Date(paymentDate))}</small>
+                  </div>
+                  <div className={styles.collectionAmount}>
+                    <strong>{formatCashRegisterCurrency(amount)}</strong>
+                    <small>{getPaymentMethodLabel(method)}</small>
+                    <span className={styles.supplierPaymentSource} data-source={fundSource}>
+                      {supplierPaymentSourceLabels[fundSource]}
+                    </span>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          </>
         )}
       </div>
     </details>
