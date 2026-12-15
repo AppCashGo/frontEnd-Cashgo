@@ -99,9 +99,13 @@ function getValueLabel(transaction: MovementLedgerItem) {
   }
 
   if (transaction.quantity !== null) {
-    const prefix = transaction.direction === "OUT" ? "-" : "+";
+    const { direction, kind, quantity } = transaction;
+    const signedQuantity =
+      direction === "OUT" || kind === "SALE_OUT"
+        ? -Math.abs(quantity)
+        : direction === "IN" ? Math.abs(quantity) : quantity;
 
-    return `${prefix}${transaction.quantity} und`;
+    return `${signedQuantity > 0 ? "+" : ""}${signedQuantity} und`;
   }
 
   if (transaction.newStock !== null) {

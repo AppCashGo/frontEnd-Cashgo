@@ -76,7 +76,12 @@ function cleanAssistantText(text: string) {
   return text.replace(/\*\*/g, '')
 }
 
+const purchaseMoney = new Intl.NumberFormat('es-CO', {
+  style: 'currency', currency: 'COP', minimumFractionDigits: 0, maximumFractionDigits: 2,
+})
+
 function ProductPreviewList({ products, mode = 'sale' }: { products: AssistantProductPreview[]; mode?: 'purchase' | 'sale' }) {
+  const money = mode === 'purchase' ? purchaseMoney.format : formatCurrency
   return (
     <div className={styles.productPreviews}>
       {products.map((product) => {
@@ -87,9 +92,9 @@ function ProductPreviewList({ products, mode = 'sale' }: { products: AssistantPr
             <div className={styles.productPreviewContent}>
               <strong>{product.name}</strong>
               <span>
-                {product.quantity ? `${product.quantity} × ${formatCurrency(product.price)}${mode === 'purchase' ? ' costo unitario' : ''}` : formatCurrency(product.price)}
+                {product.quantity ? `${product.quantity} × ${money(product.price)}${mode === 'purchase' ? ' costo unitario' : ''}` : money(product.price)}
               </span>
-              <small>{product.quantity ? `Subtotal ${formatCurrency(product.lineTotal ?? product.price * product.quantity)}` : `${product.stock} disponibles`}</small>
+              <small>{product.quantity ? `Subtotal ${money(product.lineTotal ?? product.price * product.quantity)}` : `${product.stock} disponibles`}</small>
             </div>
           </article>
         )
@@ -102,7 +107,7 @@ const initialMessages: AssistantMessage[] = [
   {
     id: 'welcome',
     role: 'assistant',
-    text: 'Hola. Puedo consultar tu inventario, preparar ventas y registrar compras leyendo una foto de la factura. Antes de modificar información siempre te pediré confirmación.',
+    text: 'Hola. Puedo consultar tu inventario y preparar ventas o compras. Puedes escribir la compra o adjuntar una foto de la factura. Te mostraré el resumen para confirmar antes de guardarlo.',
   },
 ]
 
@@ -670,7 +675,7 @@ export function ExperienceCenter({ assistantEnabled = true }: { assistantEnabled
 
       <AppDrawer
         bodyClassName={styles.assistantBody}
-        description="Consulta productos, prepara ventas y registra compras desde una foto."
+        description="Consulta productos, prepara ventas y registra compras por texto o con una foto."
         footerClassName={styles.assistantFooter}
         isOpen={assistantEnabled && activeView === 'assistant'}
         panelClassName={styles.assistantPanel}
