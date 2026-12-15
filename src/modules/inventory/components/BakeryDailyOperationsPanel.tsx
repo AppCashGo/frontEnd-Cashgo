@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import {
   AlertTriangle,
@@ -16,30 +16,29 @@ import {
   Wheat,
 } from 'lucide-react'
 import { BakeryRecipeDrawer } from '@/modules/inventory/components/BakeryRecipeDrawer'
+import { BakeryPreparationDrawer } from '@/modules/inventory/components/BakeryPreparationDrawer'
+import { BakeryWastePanel } from '@/modules/inventory/components/BakeryWastePanel'
 import { BakeryBatchesPanel } from '@/modules/inventory/components/BakeryBatchesPanel'
 import {
   useProductRecipesQuery,
   useProductionPlanQuery,
   useBakeryDailySummaryQuery,
   useBakeryCostAnalysisQuery,
-  useRegisterInventoryProductionMutation,
-  useRegisterInventoryWasteMutation,
 } from '@/modules/inventory/hooks/use-inventory-query'
 import type { BakeryCostStatus, BakeryDailyProductStatus, InventoryMovement, ProductRecipe } from '@/modules/inventory/types/inventory'
 import type { Product } from '@/modules/products/types/product'
 import { getProductAvailabilityLabel } from '@/modules/products/utils/product-sale-availability'
 import { AppButton } from '@/shared/components/ui/AppButton'
-import { getErrorMessage } from '@/shared/utils/get-error-message'
+import { SearchableSelect } from '@/shared/components/ui/SearchableSelect'
 import { formatCurrency } from '@/shared/utils/format-currency'
 import { formatDateTime } from '@/shared/utils/format-date-time'
 import { downloadWorkbook } from '@/shared/utils/download-workbook'
 import styles from './BakeryDailyOperationsPanel.module.css'
 
-type Operation = 'PLAN' | 'PRODUCTION' | 'MOJES' | 'WASTE' | 'RECIPES' | 'CLOSE' | 'COSTS'
+type Operation = 'PLAN' | 'MOJES' | 'WASTE' | 'RECIPES' | 'CLOSE' | 'COSTS'
 
 const operations = new Set<Operation>([
   'PLAN',
-  'PRODUCTION',
   'MOJES',
   'WASTE',
   'RECIPES',
@@ -48,6 +47,7 @@ const operations = new Set<Operation>([
 ])
 
 function getOperationFromSearch(value: string | null): Operation {
+  if (value === 'PRODUCTION') return 'RECIPES'
   return value && operations.has(value as Operation) ? (value as Operation) : 'PLAN'
 }
 
@@ -55,34 +55,27 @@ type Props = {
   canManageInventory: boolean
   canOperateBakery: boolean
   movements: InventoryMovement[]
+  movementsLoading: boolean
+  movementsFailed: boolean
+  onRetryMovements: () => void
   products: Product[]
 }
 
-function isToday(value: string) {
-  return new Date(value).toDateString() === new Date().toDateString()
-}
+const businessDate = new Intl.DateTimeFormat('en-CA', {
+  timeZone: 'America/Bogota',
+  year: 'numeric',
+  month: '2-digit',
+  day: '2-digit',
+})
 
 function getBusinessDate() {
-  return new Intl.DateTimeFormat('en-CA', {
-    timeZone: 'America/Bogota',
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-  }).format(new Date())
-}
-
-function getMovementBusinessDate(value: string) {
-  return new Intl.DateTimeFormat('en-CA', {
-    timeZone: 'America/Bogota',
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-  }).format(new Date(value))
+  return businessDate.format(new Date())
 }
 
 function getAuthorizedOperation(requested: Operation, canManageInventory: boolean, canOperateBakery: boolean): Operation {
-  if ((requested === 'PRODUCTION' || requested === 'WASTE') && !canOperateBakery) return 'PLAN'
-  if ((requested === 'RECIPES' || requested === 'COSTS' || requested === 'MOJES') && !canManageInventory) return 'PLAN'
+  if (requested === 'WASTE' && !canOperateBakery) return 'PLAN'
+  if (requested === 'RECIPES' && !canOperateBakery && !canManageInventory) return 'PLAN'
+  if ((requested === 'COSTS' || requested === 'MOJES') && !canManageInventory) return 'PLAN'
   return requested
 }
 
@@ -118,9 +111,6 @@ function RecipeProductList({ products, recipes, onSelect }: {
     <div className={styles.recipeList}>
       {products.map((product) => {
         const recipe = recipes.get(product.id)
-        const info = product.inventoryBehavior === 'MADE_TO_ORDER'
-          ? getProductAvailabilityLabel(product)
-          : recipe ? `Rinde ${recipe.yieldQuantity}` : 'Elaborado por cantidades'
         return (
           <button key={product.id} type="button" onClick={() => onSelect(product.id)}>
             <span className={recipe ? styles.recipeReadyIcon : styles.recipePendingIcon}>
@@ -128,7 +118,7 @@ function RecipeProductList({ products, recipes, onSelect }: {
             </span>
             <span>
               <strong>{product.name}</strong>
-              <small>{recipe ? `${recipe.ingredients.length} insumos` : 'Sin receta'} · {info}</small>
+              <small>{recipe ? `${recipe.ingredients.length} insumos` : 'Sin receta'} · {getProductAvailabilityLabel(product)}</small>
               {recipe ? <small>Última edición: {recipe.updatedByUser?.name ?? 'Sin usuario registrado'} · {formatDateTime(recipe.updatedAt)}</small> : null}
             </span>
             <b>{recipe ? 'Editar' : 'Crear receta'}</b>
@@ -139,22 +129,21 @@ function RecipeProductList({ products, recipes, onSelect }: {
   )
 }
 
-export function BakeryDailyOperationsPanel({ canManageInventory, canOperateBakery, movements, products }: Props) {
+export function BakeryDailyOperationsPanel({
+  canManageInventory, canOperateBakery, movements, movementsLoading, movementsFailed, onRetryMovements, products,
+}: Props) {
   const [searchParams] = useSearchParams()
   const requestedOperation = getOperationFromSearch(searchParams.get('bakeryTab'))
   const [operation, setOperation] = useState<Operation>(() => getAuthorizedOperation(requestedOperation, canManageInventory, canOperateBakery))
-  const [quantities, setQuantities] = useState<Record<string, string>>({})
-  const [reason, setReason] = useState('')
-  const [feedback, setFeedback] = useState<string | null>(null)
   const [isExportingClose, setIsExportingClose] = useState(false)
   const [closeExportError, setCloseExportError] = useState<string | null>(null)
   const [recipeProductId, setRecipeProductId] = useState<string | null>(null)
+  const [preparationProductId, setPreparationProductId] = useState<string | null>(null)
+  const [preparationNotice, setPreparationNotice] = useState<string | null>(null)
   const [closeDate, setCloseDate] = useState(getBusinessDate)
   const [costHistoryDays, setCostHistoryDays] = useState(7)
   const [indirectCostPerUnit, setIndirectCostPerUnit] = useState('0')
   const [targetMarginPercent, setTargetMarginPercent] = useState('35')
-  const productionMutation = useRegisterInventoryProductionMutation()
-  const wasteMutation = useRegisterInventoryWasteMutation()
   const recipesQuery = useProductRecipesQuery()
   const planQuery = useProductionPlanQuery(1)
   const dailySummaryQuery = useBakeryDailySummaryQuery(closeDate)
@@ -163,24 +152,24 @@ export function BakeryDailyOperationsPanel({ canManageInventory, canOperateBaker
   const preparedProducts = recipeProducts.filter((product) => product.inventoryBehavior === 'MADE_TO_ORDER')
   const producedProducts = recipeProducts.filter((product) => product.inventoryBehavior === 'PRODUCED')
   const recipes = new Map(recipesQuery.data?.map((recipe) => [recipe.productId, recipe]))
+  const individualPreparations = producedProducts.filter((product) => recipes.has(product.id))
+  const availableRecipeProducts = producedProducts.filter((product) => !recipes.has(product.id))
+  const preparationProduct = producedProducts.find((product) => product.id === preparationProductId)
+  const preparationRecipe = preparationProduct ? recipes.get(preparationProduct.id) : undefined
   const recipeProduct = recipeProducts.find((product) => product.id === recipeProductId &&
     (product.inventoryBehavior === 'MADE_TO_ORDER' || product.inventoryBehavior === 'PRODUCED')) ?? null
   const recipe = recipeProduct ? recipes.get(recipeProduct.id) ?? null : null
-  const isProduction = operation === 'PRODUCTION'
-  const eligibleProducts = products.filter((product) =>
-    isProduction ? product.inventoryBehavior === 'PRODUCED' : product.inventoryBehavior !== 'MADE_TO_ORDER',
-  )
-  const todayMovements = movements.filter((movement) => isToday(movement.createdAt))
+  const today = getBusinessDate()
+  const todayMovements = movements.filter((movement) => businessDate.format(new Date(movement.createdAt)) === today)
+  const todayWaste = todayMovements.filter((movement) => movement.type === 'WASTE_OUT' || movement.type === 'DAMAGED_OUT')
   const closeAuditMovements = movements
-    .filter((movement) => getMovementBusinessDate(movement.createdAt) === closeDate)
+    .filter((movement) => businessDate.format(new Date(movement.createdAt)) === closeDate)
     .filter((movement) => ['PRODUCTION_IN', 'WASTE_OUT', 'DAMAGED_OUT', 'ADJUSTMENT'].includes(movement.type))
     .slice(0, 8)
-  const summary = useMemo(() => ({
+  const summary = {
     produced: todayMovements.filter((movement) => movement.type === 'PRODUCTION_IN').reduce((total, movement) => total + Math.abs(movement.quantity), 0),
     sold: todayMovements.filter((movement) => movement.type === 'SALE_OUT').reduce((total, movement) => total + Math.abs(movement.quantity), 0),
-    waste: todayMovements.filter((movement) => movement.type === 'WASTE_OUT' || movement.type === 'DAMAGED_OUT').reduce((total, movement) => total + Math.abs(movement.quantity), 0),
-  }), [todayMovements])
-  const isSubmitting = productionMutation.isPending || wasteMutation.isPending
+  }
   const plan = planQuery.data
   const suggestedProducts = plan?.products.filter((product) => product.suggestedProduction > 0) ?? []
 
@@ -190,17 +179,7 @@ export function BakeryDailyOperationsPanel({ canManageInventory, canOperateBaker
 
   function selectOperation(nextOperation: Operation) {
     setOperation(nextOperation)
-    setFeedback(null)
-  }
-
-  function usePlanSuggestions() {
-    if (!plan || !canOperateBakery) return
-    setQuantities(Object.fromEntries(
-      plan.products
-        .filter((product) => product.suggestedProduction > 0)
-        .map((product) => [product.productId, String(product.suggestedProduction)]),
-    ))
-    selectOperation('PRODUCTION')
+    setPreparationNotice(null)
   }
 
   async function downloadDailyClose() {
@@ -228,33 +207,6 @@ export function BakeryDailyOperationsPanel({ canManageInventory, canOperateBaker
     }
   }
 
-  async function submit() {
-    setFeedback(null)
-    const items = eligibleProducts.flatMap((product) => {
-      const quantity = Number(quantities[product.id] ?? 0)
-      return Number.isInteger(quantity) && quantity > 0 ? [{ productId: product.id, quantity }] : []
-    })
-    if (items.length === 0) {
-      setFeedback('Ingresa al menos una cantidad mayor que cero.')
-      return
-    }
-    try {
-      const input = { items, reason: reason.trim() || undefined }
-      const result = isProduction
-        ? await productionMutation.mutateAsync(input)
-        : await wasteMutation.mutateAsync(input)
-      setQuantities({})
-      setReason('')
-      setFeedback(
-        isProduction
-          ? `Producción registrada: ${result.totalUnits} ${result.totalUnits === 1 ? 'unidad' : 'unidades'}. ${result.ingredientsConsumed ? `Se descontaron ${result.ingredientUnitsConsumed} unidades de ${result.ingredientsConsumed} ${result.ingredientsConsumed === 1 ? 'insumo' : 'insumos'}.` : 'Los productos sin receta no descontaron insumos.'}`
-          : `Merma registrada: ${result.totalUnits} ${result.totalUnits === 1 ? 'unidad' : 'unidades'} en ${result.affectedProducts} ${result.affectedProducts === 1 ? 'producto' : 'productos'}.`,
-      )
-    } catch (error) {
-      setFeedback(getErrorMessage(error, 'No fue posible registrar la operación.'))
-    }
-  }
-
   return (
     <section className={styles.panel}>
       <div className={styles.heading}>
@@ -269,16 +221,15 @@ export function BakeryDailyOperationsPanel({ canManageInventory, canOperateBaker
         <div className={styles.summary}>
           <span><PackageCheck aria-hidden="true" /><strong>{summary.produced}</strong><small>producidas hoy</small></span>
           <span><TrendingUp aria-hidden="true" /><strong>{summary.sold}</strong><small>vendidas hoy</small></span>
-          <span><AlertTriangle aria-hidden="true" /><strong>{summary.waste}</strong><small>de merma</small></span>
+          <span><AlertTriangle aria-hidden="true" /><strong>{movementsFailed || movementsLoading ? '—' : todayWaste.length}</strong><small>{todayWaste.length === 1 ? 'registro de merma hoy' : 'registros de merma hoy'}</small></span>
         </div>
       </div>
 
       <div className={styles.tabs} role="tablist" aria-label="Operación de panadería">
         <button className={operation === 'PLAN' ? styles.activeTab : undefined} type="button" onClick={() => selectOperation('PLAN')}><Sparkles aria-hidden="true" /> Plan sugerido</button>
-        {canOperateBakery ? <button className={operation === 'PRODUCTION' ? styles.activeTab : undefined} type="button" onClick={() => selectOperation('PRODUCTION')}><Boxes aria-hidden="true" /> Producción</button> : null}
         {canManageInventory ? <button className={operation === 'MOJES' ? styles.activeTab : undefined} type="button" onClick={() => selectOperation('MOJES')}><Wheat aria-hidden="true" /> Mojes</button> : null}
         {canOperateBakery ? <button className={operation === 'WASTE' ? styles.activeTab : undefined} type="button" onClick={() => selectOperation('WASTE')}><AlertTriangle aria-hidden="true" /> Merma</button> : null}
-        {canManageInventory ? <button className={operation === 'RECIPES' ? styles.activeTab : undefined} type="button" onClick={() => selectOperation('RECIPES')}><ClipboardList aria-hidden="true" /> Recetas</button> : null}
+        {canManageInventory || canOperateBakery ? <button className={operation === 'RECIPES' ? styles.activeTab : undefined} type="button" onClick={() => selectOperation('RECIPES')}><ClipboardList aria-hidden="true" /> Recetas</button> : null}
         <button className={operation === 'CLOSE' ? styles.activeTab : undefined} type="button" onClick={() => selectOperation('CLOSE')}><CalendarCheck2 aria-hidden="true" /> Cierre diario</button>
         {canManageInventory ? (<button className={operation === 'COSTS' ? styles.activeTab : undefined} type="button" onClick={() => selectOperation('COSTS')}><CircleDollarSign aria-hidden="true" /> Rentabilidad</button>) : null}
       </div>
@@ -291,7 +242,7 @@ export function BakeryDailyOperationsPanel({ canManageInventory, canOperateBaker
         <div className={styles.planWorkspace}>
           <div className={styles.sectionIntro}>
             <div><strong>Necesidad estimada para hoy</strong><span>Pronóstico inteligente con {plan?.historyDays ?? 28} días de historia, días de semana comparables, merma, pedidos pendientes y stock de seguridad.</span></div>
-            {canOperateBakery ? <button disabled={!suggestedProducts.length} type="button" onClick={usePlanSuggestions}>Usar cantidades sugeridas</button> : null}
+            {canOperateBakery && suggestedProducts.length > 0 ? <button type="button" onClick={() => selectOperation('RECIPES')}>Ir a Recetas</button> : null}
           </div>
           {planQuery.isLoading ? <p className={styles.empty}>Calculando el plan de producción…</p> : null}
           {planQuery.isError ? <p className={styles.feedback}>No pudimos calcular el plan. Intenta actualizar la página.</p> : null}
@@ -337,12 +288,48 @@ export function BakeryDailyOperationsPanel({ canManageInventory, canOperateBaker
       {operation === 'RECIPES' ? (
         <div className={styles.recipeWorkspace}>
           <div className={styles.sectionIntro}>
-            <div><strong>Recetas de preparaciones al momento</strong><span>CashGo descuenta los ingredientes de cafés, chocolates y desayunos al registrar la venta.</span></div>
-            <AppButton size="sm" startIcon={<Wheat aria-hidden="true" />} onClick={() => selectOperation('MOJES')}>Ir a Mojes</AppButton>
+            <div><strong>Preparaciones por porciones</strong><span>Registra lo que rindió cada olla o tanda y consulta las porciones que quedan.</span></div>
+            {canManageInventory ? <AppButton size="sm" startIcon={<Wheat aria-hidden="true" />} onClick={() => selectOperation('MOJES')}>Ir a Mojes</AppButton> : null}
           </div>
-          {preparedProducts.length === 0
-            ? <p className={styles.empty}>Para agregar una receta aquí, crea un producto con la opción «Lo preparamos cuando lo piden».</p>
-            : <RecipeProductList products={preparedProducts} recipes={recipes} onSelect={setRecipeProductId} />}
+          {recipesQuery.isLoading ? <p role="status" className={styles.empty}>Cargando recetas…</p> : null}
+          {recipesQuery.isError ? <p role="alert" className={styles.feedback}>No pudimos cargar las recetas. <AppButton size="sm" variant="secondary" onClick={() => void recipesQuery.refetch()}>Reintentar</AppButton></p> : null}
+          {preparationNotice ? <p role="status" className={styles.feedback}>{preparationNotice}</p> : null}
+          {recipesQuery.isSuccess && individualPreparations.length === 0 ? <p className={styles.empty}>Aquí aparecerán las preparaciones que tengan una receta por cantidades.</p> : null}
+          <div className={styles.recipeList}>
+            {individualPreparations.map((product) => (
+              <article className={styles.preparationCard} key={product.id}>
+                <div><strong>{product.name}</strong><small>{product.stock} porciones disponibles</small></div>
+                <div className={styles.preparationActions}>
+                  {canManageInventory ? <AppButton size="sm" variant="secondary" aria-label={`Editar receta de ${product.name}`} onClick={() => setRecipeProductId(product.id)}>Editar receta</AppButton> : null}
+                  {canOperateBakery ? <AppButton size="sm" aria-label={`Registrar olla o tanda de ${product.name}`} onClick={() => {
+                    setPreparationNotice(null)
+                    setPreparationProductId(product.id)
+                  }}>Registrar olla o tanda</AppButton> : null}
+                </div>
+              </article>
+            ))}
+          </div>
+          {canManageInventory && recipesQuery.isSuccess && availableRecipeProducts.length > 0 ? (
+            <details className={styles.preparationSetup}>
+              <summary>Agregar receta por cantidades</summary>
+              <SearchableSelect aria-label="Producto para la receta por cantidades" value="" onChange={(event) => {
+                if (event.target.value) setRecipeProductId(event.target.value)
+              }}>
+                <option value="">Selecciona un producto</option>
+                {availableRecipeProducts.map((product) => <option key={product.id} value={product.id}>{product.name}</option>)}
+              </SearchableSelect>
+            </details>
+          ) : null}
+          {canManageInventory ? (
+            <>
+              <div className={styles.sectionIntro}>
+                <div><strong>Recetas de preparaciones al momento</strong><span>Consulta cuántas puedes preparar. CashGo descuenta sus ingredientes al registrar la venta.</span></div>
+              </div>
+              {preparedProducts.length === 0
+                ? <p className={styles.empty}>Crea un producto con la opción «Lo preparamos cuando lo piden» para configurar su receta aquí.</p>
+                : <RecipeProductList products={preparedProducts} recipes={recipes} onSelect={setRecipeProductId} />}
+            </>
+          ) : null}
         </div>
       ) : null}
 
@@ -458,33 +445,20 @@ export function BakeryDailyOperationsPanel({ canManageInventory, canOperateBaker
         </div>
       ) : null}
 
-      {operation === 'PRODUCTION' || operation === 'WASTE' ? (
-        <div className={styles.operationWorkspace}>
-          <div className={styles.sectionIntro}><div><strong>{isProduction ? 'Cantidades terminadas' : 'Productos desperdiciados o dañados'}</strong><span>{isProduction ? 'Al guardar, las recetas configuradas descontarán sus insumos.' : 'La merma reduce las existencias del producto seleccionado.'}</span></div></div>
-          {eligibleProducts.length === 0 ? <p className={styles.empty}>{isProduction ? 'Crea productos con la opción “Lo producimos por cantidades”.' : 'No hay productos con control de existencias.'}</p> : (
-            <div className={styles.productList}>
-              {eligibleProducts.map((product) => (
-                <label className={styles.productRow} key={product.id}>
-                  <span><strong>{product.name}</strong><small>Disponible: {product.stock}{isProduction && recipes.has(product.id) ? ' · receta activa' : ''}</small></span>
-                  <input aria-label={`${isProduction ? 'Cantidad producida' : 'Cantidad de merma'} de ${product.name}`} inputMode="numeric" min="0" placeholder="0" type="number" value={quantities[product.id] ?? ''} onChange={(event) => setQuantities((current) => ({ ...current, [product.id]: event.target.value }))} />
-                </label>
-              ))}
-            </div>
-          )}
-          <label className={styles.reason}><span>Nota opcional</span><input maxLength={255} placeholder={isProduction ? 'Ej. Primera horneada' : 'Ej. Sobrante del día'} value={reason} onChange={(event) => setReason(event.target.value)} /></label>
-          {feedback ? <p className={styles.feedback}>{feedback}</p> : null}
-          <button className={styles.submit} disabled={isSubmitting || eligibleProducts.length === 0} type="button" onClick={() => void submit()}>{isSubmitting ? 'Guardando…' : isProduction ? 'Guardar producción y descontar insumos' : 'Guardar merma'}</button>
-          {isProduction && canManageInventory && producedProducts.length > 0 ? (
-            <details className={styles.productionRecipes}>
-              <summary>Recetas de producción individual</summary>
-              <p>Para elaboraciones registradas en Producción, como un caldo por porciones. Las masas que registras por tanda se configuran en Mojes.</p>
-              <RecipeProductList products={producedProducts} recipes={recipes} onSelect={setRecipeProductId} />
-            </details>
-          ) : null}
-        </div>
+      {operation === 'WASTE' && canOperateBakery ? (
+        <BakeryWastePanel products={products} movements={todayWaste} canSeeCost={canManageInventory}
+          historyLoading={movementsLoading} historyFailed={movementsFailed} onRetryHistory={onRetryMovements} />
       ) : null}
 
       <BakeryRecipeDrawer isOpen={Boolean(recipeProduct)} product={recipeProduct} products={products} recipe={recipe} onClose={() => setRecipeProductId(null)} />
+      {canOperateBakery && preparationProduct && preparationRecipe ? (
+        <BakeryPreparationDrawer key={preparationProduct.id} product={preparationProduct} recipe={preparationRecipe}
+          onClose={() => setPreparationProductId(null)}
+          onSaved={(quantity) => {
+            setPreparationProductId(null)
+            setPreparationNotice(`${preparationProduct.name}: ${quantity} ${quantity === 1 ? 'porción agregada' : 'porciones agregadas'} al inventario.`)
+          }} />
+      ) : null}
     </section>
   )
 }

@@ -33,6 +33,7 @@ import type {
   InventoryProductTaxesInput,
   InventoryPurchaseInput,
   InventoryOperationInput,
+  InventoryProductionInput,
   ProductRecipeInput,
   PurchaseOrderInput,
 } from '@/modules/inventory/types/inventory'
@@ -191,7 +192,7 @@ export function useApplyInventoryCountMutation() {
 export function useRegisterInventoryProductionMutation() {
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: (input: InventoryOperationInput) =>
+    mutationFn: (input: InventoryProductionInput) =>
       registerInventoryProduction(input),
     onSuccess: async () => invalidateInventoryDependencies(queryClient),
   })

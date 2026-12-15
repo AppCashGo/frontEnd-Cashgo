@@ -2051,6 +2051,9 @@ export function RetailInventoryWorkspace() {
             canManageInventory={canManageInventory}
             canOperateBakery={canOperateBakery}
             movements={inventoryMovementsQuery.data ?? []}
+            movementsLoading={inventoryMovementsQuery.isLoading}
+            movementsFailed={inventoryMovementsQuery.isError}
+            onRetryMovements={() => void inventoryMovementsQuery.refetch()}
             products={products}
           />
         </div>

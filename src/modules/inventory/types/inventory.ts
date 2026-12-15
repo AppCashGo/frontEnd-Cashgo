@@ -63,6 +63,10 @@ export type InventoryOperationInput = {
   reason?: string;
 };
 
+export type InventoryProductionInput = InventoryOperationInput & {
+  useFullRecipe?: boolean;
+};
+
 export type InventoryOperationResult = {
   affectedProducts: number;
   totalUnits: number;

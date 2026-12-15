@@ -85,11 +85,11 @@
   background: #f8fafc;
 }
 
-.alignCenter {
+.table .alignCenter {
   text-align: center;
 }
 
-.alignRight {
+.table .alignRight {
   text-align: right;
 }
 

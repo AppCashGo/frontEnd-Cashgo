@@ -222,7 +222,7 @@ export function BakeryOperationsDashboard({
             <div><p>Accesos rápidos</p><h3>Continúa la operación</h3></div>
           </div>
           <div className={styles.actionGrid}>
-            <Link to={inventoryAction('PRODUCTION')}><ChefHat /><span><strong>Producir</strong><small>Registrar lote del día</small></span></Link>
+            <Link to={inventoryAction('RECIPES')}><ChefHat /><span><strong>Preparaciones</strong><small>Registrar una olla o tanda</small></span></Link>
             <Link to={`${routePaths.inventory}?mode=purchase`}><PackagePlus /><span><strong>Comprar</strong><small>Registrar insumos recibidos</small></span></Link>
             <Link to={inventoryAction('WASTE')}><AlertTriangle /><span><strong>Merma</strong><small>Reportar pérdidas</small></span></Link>
             <Link to={inventoryAction('PLAN')}><Boxes /><span><strong>Plan sugerido</strong><small>Qué preparar hoy</small></span></Link>

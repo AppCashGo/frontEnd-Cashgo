@@ -19,6 +19,7 @@ import type {
   InventoryReferenceType,
   InventoryOperationInput,
   InventoryOperationResult,
+  InventoryProductionInput,
   ProductRecipe,
   ProductRecipeInput,
   ProductionPlan,
@@ -192,8 +193,8 @@ export async function createInventoryAdjustment(
   return normalizeInventoryMovement(movement);
 }
 
-export function registerInventoryProduction(input: InventoryOperationInput) {
-  return postJson<InventoryOperationResult, InventoryOperationInput>(
+export function registerInventoryProduction(input: InventoryProductionInput) {
+  return postJson<InventoryOperationResult, InventoryProductionInput>(
     "/inventory/production",
     input,
     { accessToken: getAuthAccessToken() },

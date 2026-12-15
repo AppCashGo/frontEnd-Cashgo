@@ -129,11 +129,11 @@ export function MojeDetailsDrawer({ batch, onClose }: { batch: Moje; onClose: ()
 
 const marginColumns: AppDataTableColumn<MojeSalesMargin>[] = [
   { id: 'name', header: 'Pan', cell: (row) => <strong>{row.name}</strong> },
-  { id: 'quantity', header: 'Vendidos', align: 'right', cell: (row) => count(row.quantity) },
-  { id: 'marginPerUnit', header: 'Margen por pan', align: 'right', cell: (row) => <Margin amount={row.marginPerUnit} /> },
+  { id: 'quantity', header: 'Unidades vendidas', align: 'right', cell: (row) => count(row.quantity) },
   { id: 'revenue', header: 'Venta neta estimada', align: 'right', cell: (row) => cop(row.revenue) },
-  { id: 'cost', header: 'Costo vendido', align: 'right', cell: (row) => cop(row.cost) },
+  { id: 'cost', header: 'Costo de los panes vendidos', align: 'right', cell: (row) => cop(row.cost) },
   { id: 'margin', header: 'Margen total', align: 'right', cell: (row) => <Margin amount={row.margin} /> },
+  { id: 'marginPerUnit', header: 'Margen promedio por pan', align: 'right', cell: (row) => <Margin amount={row.marginPerUnit} /> },
 ]
 
 export function MojeSalesResults({ margins, loading, failed, onRetry }: {
@@ -142,7 +142,7 @@ export function MojeSalesResults({ margins, loading, failed, onRetry }: {
   return (
     <AppDataTable className={styles.sales} tableClassName={styles.salesTable} rows={margins} columns={marginColumns} getRowKey={(row) => row.productId}
       title={<span className={styles.salesTitle}><ArrowUpRight aria-hidden="true" /> Margen de ventas</span>}
-      description="Últimos 30 días · Usa el costo guardado en cada venta. El margen excluye gastos indirectos."
+      description="Últimos 30 días · El margen total es la venta neta estimada menos el costo registrado al vender. El promedio divide ese margen entre las unidades vendidas. Ambos excluyen gastos indirectos."
       isLoading={loading} loadingLabel="Cargando margen de ventas…"
       errorMessage={failed ? 'No se pudo cargar el margen de ventas.' : undefined} onRetry={onRetry}
       emptyTitle="Todavía no hay ventas de mojes" emptyDescription="Cuando vendas panes producidos por moje, verás aquí cuánto dejó cada tipo." />
