@@ -82,6 +82,7 @@ function BusinessAvatar({
 function getRouteIconName(segment: string): SidebarIconName {
   switch (segment) {
     case routeSegments.dashboard:
+    case routeSegments.simpleCashSummary:
       return "dashboard";
     case routeSegments.sales:
       return "sales";
@@ -90,7 +91,16 @@ function getRouteIconName(segment: string): SidebarIconName {
     case routeSegments.movements:
       return "movements";
     case routeSegments.cashRegister:
+    case routeSegments.simpleCashOpening:
       return "money";
+    case routeSegments.simpleCashIncome:
+      return "cashIncome";
+    case routeSegments.simpleCashExpense:
+      return "cashExpense";
+    case routeSegments.simpleCashReconciliations:
+      return "cashCount";
+    case routeSegments.simpleCashHistory:
+      return "cashHistory";
     case routeSegments.billing:
       return "billing";
     case routeSegments.reports:
@@ -138,7 +148,10 @@ export function Sidebar({
   isMobileOpen,
   onCloseMobile,
 }: SidebarProps) {
-  const mobileNavigation = useDialogFocus<HTMLElement>(isMobileOpen, onCloseMobile);
+  const mobileNavigation = useDialogFocus<HTMLElement>(
+    isMobileOpen,
+    onCloseMobile,
+  );
   const [isSupportOpen, setIsSupportOpen] = useState(true);
   const [isCreateBusinessOpen, setCreateBusinessOpen] = useState(false);
   const [isBusinessMenuOpen, setBusinessMenuOpen] = useState(false);
@@ -170,8 +183,13 @@ export function Sidebar({
     activeBusinessRole,
   );
   const businessRoutes = navigationRoutes.filter(
-    (route) => route.group === "business" && route.isVisible &&
-      (!plan || !["billing", "quotes", "reports", "deliveries"].includes(route.segment) ||
+    (route) =>
+      route.group === "business" &&
+      route.isVisible &&
+      (!plan ||
+        !["billing", "quotes", "reports", "deliveries"].includes(
+          route.segment,
+        ) ||
         plan.modules.some((module) => module === route.segment)),
   );
   const contactRoutes = navigationRoutes.filter(
@@ -194,17 +212,21 @@ export function Sidebar({
     let isActive = true;
     const requestedBusinessId = useAuthSessionStore.getState().user?.businessId;
 
-    const refreshAccess = () => void getCurrentAuthUser()
-      .then((freshUser) => {
-        const session = useAuthSessionStore.getState();
-        if (isActive && session.accessToken === accessToken &&
-          session.user?.businessId === requestedBusinessId) {
-          setSession({ accessToken, user: freshUser });
-        }
-      })
-      .catch(() => {
-        // Other authenticated requests handle expired sessions globally.
-      });
+    const refreshAccess = () =>
+      void getCurrentAuthUser()
+        .then((freshUser) => {
+          const session = useAuthSessionStore.getState();
+          if (
+            isActive &&
+            session.accessToken === accessToken &&
+            session.user?.businessId === requestedBusinessId
+          ) {
+            setSession({ accessToken, user: freshUser });
+          }
+        })
+        .catch(() => {
+          // Other authenticated requests handle expired sessions globally.
+        });
 
     refreshAccess();
     window.addEventListener("focus", refreshAccess);
@@ -483,14 +505,17 @@ export function Sidebar({
                 ) : null}
               </div>
 
-              {!plan && import.meta.env.VITE_PUBLIC_REGISTRATION_ENABLED === "true" ? <button
-                className={styles.addBusinessButton}
-                type="button"
-                onClick={() => setCreateBusinessOpen(true)}
-              >
-                <span className={styles.addBusinessIcon}>+</span>
-                <span>{dictionary.layout.sidebar.addBusiness}</span>
-              </button> : null}
+              {!plan &&
+              import.meta.env.VITE_PUBLIC_REGISTRATION_ENABLED === "true" ? (
+                <button
+                  className={styles.addBusinessButton}
+                  type="button"
+                  onClick={() => setCreateBusinessOpen(true)}
+                >
+                  <span className={styles.addBusinessIcon}>+</span>
+                  <span>{dictionary.layout.sidebar.addBusiness}</span>
+                </button>
+              ) : null}
             </section>
           ) : null}
 
@@ -505,15 +530,17 @@ export function Sidebar({
               </div>
             </section>
 
-            <section className={styles.navigationSection}>
-              <p className={styles.sectionTitle}>
-                {dictionary.layout.sidebar.contactManagement}
-              </p>
+            {navigationPreset !== "simpleCash" && (
+              <section className={styles.navigationSection}>
+                <p className={styles.sectionTitle}>
+                  {dictionary.layout.sidebar.contactManagement}
+                </p>
 
-              <div className={styles.sectionItems}>
-                {contactRoutes.map(renderNavigationRoute)}
-              </div>
-            </section>
+                <div className={styles.sectionItems}>
+                  {contactRoutes.map(renderNavigationRoute)}
+                </div>
+              </section>
+            )}
           </nav>
 
           <div className={styles.sidebarFooter}>
@@ -526,7 +553,9 @@ export function Sidebar({
               >
                 <span className={styles.utilityContent}>
                   <SidebarIcon className={styles.utilityIcon} name="settings" />
-                  <span className={styles.utilityLabel}>Administración CashGo</span>
+                  <span className={styles.utilityLabel}>
+                    Administración CashGo
+                  </span>
                 </span>
               </NavLink>
             ) : null}

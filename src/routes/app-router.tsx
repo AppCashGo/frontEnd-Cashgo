@@ -48,6 +48,7 @@ const SalesOverviewPage = lazy(routePageLoaders.salesOverview);
 const SalesPage = lazy(routePageLoaders.salesRegister);
 const DeliveriesPage = lazy(routePageLoaders.deliveries);
 const CashRegisterPage = lazy(routePageLoaders.movements);
+const SimpleCashPage = lazy(routePageLoaders.simpleCash);
 const BillingPage = lazy(routePageLoaders.billing);
 const ExpensesPage = lazy(routePageLoaders.expenses);
 const CustomersPage = lazy(routePageLoaders.customers);
@@ -72,14 +73,16 @@ function withRouteSuspense(
   insideWorkspace = false,
 ) {
   return (
-    <Suspense fallback={(
-      <PageLoadingState
-        brand={insideWorkspace ? 'business' : 'cashgo'}
-        description={description}
-        layout={insideWorkspace ? 'workspace' : 'screen'}
-        title={title}
-      />
-    )}>
+    <Suspense
+      fallback={
+        <PageLoadingState
+          brand={insideWorkspace ? "business" : "cashgo"}
+          description={description}
+          layout={insideWorkspace ? "workspace" : "screen"}
+          title={title}
+        />
+      }
+    >
       {element}
     </Suspense>
   );
@@ -103,17 +106,29 @@ export const appRouter = createBrowserRouter([
   {
     path: "/restablecer-contrasena",
     errorElement: <RouteErrorBoundary />,
-    element: withRouteSuspense(<PasswordResetPage />, "Cargando recuperación", "Preparando el acceso a CashGo."),
+    element: withRouteSuspense(
+      <PasswordResetPage />,
+      "Cargando recuperación",
+      "Preparando el acceso a CashGo.",
+    ),
   },
   {
     path: "/invitacion-empleado",
     errorElement: <RouteErrorBoundary />,
-    element: withRouteSuspense(<EmployeeInvitationPage />, "Cargando invitación", "Preparando el acceso a tu equipo."),
+    element: withRouteSuspense(
+      <EmployeeInvitationPage />,
+      "Cargando invitación",
+      "Preparando el acceso a tu equipo.",
+    ),
   },
   {
     path: routePaths.ownerInvitation,
     errorElement: <RouteErrorBoundary />,
-    element: withRouteSuspense(<OwnerInvitationPage />, "Cargando invitación", "Verificando acceso de propietario."),
+    element: withRouteSuspense(
+      <OwnerInvitationPage />,
+      "Cargando invitación",
+      "Verificando acceso de propietario.",
+    ),
   },
   {
     path: routePaths.productCatalog,
@@ -276,6 +291,22 @@ export const appRouter = createBrowserRouter([
               "Preparando el turno y el historial de cierres.",
             ),
           },
+          ...[
+            routeSegments.simpleCashSummary,
+            routeSegments.simpleCashOpening,
+            routeSegments.simpleCashIncome,
+            routeSegments.simpleCashExpense,
+            routeSegments.simpleCashReconciliations,
+            routeSegments.simpleCashHistory,
+          ].map((segment) => ({
+            path: segment,
+            element: withModuleRouteSuspense(
+              segment,
+              <SimpleCashPage />,
+              "Cargando caja sencilla",
+              "Preparando la jornada y sus movimientos.",
+            ),
+          })),
           {
             path: routeSegments.billing,
             element: withModuleRouteSuspense(

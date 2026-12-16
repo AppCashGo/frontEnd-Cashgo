@@ -310,6 +310,8 @@ export function BusinessCategoryIcon({
   className,
 }: BusinessCategoryIconProps) {
   switch (category) {
+    case "simple_cash":
+      return <StoreIcon className={className} />;
     case "clothing_footwear":
       return <ShirtIcon className={className} />;
     case "restaurant_fast_food":

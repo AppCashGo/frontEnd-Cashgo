@@ -41,6 +41,10 @@ export const routePageLoaders = {
     import("@/modules/cash-register/pages/CashRegisterPage").then((module) => ({
       default: module.CashRegisterPage,
     })),
+  simpleCash: () =>
+    import("@/modules/cash-register/pages/SimpleCashPage").then((module) => ({
+      default: module.SimpleCashPage,
+    })),
   billing: () =>
     import("@/modules/billing/pages/BillingPage").then((module) => ({
       default: module.BillingPage,
@@ -82,9 +86,11 @@ export const routePageLoaders = {
       default: module.MoneyPage,
     })),
   operationalAudit: () =>
-    import("@/modules/operational-audit/OperationalAuditPage").then((module) => ({
-      default: module.OperationalAuditPage,
-    })),
+    import("@/modules/operational-audit/OperationalAuditPage").then(
+      (module) => ({
+        default: module.OperationalAuditPage,
+      }),
+    ),
   reports: () =>
     import("@/modules/reports/pages/ReportsPage").then((module) => ({
       default: module.ReportsPage,
@@ -115,12 +121,21 @@ const routePreloaders = new Map<string, RoutePageLoader>([
   [routePaths.products, routePageLoaders.products],
   [routePaths.inventory, routePageLoaders.inventory],
   [routePaths.bakery, routePageLoaders.bakery],
-  [routePaths.inventoryPurchaseOrders, routePageLoaders.inventoryPurchaseOrders],
+  [
+    routePaths.inventoryPurchaseOrders,
+    routePageLoaders.inventoryPurchaseOrders,
+  ],
   [routePaths.sales, routePageLoaders.salesOverview],
   [routePaths.salesNew, routePageLoaders.salesRegister],
   [routePaths.deliveries, routePageLoaders.deliveries],
   [routePaths.movements, routePageLoaders.movements],
   [routePaths.cashRegister, routePageLoaders.movements],
+  [routePaths.simpleCashSummary, routePageLoaders.simpleCash],
+  [routePaths.simpleCashOpening, routePageLoaders.simpleCash],
+  [routePaths.simpleCashIncome, routePageLoaders.simpleCash],
+  [routePaths.simpleCashExpense, routePageLoaders.simpleCash],
+  [routePaths.simpleCashReconciliations, routePageLoaders.simpleCash],
+  [routePaths.simpleCashHistory, routePageLoaders.simpleCash],
   [routePaths.billing, routePageLoaders.billing],
   [routePaths.expenses, routePageLoaders.expenses],
   [routePaths.customers, routePageLoaders.customers],

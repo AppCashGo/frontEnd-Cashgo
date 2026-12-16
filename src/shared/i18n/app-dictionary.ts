@@ -30,8 +30,7 @@ const stateDictionary = {
       },
       inventory: {
         title: "Cargando inventario",
-        description:
-          "Preparando movimientos, filtros y controles de ajuste.",
+        description: "Preparando movimientos, filtros y controles de ajuste.",
       },
       sales: {
         title: "Cargando ventas",
@@ -49,8 +48,7 @@ const stateDictionary = {
       },
       billing: {
         title: "Cargando facturación",
-        description:
-          "Preparando comprobantes, cobros y control documental.",
+        description: "Preparando comprobantes, cobros y control documental.",
         action: "Ir a movimientos",
       },
       quotes: {
@@ -80,8 +78,7 @@ const stateDictionary = {
       },
       reports: {
         title: "Cargando estadísticas",
-        description:
-          "Preparando reportes, gráficas e indicadores del negocio.",
+        description: "Preparando reportes, gráficas e indicadores del negocio.",
       },
       settings: {
         title: "Cargando configuraciones",
@@ -125,8 +122,7 @@ const stateDictionary = {
       },
       deliveries: {
         title: "Loading deliveries",
-        description:
-          "Preparing delivery orders and dispatch operations.",
+        description: "Preparing delivery orders and dispatch operations.",
         action: "Go to sales",
       },
       movements: {
@@ -135,8 +131,7 @@ const stateDictionary = {
       },
       billing: {
         title: "Loading billing",
-        description:
-          "Preparing receipts, collections and document control.",
+        description: "Preparing receipts, collections and document control.",
         action: "Go to movements",
       },
       quotes: {
@@ -145,13 +140,11 @@ const stateDictionary = {
       },
       expenses: {
         title: "Loading expenses",
-        description:
-          "Preparing the expenses workspace and financial controls.",
+        description: "Preparing the expenses workspace and financial controls.",
       },
       customers: {
         title: "Loading customers",
-        description:
-          "Preparing CRM balances and purchase history.",
+        description: "Preparing CRM balances and purchase history.",
       },
       suppliers: {
         title: "Loading suppliers",
@@ -167,8 +160,7 @@ const stateDictionary = {
       },
       reports: {
         title: "Loading reports",
-        description:
-          "Preparing reports, charts and business indicators.",
+        description: "Preparing reports, charts and business indicators.",
       },
       settings: {
         title: "Loading settings",
@@ -204,14 +196,12 @@ const moduleDictionary = {
         metricSalesHint:
           "Cantidad de ventas registradas desde que comenzó el día.",
         metricRevenueLabel: "Ingresos totales",
-        metricRevenueHint:
-          "Ingresos acumulados registrados por el sistema.",
+        metricRevenueHint: "Ingresos acumulados registrados por el sistema.",
         metricTopSellerLabel: "Más vendido",
         metricTopSellerHintEmpty: "Todavía no se han vendido productos.",
         metricTopSellerValueEmpty: "Sin datos",
         metricAlertsLabel: "Alertas de stock",
-        metricAlertsHintEmpty:
-          "Las alertas de inventario están bajo control.",
+        metricAlertsHintEmpty: "Las alertas de inventario están bajo control.",
         loadErrorTitle: "No pudimos cargar el resumen",
         loadErrorFallback:
           "No pudimos cargar el resumen del negocio en este momento. Intenta otra vez.",
@@ -235,8 +225,7 @@ const moduleDictionary = {
             "Estos productos se están acercando al mínimo o ya necesitan reposición.",
           link: "Ver productos",
           emptyTitle: "El inventario se ve saludable",
-          emptyDescription:
-            "No hay alertas de stock bajo en este momento.",
+          emptyDescription: "No hay alertas de stock bajo en este momento.",
           productPrefix: "Producto",
           availableSuffix: "disponibles",
         },
@@ -273,8 +262,7 @@ const moduleDictionary = {
           metricBalanceHint:
             "Saldo por cobrar consolidado entre todas las cuentas de cliente.",
           metricFollowUpLabel: "Requieren seguimiento",
-          metricFollowUpHintPrefix:
-            "Ventas registradas en historial:",
+          metricFollowUpHintPrefix: "Ventas registradas en historial:",
           loadCustomersFallback:
             "No pudimos cargar los clientes en este momento. Intenta otra vez.",
           loadProfileFallback:
@@ -309,8 +297,7 @@ const moduleDictionary = {
         upToDate: "Al día",
         loadErrorTitle: "No pudimos cargar el perfil del cliente",
         loadingTitle: "Cargando cliente...",
-        loadingDescription:
-          "Trayendo historial de compras, contacto y saldo.",
+        loadingDescription: "Trayendo historial de compras, contacto y saldo.",
         emptyTitle: "Elige un cliente para ver el detalle",
         emptyDescription:
           "Selecciona un cliente del directorio para revelar su contexto y actividad reciente.",
@@ -363,8 +350,7 @@ const moduleDictionary = {
         },
         workspace: {
           eyebrow: "Compras y abastecimiento",
-          title:
-            "Mantén proveedores y reposiciones bajo una sola vista clara.",
+          title: "Mantén proveedores y reposiciones bajo una sola vista clara.",
           description:
             "Revisa contactos, abre el detalle del proveedor y entiende el historial de abastecimiento desde un flujo pensado para la operación diaria.",
           refresh: "Actualizar proveedores",
@@ -373,8 +359,7 @@ const moduleDictionary = {
           metricSuppliersHint:
             "Total de contactos de abastecimiento disponibles en el directorio.",
           metricActiveLabel: "Activos",
-          metricActiveHintPrefix:
-            "Reposiciones registradas entre proveedores:",
+          metricActiveHintPrefix: "Reposiciones registradas entre proveedores:",
           metricVolumeLabel: "Volumen seleccionado",
           metricVolumeHint:
             "Valor acumulado de compras para el proveedor en foco.",
@@ -422,8 +407,7 @@ const moduleDictionary = {
         volumeHint:
           "Valor total de abastecimiento registrado para este proveedor.",
         averageLabel: "Reposición promedio",
-        averageHint:
-          "Ticket promedio de compra en el historial del proveedor.",
+        averageHint: "Ticket promedio de compra en el historial del proveedor.",
         email: "Correo",
         phone: "Teléfono",
         purchaseCount: "Número de reposiciones",
@@ -468,21 +452,18 @@ const moduleDictionary = {
         retailEdit: "Editar",
         retailNoResults: "No encontramos empleados con ese criterio.",
         heroEyebrow: "Gestión del equipo",
-        heroTitle:
-          "Organiza tu equipo con accesos rápidos y roles claros.",
+        heroTitle: "Organiza tu equipo con accesos rápidos y roles claros.",
         heroDescription:
           "Crea empleados, asigna el rol operativo correcto y revisa quién ya activó su acceso desde una sola vista.",
         newEmployee: "Nuevo empleado",
         refreshTeam: "Actualizar equipo",
         metricSizeLabel: "Tamaño del equipo",
-        metricSizeHint:
-          "Empleados asignados actualmente al negocio activo.",
+        metricSizeHint: "Empleados asignados actualmente al negocio activo.",
         metricActiveLabel: "Accesos activos",
         metricActiveHint:
           "Personas que ya iniciaron sesión con su acceso asignado.",
         metricPendingLabel: "Pendientes",
-        metricPendingHint:
-          "Empleados que aún esperan su primer ingreso.",
+        metricPendingHint: "Empleados que aún esperan su primer ingreso.",
         metricPhoneLabel: "Falta teléfono",
         metricPhoneHint:
           "Perfiles que todavía necesitan teléfono para poder entrar.",
@@ -542,8 +523,7 @@ const moduleDictionary = {
         recommendedEyebrow: "Perfil recomendado",
         helperCreate:
           "Los nuevos empleados aparecerán en la lista apenas guardes.",
-        helperEdit:
-          "Usa esta edición para mantener actualizado el equipo.",
+        helperEdit: "Usa esta edición para mantener actualizado el equipo.",
         savingCreate: "Creando empleado...",
         savingEdit: "Guardando empleado...",
         submitCreate: "Crear empleado",
@@ -582,8 +562,7 @@ const moduleDictionary = {
         confirmDeletePrefix: '¿Quieres cancelar el gasto "',
         confirmDeleteSuffix: '"?',
         eyebrow: "Gastos",
-        title:
-          "Controla y clasifica cada salida de dinero en una sola vista.",
+        title: "Controla y clasifica cada salida de dinero en una sola vista.",
         description:
           "Registra egresos, sepáralos por categoría, detecta pendientes y deja lista la base para reportes y flujo de caja diario.",
         refresh: "Actualizar",
@@ -595,8 +574,7 @@ const moduleDictionary = {
         metricPaidHint:
           "Gastos ya pagados y listos para reflejar operación o caja.",
         metricPendingLabel: "Pendientes",
-        metricPendingHint:
-          "Compromisos pendientes por desembolsar o cerrar.",
+        metricPendingHint: "Compromisos pendientes por desembolsar o cerrar.",
         metricCategoriesLabel: "Categorías en uso",
         metricCategoriesHintPrefix: "movimientos visibles en este momento.",
         metricCategoriesHintEmpty:
@@ -611,8 +589,7 @@ const moduleDictionary = {
         title: "Busca por concepto, estado o fecha",
         clear: "Limpiar",
         concept: "Concepto",
-        conceptPlaceholder:
-          "Buscar arriendo, transporte, servicios...",
+        conceptPlaceholder: "Buscar arriendo, transporte, servicios...",
         status: "Estado",
         category: "Categoría",
         from: "Desde",
@@ -667,8 +644,7 @@ const moduleDictionary = {
         color: "Color",
         create: "Crear categoría",
         creating: "Creando...",
-        genericError:
-          "No pudimos crear la categoría en este momento.",
+        genericError: "No pudimos crear la categoría en este momento.",
       },
       table: {
         eyebrow: "Movimientos de salida",
@@ -802,8 +778,7 @@ const moduleDictionary = {
         searchPlaceholder: "Search by name, email or phone",
         loadErrorTitle: "Unable to load customers",
         loadingTitle: "Loading customer records...",
-        loadingDescription:
-          "Pulling CRM data and balances from the server.",
+        loadingDescription: "Pulling CRM data and balances from the server.",
         emptyTitle: "No customers match the current search",
         emptyDescription:
           "Try another name, phone number or email to reveal more records.",
@@ -827,8 +802,7 @@ const moduleDictionary = {
         balanceLabel: "Outstanding balance",
         balanceHintDue:
           "This customer currently has an unpaid balance to follow up on.",
-        balanceHintClear:
-          "This customer has no pending balance right now.",
+        balanceHintClear: "This customer has no pending balance right now.",
         email: "Email",
         phone: "Phone",
         purchaseCount: "Purchase count",
@@ -896,8 +870,7 @@ const moduleDictionary = {
       },
       list: {
         eyebrow: "Supplier directory",
-        title:
-          "Keep contacts and replenishment history visible.",
+        title: "Keep contacts and replenishment history visible.",
         refreshing: "Refreshing...",
         visibleCountSuffix: "visible",
         totalCountSuffix: "total",
@@ -929,11 +902,9 @@ const moduleDictionary = {
         emptyDescription:
           "Select a supplier from the directory to reveal contact context and replenishment history.",
         volumeLabel: "Purchased volume",
-        volumeHint:
-          "Total procurement value recorded for this supplier.",
+        volumeHint: "Total procurement value recorded for this supplier.",
         averageLabel: "Average restock",
-        averageHint:
-          "Average purchase ticket across this supplier's history.",
+        averageHint: "Average purchase ticket across this supplier's history.",
         email: "Email",
         phone: "Phone",
         purchaseCount: "Restock count",
@@ -989,8 +960,7 @@ const moduleDictionary = {
         metricActiveHint:
           "People who already signed in with their assigned access.",
         metricPendingLabel: "Pending",
-        metricPendingHint:
-          "Employees still waiting for their first sign-in.",
+        metricPendingHint: "Employees still waiting for their first sign-in.",
         metricPhoneLabel: "Phone missing",
         metricPhoneHint:
           "Profiles that still need a phone number before they can sign in.",
@@ -1095,14 +1065,12 @@ const moduleDictionary = {
         refresh: "Refresh",
         newExpense: "New expense",
         metricTotalLabel: "Total outflow",
-        metricTotalHint:
-          "Sum of visible expenses with the current filters.",
+        metricTotalHint: "Sum of visible expenses with the current filters.",
         metricPaidLabel: "Paid",
         metricPaidHint:
           "Expenses already paid and ready to reflect in operations or cash flow.",
         metricPendingLabel: "Pending",
-        metricPendingHint:
-          "Commitments still waiting to be paid or closed.",
+        metricPendingHint: "Commitments still waiting to be paid or closed.",
         metricCategoriesLabel: "Categories in use",
         metricCategoriesHintPrefix: "visible movements right now.",
         metricCategoriesHintEmpty:
@@ -1117,8 +1085,7 @@ const moduleDictionary = {
         title: "Search by concept, status or date",
         clear: "Clear",
         concept: "Concept",
-        conceptPlaceholder:
-          "Search rent, transport, utilities...",
+        conceptPlaceholder: "Search rent, transport, utilities...",
         status: "Status",
         category: "Category",
         from: "From",
@@ -1166,15 +1133,13 @@ const moduleDictionary = {
         expenseSingular: "expense",
         expensePlural: "expenses",
         createTitle: "New category",
-        createDescription:
-          "Use it to classify outflows and enrich reports.",
+        createDescription: "Use it to classify outflows and enrich reports.",
         name: "Name",
         namePlaceholder: "Rent",
         color: "Color",
         create: "Create category",
         creating: "Creating...",
-        genericError:
-          "We could not create the category right now.",
+        genericError: "We could not create the category right now.",
       },
       table: {
         eyebrow: "Outgoing movements",
@@ -1326,7 +1291,8 @@ export const appDictionary = {
         proBadge: "PRO",
         createBusiness: {
           title: "Crear un nuevo negocio",
-          requiredHint: "Los campos marcados con asterisco (*) son obligatorios.",
+          requiredHint:
+            "Los campos marcados con asterisco (*) son obligatorios.",
           nameLabel: "Nombre del negocio",
           namePlaceholder: "Ej. Cashgo Bistro Centro",
           categoryLabel: "Tipo de negocio",
@@ -1451,6 +1417,7 @@ export const appDictionary = {
     states: stateDictionary.es,
     modules: moduleDictionary.es,
     categories: {
+      simple_cash: "Negocio de caja sencilla",
       clothing_footwear: "Ropa y calzado",
       restaurant_fast_food: "Restaurante o comida rápida",
       beauty: "Artículos de belleza",
@@ -1689,7 +1656,8 @@ export const appDictionary = {
         },
         bakery: {
           label: "Bakery",
-          description: "Dough batches, recipes, waste, daily close and profitability.",
+          description:
+            "Dough batches, recipes, waste, daily close and profitability.",
         },
         sales: {
           label: "Sales",
@@ -1736,6 +1704,7 @@ export const appDictionary = {
     states: stateDictionary.en,
     modules: moduleDictionary.en,
     categories: {
+      simple_cash: "Simple cash business",
       clothing_footwear: "Clothing and footwear",
       restaurant_fast_food: "Restaurant or fast food",
       beauty: "Beauty products",

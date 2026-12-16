@@ -1,13 +1,17 @@
 import {
+  ArrowDownLeft,
   ArrowUpDown,
+  ArrowUpRight,
   Banknote,
   BookOpen,
   Boxes,
   ChartColumnIncreasing,
   ChefHat,
   CircleHelp,
+  ClipboardCheck,
   FileText,
   Gem,
+  History,
   LayoutDashboard,
   LogOut,
   Menu,
@@ -30,6 +34,10 @@ export type AppIconName =
   | "bakery"
   | "billing"
   | "cash"
+  | "cashIncome"
+  | "cashExpense"
+  | "cashCount"
+  | "cashHistory"
   | "customers"
   | "dashboard"
   | "deliveries"
@@ -61,6 +69,10 @@ const iconMap: Record<AppIconName, LucideIcon> = {
   bakery: ChefHat,
   billing: ReceiptText,
   cash: Banknote,
+  cashIncome: ArrowDownLeft,
+  cashExpense: ArrowUpRight,
+  cashCount: ClipboardCheck,
+  cashHistory: History,
   customers: UserRoundPlus,
   dashboard: LayoutDashboard,
   deliveries: Truck,

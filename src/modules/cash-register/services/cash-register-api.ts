@@ -1,4 +1,9 @@
-import { getBlob, getJson, postJson } from "@/shared/services/api-client";
+import {
+  getBlob,
+  getJson,
+  postJson,
+  putJson,
+} from "@/shared/services/api-client";
 import { getAuthAccessToken } from "@/shared/services/auth-session";
 import type {
   CashRegisterAssignee,
@@ -12,6 +17,8 @@ import type {
   ReserveSummary,
   ReserveBalanceAdjustmentInput,
   ReserveTransferInput,
+  CashReconciliationInput,
+  SimpleCashConfig,
 } from "@/modules/cash-register/types/cash-register";
 
 function normalizeRequiredCashRegisterSession(
@@ -27,6 +34,9 @@ function normalizeRequiredCashRegisterSession(
       ? session.transactions
       : [],
     transfers: Array.isArray(session.transfers) ? session.transfers : [],
+    reconciliations: Array.isArray(session.reconciliations)
+      ? session.reconciliations
+      : [],
   };
 }
 
@@ -51,22 +61,18 @@ export function getCashRegisterAssignees() {
 }
 
 export function getCurrentCashRegisterSession() {
-  return getJson<CashRegisterSession | null>(
-    "/cash-register/current",
-    {
-      accessToken: getAuthAccessToken(),
-    },
-  ).then(normalizeCashRegisterSession);
+  return getJson<CashRegisterSession | null>("/cash-register/current", {
+    accessToken: getAuthAccessToken(),
+  }).then(normalizeCashRegisterSession);
 }
 
 export function getCashRegisterHistory() {
-  return getJson<CashRegisterSession[]>(
-    "/cash-register/history",
-    {
-      accessToken: getAuthAccessToken(),
-    },
-  ).then((sessions) =>
-    Array.isArray(sessions) ? sessions.map(normalizeRequiredCashRegisterSession) : [],
+  return getJson<CashRegisterSession[]>("/cash-register/history", {
+    accessToken: getAuthAccessToken(),
+  }).then((sessions) =>
+    Array.isArray(sessions)
+      ? sessions.map(normalizeRequiredCashRegisterSession)
+      : [],
   );
 }
 
@@ -138,6 +144,28 @@ export function createCashRegisterManualEntry(
   );
 }
 
+export function createCashReconciliation(input: CashReconciliationInput) {
+  return postJson<CashRegisterSession, CashReconciliationInput>(
+    "/cash-register/reconciliations",
+    input,
+    { accessToken: getAuthAccessToken() },
+  ).then(normalizeRequiredCashRegisterSession);
+}
+
+export function getSimpleCashConfig() {
+  return getJson<SimpleCashConfig>("/cash-register/simple-config", {
+    accessToken: getAuthAccessToken(),
+  });
+}
+
+export function updateSimpleCashConfig(input: SimpleCashConfig) {
+  return putJson<SimpleCashConfig, SimpleCashConfig>(
+    "/cash-register/simple-config",
+    input,
+    { accessToken: getAuthAccessToken() },
+  );
+}
+
 export function createPaymentMethodTransfer(input: PaymentMethodTransferInput) {
   return postJson<CashRegisterSession, PaymentMethodTransferInput>(
     "/cash-register/transfer",
@@ -149,12 +177,9 @@ export function createPaymentMethodTransfer(input: PaymentMethodTransferInput) {
 }
 
 export function getReserveSummary() {
-  return getJson<ReserveSummary>(
-    "/cash-register/reserve",
-    {
-      accessToken: getAuthAccessToken(),
-    },
-  ).then(normalizeReserveSummary);
+  return getJson<ReserveSummary>("/cash-register/reserve", {
+    accessToken: getAuthAccessToken(),
+  }).then(normalizeReserveSummary);
 }
 
 export function createReserveTransfer(input: ReserveTransferInput) {

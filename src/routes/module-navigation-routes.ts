@@ -6,13 +6,52 @@ import {
   appDictionary,
   type AppLanguageCode,
 } from "@/shared/i18n/app-dictionary";
-import { financialOverviewRoles, type AppUserRole } from "@/shared/constants/user-roles";
+import {
+  financialOverviewRoles,
+  type AppUserRole,
+} from "@/shared/constants/user-roles";
 import type { AppRoute } from "@/shared/types/app-route";
 import { routePaths, routeSegments } from "@/routes/route-paths";
 
 type BaseRoute = Omit<AppRoute, "label" | "description" | "isVisible">;
 
 const baseModuleNavigationRoutes: BaseRoute[] = [
+  {
+    shortLabel: "RC",
+    path: routePaths.simpleCashSummary,
+    segment: routeSegments.simpleCashSummary,
+    group: "business",
+  },
+  {
+    shortLabel: "AC",
+    path: routePaths.simpleCashOpening,
+    segment: routeSegments.simpleCashOpening,
+    group: "business",
+  },
+  {
+    shortLabel: "IN",
+    path: routePaths.simpleCashIncome,
+    segment: routeSegments.simpleCashIncome,
+    group: "business",
+  },
+  {
+    shortLabel: "EG",
+    path: routePaths.simpleCashExpense,
+    segment: routeSegments.simpleCashExpense,
+    group: "business",
+  },
+  {
+    shortLabel: "AR",
+    path: routePaths.simpleCashReconciliations,
+    segment: routeSegments.simpleCashReconciliations,
+    group: "business",
+  },
+  {
+    shortLabel: "HC",
+    path: routePaths.simpleCashHistory,
+    segment: routeSegments.simpleCashHistory,
+    group: "business",
+  },
   {
     shortLabel: "RS",
     path: routePaths.dashboard,
@@ -129,6 +168,15 @@ const baseModuleNavigationRoutes: BaseRoute[] = [
 ];
 
 const visibleSegmentsByPreset: Record<BusinessNavigationPreset, string[]> = {
+  simpleCash: [
+    routeSegments.simpleCashSummary,
+    routeSegments.simpleCashOpening,
+    routeSegments.simpleCashIncome,
+    routeSegments.simpleCashExpense,
+    routeSegments.simpleCashReconciliations,
+    routeSegments.simpleCashHistory,
+    routeSegments.settings,
+  ],
   generic: [
     routeSegments.dashboard,
     routeSegments.sales,
@@ -252,6 +300,72 @@ const routeOverridesByPreset: Partial<
     >
   >
 > = {
+  simpleCash: {
+    es: {
+      [routeSegments.simpleCashSummary]: {
+        label: "Resumen de caja",
+        description: "Estado y cifras de la jornada.",
+        shortLabel: "RC",
+      },
+      [routeSegments.simpleCashOpening]: {
+        label: "Apertura de caja",
+        description: "Inicia la jornada con una base.",
+        shortLabel: "AC",
+      },
+      [routeSegments.simpleCashIncome]: {
+        label: "Ingresos",
+        description: "Registra entradas de dinero.",
+        shortLabel: "IN",
+      },
+      [routeSegments.simpleCashExpense]: {
+        label: "Egresos",
+        description: "Registra salidas de dinero.",
+        shortLabel: "EG",
+      },
+      [routeSegments.simpleCashReconciliations]: {
+        label: "Arqueos de caja",
+        description: "Cuenta y concilia el efectivo.",
+        shortLabel: "AR",
+      },
+      [routeSegments.simpleCashHistory]: {
+        label: "Historial de caja",
+        description: "Consulta jornadas anteriores.",
+        shortLabel: "HC",
+      },
+    },
+    en: {
+      [routeSegments.simpleCashSummary]: {
+        label: "Cash summary",
+        description: "Current shift status and figures.",
+        shortLabel: "CS",
+      },
+      [routeSegments.simpleCashOpening]: {
+        label: "Open register",
+        description: "Start the day with a cash base.",
+        shortLabel: "OR",
+      },
+      [routeSegments.simpleCashIncome]: {
+        label: "Income",
+        description: "Record money received.",
+        shortLabel: "IN",
+      },
+      [routeSegments.simpleCashExpense]: {
+        label: "Expenses",
+        description: "Record money paid out.",
+        shortLabel: "EX",
+      },
+      [routeSegments.simpleCashReconciliations]: {
+        label: "Cash counts",
+        description: "Count and reconcile physical cash.",
+        shortLabel: "CC",
+      },
+      [routeSegments.simpleCashHistory]: {
+        label: "Cash history",
+        description: "Review previous shifts.",
+        shortLabel: "CH",
+      },
+    },
+  },
   restaurant: {
     es: {
       [routeSegments.sales]: {
@@ -432,8 +546,8 @@ function getRouteCopy(
     routeOverridesByPreset[preset]?.[languageCode]?.[route.segment];
 
   return {
-    label: override?.label ?? defaultCopy.label,
-    description: override?.description ?? defaultCopy.description,
+    label: override?.label ?? defaultCopy?.label ?? route.segment,
+    description: override?.description ?? defaultCopy?.description ?? "",
     shortLabel: override?.shortLabel ?? route.shortLabel,
   };
 }
@@ -485,17 +599,28 @@ export function getModuleNavigationRoutes(
 
   return baseModuleNavigationRoutes.map((route) => {
     const isBakeryRoute = route.segment === routeSegments.bakery;
+    const isSimpleCashRoute = route.segment.startsWith("caja-");
     const accessSegment = isBakeryRoute
       ? routeSegments.inventory
-      : route.segment === routeSegments.cashRegister ? routeSegments.movements : route.segment;
+      : isSimpleCashRoute
+        ? routeSegments.movements
+        : route.segment === routeSegments.cashRegister
+          ? routeSegments.movements
+          : route.segment;
 
     return {
       ...route,
       ...getRouteCopy(route, languageCode, preset),
       children: getRouteChildren(route, languageCode, preset),
-      isVisible: (!isBakeryRoute || businessCategory === "bakery_pastry") &&
-        visibleSegments.has(accessSegment) &&
-        (accessSegment !== routeSegments.dashboard || !role || financialOverviewRoles.some((allowedRole) => allowedRole === role)) &&
+      isVisible:
+        (!isBakeryRoute || businessCategory === "bakery_pastry") &&
+        (!isSimpleCashRoute || businessCategory === "simple_cash") &&
+        visibleSegments.has(
+          isSimpleCashRoute ? route.segment : accessSegment,
+        ) &&
+        (accessSegment !== routeSegments.dashboard ||
+          !role ||
+          financialOverviewRoles.some((allowedRole) => allowedRole === role)) &&
         (!roleVisibleSegments || roleVisibleSegments.has(accessSegment)),
     };
   });

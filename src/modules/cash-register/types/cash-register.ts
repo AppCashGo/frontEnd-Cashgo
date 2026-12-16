@@ -108,6 +108,22 @@ export type CashRegisterEntry = {
   amount: number;
   reason: string;
   createdAt: string;
+  paymentMethod: CashRegisterPaymentMethod | null;
+  occurredAt: string | null;
+  notes: string | null;
+};
+
+export type CashReconciliation = {
+  id: string;
+  type: "PARTIAL" | "FINAL";
+  sequence: number;
+  expectedCash: number;
+  countedCash: number;
+  difference: number;
+  notes: string | null;
+  performedAt: string;
+  performedByUserId: string;
+  performedByUserName: string;
 };
 
 export type CashRegisterSupplierPayment = {
@@ -153,6 +169,7 @@ export type CashRegisterSession = {
   transactions: CashRegisterTransaction[];
   supplierPayments?: CashRegisterSupplierPayment[];
   transfers: PaymentMethodTransfer[];
+  reconciliations: CashReconciliation[];
 };
 
 export type CashRegisterMethodBalanceInput = {
@@ -228,6 +245,21 @@ export type CashRegisterManualEntryInput = {
   type: CashRegisterEntryType;
   amount: number;
   reason: string;
+  paymentMethod?: CashRegisterPaymentMethod;
+  occurredAt?: string;
+  notes?: string;
+};
+
+export type CashReconciliationInput = {
+  cashRegisterId?: string;
+  countedCash: number;
+  final: boolean;
+  notes?: string;
+};
+
+export type SimpleCashConfig = {
+  reconciliationsPerDay: number;
+  reconciliationTimes: string[];
 };
 
 export type CashRegisterReportView = "transactions" | "closures";

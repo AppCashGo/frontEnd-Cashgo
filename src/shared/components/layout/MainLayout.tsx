@@ -33,6 +33,7 @@ export function MainLayout() {
   const activeBusinessRole = getActiveBusinessRole(user);
   const navigationPreset = useBusinessNavigationPreset();
   const isRetailPreset = navigationPreset === "retail";
+  const isSimpleCashPreset = navigationPreset === "simpleCash";
   const {
     isSidebarCollapsed,
     isMobileSidebarOpen,
@@ -156,8 +157,8 @@ export function MainLayout() {
         </main>
       </div>
 
-      {!plan?.blocked ? <ExperienceCenter key={`${user?.id}:${user?.businessId}`} assistantEnabled={activeBusinessRole !== "ACCOUNTANT" && (!plan || plan.modules.includes("assistant"))} /> : null}
-      {!plan?.blocked ? <OfflineSalesSyncManager /> : null}
+      {!plan?.blocked && !isSimpleCashPreset ? <ExperienceCenter key={`${user?.id}:${user?.businessId}`} assistantEnabled={activeBusinessRole !== "ACCOUNTANT" && (!plan || plan.modules.includes("assistant"))} /> : null}
+      {!plan?.blocked && !isSimpleCashPreset ? <OfflineSalesSyncManager /> : null}
     </div>
   );
 }

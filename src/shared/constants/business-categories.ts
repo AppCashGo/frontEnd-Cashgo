@@ -1,4 +1,5 @@
 export const businessCategoryOptions = [
+  "simple_cash",
   "clothing_footwear",
   "restaurant_fast_food",
   "beauty",
@@ -41,8 +42,10 @@ export const businessCategoryOptions = [
 ] as const;
 
 export type BusinessCategoryOption = (typeof businessCategoryOptions)[number];
-export type BusinessNavigationPreset = "generic" | "restaurant" | "retail";
-export const legacyBusinessCategoryFallback: BusinessCategoryOption = "corner_store";
+export type BusinessNavigationPreset =
+  "generic" | "restaurant" | "retail" | "simpleCash";
+export const legacyBusinessCategoryFallback: BusinessCategoryOption =
+  "corner_store";
 
 const businessCategoryOptionSet = new Set<string>(businessCategoryOptions);
 
@@ -79,7 +82,11 @@ const retailCategorySet = new Set<BusinessCategoryOption>([
 export function isBusinessCategoryOption(
   value: string | null | undefined,
 ): value is BusinessCategoryOption {
-  return value !== null && value !== undefined && businessCategoryOptionSet.has(value);
+  return (
+    value !== null &&
+    value !== undefined &&
+    businessCategoryOptionSet.has(value)
+  );
 }
 
 export function getBusinessNavigationPreset(
@@ -89,6 +96,10 @@ export function getBusinessNavigationPreset(
     businessCategory === null || businessCategory === undefined
       ? legacyBusinessCategoryFallback
       : businessCategory;
+
+  if (resolvedBusinessCategory === "simple_cash") {
+    return "simpleCash";
+  }
 
   if (
     isBusinessCategoryOption(resolvedBusinessCategory) &&

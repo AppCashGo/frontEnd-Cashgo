@@ -2,7 +2,11 @@ import { useEffect } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useAuthSessionStore } from "@/modules/auth/hooks/use-auth-session-store";
 import { dashboardSummaryQueryKey } from "@/modules/dashboard/hooks/use-dashboard-summary-query";
-import { readOfflineSnapshot, useOfflineSnapshotScope, writeOfflineSnapshot } from "@/shared/services/offline-snapshot";
+import {
+  readOfflineSnapshot,
+  useOfflineSnapshotScope,
+  writeOfflineSnapshot,
+} from "@/shared/services/offline-snapshot";
 import type { CashRegisterSession } from "@/modules/cash-register/types/cash-register";
 import {
   adjustReserveBalance,
@@ -18,6 +22,9 @@ import {
   getMovementsOverview,
   getReserveSummary,
   openCashRegister,
+  createCashReconciliation,
+  getSimpleCashConfig,
+  updateSimpleCashConfig,
 } from "@/modules/cash-register/services/cash-register-api";
 import type {
   CashRegisterManualEntryInput,
@@ -27,6 +34,8 @@ import type {
   PaymentMethodTransferInput,
   ReserveTransferInput,
   ReserveBalanceAdjustmentInput,
+  CashReconciliationInput,
+  SimpleCashConfig,
 } from "@/modules/cash-register/types/cash-register";
 
 export const cashRegisterCurrentQueryKey = [
@@ -43,6 +52,10 @@ export const cashRegisterAssigneesQueryKey = [
 ] as const;
 export const movementsOverviewQueryKey = ["movements", "overview"] as const;
 export const reserveSummaryQueryKey = ["cash-register", "reserve"] as const;
+export const simpleCashConfigQueryKey = [
+  "cash-register",
+  "simple-config",
+] as const;
 
 export function invalidateCashRegisterQueries(
   queryClient: ReturnType<typeof useQueryClient>,
@@ -94,6 +107,36 @@ export function useCashRegisterHistoryQuery() {
   return useQuery({
     queryKey: cashRegisterHistoryQueryKey,
     queryFn: getCashRegisterHistory,
+  });
+}
+
+export function useSimpleCashConfigQuery() {
+  return useQuery({
+    queryKey: simpleCashConfigQueryKey,
+    queryFn: getSimpleCashConfig,
+  });
+}
+
+export function useCreateCashReconciliationMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (input: CashReconciliationInput) =>
+      createCashReconciliation(input),
+    onSuccess: async () => {
+      await invalidateCashRegisterQueries(queryClient);
+    },
+  });
+}
+
+export function useUpdateSimpleCashConfigMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (input: SimpleCashConfig) => updateSimpleCashConfig(input),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({
+        queryKey: simpleCashConfigQueryKey,
+      });
+    },
   });
 }
 
