@@ -38,10 +38,10 @@ import { resolveProductImageUrl } from '@/modules/products/utils/resolve-product
 import { routePaths } from '@/routes/route-paths'
 import { AppDrawer } from '@/shared/components/ui/AppDrawer'
 import { AppButton } from '@/shared/components/ui/AppButton'
-import { getApiErrorMessage } from '@/shared/services/api-client'
+import { getApiErrorMessage, normalizeApiError } from '@/shared/services/api-client'
 import { joinClassNames } from '@/shared/utils/join-class-names'
 import { formatCurrency } from '@/shared/utils/format-currency'
-import { confirmAssistantAction, analyzeProductPhoto, analyzePurchaseInvoice, sendAssistantMessage, type AssistantProductPreview, type AssistantPendingAction } from './assistant-api'
+import { confirmAssistantAction, analyzeProductPhoto, analyzePurchaseInvoice, reviewExpiredAssistantPurchase, sendAssistantMessage, type AssistantProductPreview, type AssistantPendingAction } from './assistant-api'
 import styles from './ExperienceCenter.module.css'
 import { assistantRecordingSeconds, useAssistantAudio } from './use-assistant-audio'
 
@@ -63,7 +63,8 @@ type AssistantMessage = {
   role: 'assistant' | 'user'
   text: string
   action?: AssistantPendingAction & {
-    status: 'cancelled' | 'completed' | 'executing' | 'pending'
+    status: 'cancelled' | 'completed' | 'executing' | 'pending' | 'review' | 'reviewing' | 'unavailable'
+    error?: string
   }
   products?: AssistantProductPreview[]
   attachment?: {
@@ -86,13 +87,15 @@ function ProductPreviewList({ products, mode = 'sale' }: { products: AssistantPr
     <div className={styles.productPreviews}>
       {products.map((product) => {
         const imageUrl = resolveProductImageUrl(product.imageUrl ? [product.imageUrl] : null)
+        const roundedPurchaseCost = mode === 'purchase' && product.quantity && product.lineTotal != null &&
+          Math.round(product.price * 100) * product.quantity !== Math.round(product.lineTotal * 100)
         return (
           <article className={styles.productPreview} key={product.id}>
             <div className={styles.productPreviewImage}>{imageUrl ? <img alt="" src={imageUrl} /> : <Package aria-hidden="true" />}</div>
             <div className={styles.productPreviewContent}>
               <strong>{product.name}</strong>
               <span>
-                {product.quantity ? `${product.quantity} × ${money(product.price)}${mode === 'purchase' ? ' costo unitario' : ''}` : money(product.price)}
+                {product.quantity ? `${product.quantity} × ${money(product.price)}${roundedPurchaseCost ? ' costo promedio por unidad' : mode === 'purchase' ? ' costo unitario' : ''}` : money(product.price)}
               </span>
               <small>{product.quantity ? `Subtotal ${money(product.lineTotal ?? product.price * product.quantity)}` : `${product.stock} disponibles`}</small>
             </div>
@@ -262,7 +265,7 @@ export function ExperienceCenter({ assistantEnabled = true }: { assistantEnabled
     const timestamp = Date.now()
     const history = messages
       .filter((message) => message.id !== 'welcome')
-      .slice(-6)
+      .slice(-12)
       .map((message) => ({ role: message.role, content: message.text.slice(0, maxAssistantMessageLength) }))
 
     setMessages((currentMessages) => [...currentMessages, { id: `user-${timestamp}`, role: 'user', text: trimmedQuestion }])
@@ -432,8 +435,10 @@ export function ExperienceCenter({ assistantEnabled = true }: { assistantEnabled
     }
   }
 
-  async function confirmAction(messageId: string, token: string) {
-    if (assistantBusy) return
+  async function submitAssistantAction(messageId: string, action: NonNullable<AssistantMessage['action']>) {
+    const review = action.status === 'review'
+    if (assistantBusy || assistantRequestInFlight.current || (!review && action.status !== 'pending')) return
+    assistantRequestInFlight.current = true
 
     setAssistantThinking(true)
     setMessages((currentMessages) =>
@@ -441,14 +446,26 @@ export function ExperienceCenter({ assistantEnabled = true }: { assistantEnabled
         message.id === messageId && message.action
           ? {
               ...message,
-              action: { ...message.action, status: 'executing' },
+              action: { ...message.action, status: review ? 'reviewing' : 'executing', error: undefined },
             }
           : message,
       ),
     )
 
     try {
-      const response = await confirmAssistantAction(token)
+      if (review) {
+        const response = await reviewExpiredAssistantPurchase(action.token)
+        const renewedAction = response.action
+        if (!renewedAction) throw new Error('No pude volver a preparar la compra.')
+        setMessages((currentMessages) => currentMessages.map((message) =>
+          message.id === messageId
+            ? { ...message, text: response.message, action: { ...renewedAction, status: 'pending' } }
+            : message,
+        ))
+        return
+      }
+
+      const response = await confirmAssistantAction(action.token)
       setMessages((currentMessages) => [
         ...currentMessages.map((message) =>
           message.id === messageId && message.action
@@ -464,24 +481,28 @@ export function ExperienceCenter({ assistantEnabled = true }: { assistantEnabled
           text: response.message,
         },
       ])
-      await queryClient.invalidateQueries()
+      void queryClient.invalidateQueries()
     } catch (error) {
-      setMessages((currentMessages) => [
-        ...currentMessages.map((message) =>
+      const apiError = normalizeApiError(error, 'No pude completar el cambio. Revisa los datos e intenta nuevamente.')
+      const unavailable = apiError.code === 'ASSISTANT_ACTION_UNAVAILABLE' ||
+        apiError.status === 403 || /la confirmación venció/i.test(apiError.userMessage)
+      const needsReview = apiError.code === 'ASSISTANT_PURCHASE_REVIEW_REQUIRED'
+      const status = needsReview ? 'review' : unavailable ? 'unavailable' : review ? 'review' : 'pending'
+      const messageText = unavailable && action.kind === 'CREATE_PURCHASE' && apiError.status !== 403
+        ? 'Esta tarjeta ya no está disponible. Revisa en Movimientos si la compra quedó registrada antes de volver a solicitarla.'
+        : apiError.userMessage
+      setMessages((currentMessages) =>
+        currentMessages.map((message) =>
           message.id === messageId && message.action
             ? {
                 ...message,
-                action: { ...message.action, status: 'pending' as const },
+                action: { ...message.action, status, error: messageText },
               }
             : message,
         ),
-        {
-          id: `assistant-action-error-${Date.now()}`,
-          role: 'assistant',
-          text: getApiErrorMessage(error, 'No pude completar el cambio. Revisa los datos e intenta nuevamente.'),
-        },
-      ])
+      )
     } finally {
+      assistantRequestInFlight.current = false
       setAssistantThinking(false)
     }
   }
@@ -492,7 +513,7 @@ export function ExperienceCenter({ assistantEnabled = true }: { assistantEnabled
         message.id === messageId && message.action
           ? {
               ...message,
-              action: { ...message.action, status: 'cancelled' },
+              action: { ...message.action, status: 'cancelled', error: undefined },
             }
           : message,
       ),
@@ -842,10 +863,13 @@ export function ExperienceCenter({ assistantEnabled = true }: { assistantEnabled
                   {message.action.products?.length ? (
                     <ProductPreviewList mode={message.action.kind === 'CREATE_PURCHASE' ? 'purchase' : 'sale'} products={message.action.products} />
                   ) : null}
-                  {message.action.status === 'pending' || message.action.status === 'executing' ? (
+                  {message.action.error ? (
+                    <p className={styles.actionError} role="status">{message.action.error}</p>
+                  ) : null}
+                  {message.action.status !== 'completed' && message.action.status !== 'cancelled' && message.action.status !== 'unavailable' ? (
                     <footer>
                       <AppButton
-                        disabled={message.action.status === 'executing'}
+                        disabled={message.action.status === 'executing' || message.action.status === 'reviewing'}
                         size="sm"
                         startIcon={<X aria-hidden="true" />}
                         type="button"
@@ -856,21 +880,21 @@ export function ExperienceCenter({ assistantEnabled = true }: { assistantEnabled
                       </AppButton>
                       <AppButton
                         disabled={audioBusy}
-                        isLoading={message.action.status === 'executing'}
+                        isLoading={message.action.status === 'executing' || message.action.status === 'reviewing'}
                         loadingLabel="Procesando"
                         size="sm"
                         startIcon={message.action.tone === 'danger' ? <Trash2 aria-hidden="true" /> : <Check aria-hidden="true" />}
                         type="button"
                         variant={message.action.tone === 'danger' ? 'danger' : 'primary'}
-                        onClick={() => void confirmAction(message.id, message.action?.token ?? '')}
+                        onClick={() => message.action && void submitAssistantAction(message.id, message.action)}
                       >
-                        {message.action.confirmLabel}
+                        {message.action.status === 'review' || message.action.status === 'reviewing' ? 'Volver a revisar' : message.action.confirmLabel}
                       </AppButton>
                     </footer>
                   ) : (
                     <div className={joinClassNames(styles.actionStatus, message.action.status === 'completed' ? styles.actionCompleted : styles.actionCancelled)}>
                       {message.action.status === 'completed' ? <CheckCircle2 aria-hidden="true" /> : <X aria-hidden="true" />}
-                      {message.action.status === 'completed' ? 'Cambio realizado' : 'Acción cancelada'}
+                      {message.action.status === 'completed' ? 'Cambio realizado' : message.action.status === 'unavailable' ? 'Confirmación no disponible' : 'Acción cancelada'}
                     </div>
                   )}
                 </article>
