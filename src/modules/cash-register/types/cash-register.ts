@@ -103,6 +103,7 @@ export type MovementsOverview = {
 };
 
 export type CashRegisterEntry = {
+  recordedBy?: string;
   id: string;
   type: CashRegisterEntryType;
   amount: number;

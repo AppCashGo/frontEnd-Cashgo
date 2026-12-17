@@ -1,0 +1,221 @@
+.workspace {
+  display: grid;
+  gap: 1rem;
+  min-width: 0;
+}
+.toolbar,
+.exports,
+.switcher {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+.toolbar {
+  justify-content: space-between;
+  margin-bottom: 0.9rem;
+}
+.toolbar h2 {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  margin: 0;
+}
+.toolbar h2 svg {
+  color: var(--ui-primary);
+}
+.exports button,
+.switcher button,
+.rowButton {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  min-height: 2.5rem;
+  border: 1px solid var(--ui-border);
+  border-radius: var(--ui-radius-sm);
+  background: var(--ui-surface-subtle);
+  color: var(--ui-text);
+  padding: 0.4rem 0.7rem;
+  font-weight: 650;
+  cursor: pointer;
+  transition: background var(--ui-transition);
+}
+.exports button:hover:enabled,
+.switcher button:hover,
+.rowButton:hover {
+  background: var(--ui-primary-soft);
+}
+.switcher button[aria-pressed="true"] {
+  background: var(--ui-primary);
+  color: var(--ui-text-on-color);
+  border-color: transparent;
+}
+.exports button:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+.filters,
+.stats,
+.detail {
+  display: grid;
+  gap: 0.7rem;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 160px), 1fr));
+}
+.filters label {
+  display: grid;
+  gap: 0.3rem;
+  color: var(--ui-text-secondary);
+  font-size: 0.83rem;
+  font-weight: 650;
+}
+.filters ~ p {
+  margin-top: 0.85rem;
+}
+.stats small {
+  color: var(--ui-text-secondary);
+  font-size: 0.75rem;
+}
+.bento {
+  display: grid;
+  gap: 1rem;
+  grid-template-columns: minmax(0, 1.65fr) minmax(0, 1fr);
+}
+.chart {
+  height: 16rem;
+  min-width: 0;
+  overflow: clip;
+  font-size: 0.8rem;
+}
+.chartEmpty {
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 0.5rem;
+  height: 100%;
+  padding: 1rem;
+  text-align: center;
+  color: var(--ui-text-secondary);
+  border-radius: var(--ui-radius-md);
+  background: var(--ui-surface-subtle);
+}
+.chartEmpty strong {
+  color: var(--ui-text);
+}
+.chartEmpty svg {
+  color: var(--ui-primary);
+}
+.distribution {
+  display: grid;
+  gap: 0.6rem;
+}
+.distribution > div > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.5rem;
+  font-size: 0.85rem;
+}
+.distribution progress {
+  width: 100%;
+  height: 0.5rem;
+  accent-color: var(--ui-primary);
+}
+.reconTitle {
+  margin-top: 1.3rem !important;
+}
+.recon {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.42rem;
+}
+.recon > span {
+  padding: 0.15rem 0.55rem;
+  border-radius: 999px;
+  font-size: 0.78rem;
+}
+.pending {
+  background: var(--ui-surface-muted);
+  color: var(--ui-text-secondary);
+}
+.matched,
+.over {
+  background: var(--ui-success-soft);
+  color: var(--ui-accent-hover);
+}
+.short {
+  background: var(--ui-danger-soft);
+  color: var(--ui-danger-hover);
+}
+.drawer {
+  width: min(100%, 770px) !important;
+}
+.detail {
+  margin: 0 0 1rem;
+}
+.detail > div {
+  padding: 0.7rem;
+  border-radius: var(--ui-radius-sm);
+  background: var(--ui-surface-muted);
+}
+.detail dt {
+  color: var(--ui-text-secondary);
+  font-size: 0.78rem;
+}
+.detail dd {
+  margin: 0.2rem 0 0;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+.printReport {
+  display: none;
+}
+@media (max-width: 840px) {
+  .bento {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .exports button,
+  .switcher button,
+  .rowButton {
+    transition: none;
+  }
+}
+@media print {
+  :global(body):has(> .printReport) > :not(.printReport) {
+    display: none !important;
+  }
+  .printReport {
+    display: block;
+    page: cash-history;
+    color: #111;
+    background: #fff;
+    font-size: 10px;
+  }
+  .printReport div {
+    border: 0;
+    overflow: visible;
+  }
+  .printReport table {
+    font-size: 9px;
+  }
+  .printReport :is(th, td) {
+    padding: 4px;
+    white-space: normal;
+    color: #111;
+    border-bottom: 1px solid #ddd;
+    background: #fff;
+  }
+  .printReport th {
+    background: #f1f4f8;
+  }
+  .printReport tr {
+    break-inside: avoid;
+  }
+  .printReport thead {
+    display: table-header-group;
+  }
+  @page cash-history {
+    size: landscape;
+    margin: 12mm;
+  }
+}

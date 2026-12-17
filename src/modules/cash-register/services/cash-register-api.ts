@@ -60,15 +60,17 @@ export function getCashRegisterAssignees() {
   });
 }
 
-export function getCurrentCashRegisterSession() {
+export function getCurrentCashRegisterSession(businessId?: string) {
   return getJson<CashRegisterSession | null>("/cash-register/current", {
     accessToken: getAuthAccessToken(),
+    businessId,
   }).then(normalizeCashRegisterSession);
 }
 
-export function getCashRegisterHistory() {
+export function getCashRegisterHistory(businessId?: string) {
   return getJson<CashRegisterSession[]>("/cash-register/history", {
     accessToken: getAuthAccessToken(),
+    businessId,
   }).then((sessions) =>
     Array.isArray(sessions)
       ? sessions.map(normalizeRequiredCashRegisterSession)
@@ -152,9 +154,10 @@ export function createCashReconciliation(input: CashReconciliationInput) {
   ).then(normalizeRequiredCashRegisterSession);
 }
 
-export function getSimpleCashConfig() {
+export function getSimpleCashConfig(businessId?: string) {
   return getJson<SimpleCashConfig>("/cash-register/simple-config", {
     accessToken: getAuthAccessToken(),
+    businessId,
   });
 }
 

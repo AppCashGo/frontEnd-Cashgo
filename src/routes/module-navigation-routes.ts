@@ -313,9 +313,9 @@ const routeOverridesByPreset: Partial<
         shortLabel: "AC",
       },
       [routeSegments.simpleCashIncome]: {
-        label: "Ingresos",
-        description: "Registra entradas de dinero.",
-        shortLabel: "IN",
+        label: "Movimientos",
+        description: "Consulta y registra entradas y salidas.",
+        shortLabel: "MV",
       },
       [routeSegments.simpleCashExpense]: {
         label: "Egresos",
@@ -345,9 +345,9 @@ const routeOverridesByPreset: Partial<
         shortLabel: "OR",
       },
       [routeSegments.simpleCashIncome]: {
-        label: "Income",
-        description: "Record money received.",
-        shortLabel: "IN",
+        label: "Movements",
+        description: "Review and record money received and paid out.",
+        shortLabel: "MV",
       },
       [routeSegments.simpleCashExpense]: {
         label: "Expenses",

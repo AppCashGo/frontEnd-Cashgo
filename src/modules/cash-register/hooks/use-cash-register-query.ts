@@ -76,9 +76,10 @@ export function invalidateCashRegisterQueries(
 
 export function useCurrentCashRegisterQuery(enabled = true) {
   const snapshotScope = useOfflineSnapshotScope();
+  const businessId = useAuthSessionStore((state) => state.user?.businessId);
   const query = useQuery({
-    queryKey: cashRegisterCurrentQueryKey,
-    queryFn: getCurrentCashRegisterSession,
+    queryKey: [...cashRegisterCurrentQueryKey, businessId],
+    queryFn: () => getCurrentCashRegisterSession(businessId),
     enabled,
     initialData: () =>
       readOfflineSnapshot<CashRegisterSession | null>(
@@ -103,17 +104,20 @@ export function useReserveSummaryQuery() {
   });
 }
 
-export function useCashRegisterHistoryQuery() {
+export function useCashRegisterHistoryQuery(enabled = true) {
+  const businessId = useAuthSessionStore((state) => state.user?.businessId);
   return useQuery({
-    queryKey: cashRegisterHistoryQueryKey,
-    queryFn: getCashRegisterHistory,
+    queryKey: [...cashRegisterHistoryQueryKey, businessId],
+    queryFn: () => getCashRegisterHistory(businessId),
+    enabled,
   });
 }
 
 export function useSimpleCashConfigQuery() {
+  const businessId = useAuthSessionStore((state) => state.user?.businessId);
   return useQuery({
-    queryKey: simpleCashConfigQueryKey,
-    queryFn: getSimpleCashConfig,
+    queryKey: [...simpleCashConfigQueryKey, businessId],
+    queryFn: () => getSimpleCashConfig(businessId),
   });
 }
 

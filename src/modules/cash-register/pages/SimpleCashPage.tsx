@@ -1,20 +1,20 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   ArrowDownLeft,
   ArrowRight,
   ArrowUpRight,
   Banknote,
   ChartNoAxesCombined,
-  ChevronDown,
   ClipboardCheck,
   Clock3,
   CreditCard,
   ListChecks,
   ReceiptText,
+  Settings2,
   Wallet,
   type LucideIcon,
 } from "lucide-react";
-import { Link, useLocation, useNavigate } from "react-router-dom";
+import { Link, Navigate, useLocation, useNavigate } from "react-router-dom";
 import { routePaths, routeSegments } from "@/routes/route-paths";
 import {
   useCashRegisterHistoryQuery,
@@ -35,6 +35,12 @@ import type {
   SimpleCashConfig,
 } from "@/modules/cash-register/types/cash-register";
 import { getErrorMessage } from "@/shared/utils/get-error-message";
+import { useAuthSessionStore } from "@/modules/auth/hooks/use-auth-session-store";
+import { getActiveBusinessRole } from "@/modules/auth/utils/get-active-business";
+import { SideDrawer } from "@/shared/components/ui/SideDrawer";
+import { ConfirmDialog } from "@/shared/components/ui/ConfirmDialog";
+import { useToast } from "@/shared/hooks/use-toast";
+import { SimpleCashHistory } from "./SimpleCashHistory";
 import cashIllustration from "../assets/simple-cash-illustration.webp";
 import styles from "./SimpleCashPage.module.css";
 
@@ -74,47 +80,98 @@ function localDateTimeInput(date = new Date()) {
     .slice(0, 16);
 }
 
+function BalanceValue({ amount }: { amount: number }) {
+  const [display, setDisplay] = useState(amount);
+  const last = useRef(amount);
+  useEffect(() => {
+    const from = last.current;
+    if (
+      from === amount ||
+      window.matchMedia("(prefers-reduced-motion: reduce)").matches
+    ) {
+      last.current = amount;
+      setDisplay(amount);
+      return;
+    }
+    let frame = 0;
+    const start = performance.now();
+    const animate = (now: number) => {
+      const progress = Math.min((now - start) / 260, 1);
+      last.current = from + (amount - from) * (1 - (1 - progress) ** 3);
+      setDisplay(last.current);
+      if (progress < 1) frame = requestAnimationFrame(animate);
+    };
+    frame = requestAnimationFrame(animate);
+    return () => cancelAnimationFrame(frame);
+  }, [amount]);
+  return (
+    <strong aria-label={money.format(amount)}>{money.format(display)}</strong>
+  );
+}
+
 export function SimpleCashPage() {
+  const businessId = useAuthSessionStore((state) => state.user?.businessId);
+  return <SimpleCashWorkspace key={businessId} />;
+}
+
+function SimpleCashWorkspace() {
   const location = useLocation();
   const navigate = useNavigate();
+  const toast = useToast();
+  const user = useAuthSessionStore((state) => state.user);
+  const role = getActiveBusinessRole(user);
+  const canOperate =
+    role === "OWNER" ||
+    role === "ADMIN" ||
+    role === "MANAGER" ||
+    role === "CASHIER";
+  const canConfigure =
+    role === "OWNER" || role === "ADMIN" || role === "MANAGER";
   const segment =
     location.pathname.split("/").filter(Boolean)[0] ??
     routeSegments.simpleCashSummary;
   const currentQuery = useCurrentCashRegisterQuery();
-  const historyQuery = useCashRegisterHistoryQuery();
+  const historyQuery = useCashRegisterHistoryQuery(
+    segment === routeSegments.simpleCashHistory,
+  );
   const configQuery = useSimpleCashConfigQuery();
   const openMutation = useOpenCashRegisterMutation();
   const entryMutation = useCreateCashRegisterManualEntryMutation();
   const reconciliationMutation = useCreateCashReconciliationMutation();
   const configMutation = useUpdateSimpleCashConfigMutation();
   const session = currentQuery.data ?? null;
-  const [message, setMessage] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [opening, setOpening] = useState(false);
+  const [configuration, setConfiguration] = useState(false);
+  const openingFromLink =
+    new URLSearchParams(location.search).get("accion") === "abrir";
+  function closeOpening() {
+    setOpening(false);
+    if (openingFromLink)
+      navigate(routePaths.simpleCashSummary, { replace: true });
+  }
 
   const entries = session?.entries ?? [];
-  const income = entries
-    .filter((item) => item.type === "INCOME")
-    .reduce((sum, item) => sum + item.amount, 0);
-  const expense = entries
-    .filter((item) => item.type === "EXPENSE")
-    .reduce((sum, item) => sum + item.amount, 0);
+  const income = session?.totalIncome ?? 0;
+  const expense = session?.expensesTotal ?? 0;
   const digitalIncome = entries
-    .filter((item) => item.type === "INCOME" && item.paymentMethod !== "CASH")
+    .filter(
+      (item) =>
+        item.type === "INCOME" && (item.paymentMethod ?? "CASH") !== "CASH",
+    )
     .reduce((sum, item) => sum + item.amount, 0);
   const net = income - expense;
   const reconciliationCount = session?.reconciliations.length ?? 0;
   const requiredCounts = configQuery.data?.reconciliationsPerDay ?? 2;
 
-  function feedback(action: () => Promise<unknown>, success: string) {
-    setError(null);
-    setMessage(null);
-    return action()
-      .then(() => setMessage(success))
-      .catch((reason) =>
-        setError(
-          getErrorMessage(reason, "No fue posible completar la operación."),
-        ),
-      );
+  async function feedback(action: () => Promise<unknown>, success: string) {
+    try {
+      await action();
+      toast.showSuccess(success);
+      return true;
+    } catch (reason) {
+      toast.showError(reason, "No fue posible completar la operación.");
+      return false;
+    }
   }
 
   if (
@@ -124,7 +181,38 @@ export function SimpleCashPage() {
   ) {
     return (
       <main className={styles.page}>
-        <div className={styles.loading}>Preparando tu caja…</div>
+        <div role="status" className={styles.skeleton}>
+          <span>Preparando tu caja…</span>
+          <i />
+          <i />
+          <i />
+        </div>
+      </main>
+    );
+  }
+
+  const failedQuery = [currentQuery, historyQuery, configQuery].find(
+    (query) => query.isError,
+  );
+  if (failedQuery) {
+    return (
+      <main className={styles.page}>
+        <section className={styles.empty}>
+          <h1>No pudimos cargar Caja sencilla</h1>
+          <FieldError
+            message={getErrorMessage(
+              failedQuery.error,
+              "Revisa la conexión y vuelve a intentarlo.",
+            )}
+          />
+          <button
+            type="button"
+            className={styles.operationButton}
+            onClick={() => void failedQuery.refetch()}
+          >
+            Reintentar
+          </button>
+        </section>
       </main>
     );
   }
@@ -142,35 +230,19 @@ export function SimpleCashPage() {
           {session ? "Caja abierta" : "Caja cerrada"}
         </span>
       </header>
-      {message ? (
-        <div className={styles.success} role="status">
-          {message}
-        </div>
-      ) : null}
-      <FieldError message={error} />
     </>
   );
 
   if (segment === routeSegments.simpleCashOpening) {
     return (
-      <main className={styles.page}>
-        {commonHeader}
-        <OpeningPanel
-          sessionOpen={Boolean(session)}
-          pending={openMutation.isPending}
-          onOpen={(amount, note) =>
-            feedback(
-              () =>
-                openMutation.mutateAsync({
-                  openingAmount: amount,
-                  openingBalances: [{ method: "CASH", amount }],
-                  openingNote: note,
-                }),
-              "Caja abierta. Ya puedes registrar movimientos.",
-            )
-          }
-        />
-      </main>
+      <Navigate
+        replace
+        to={
+          canOperate
+            ? `${routePaths.simpleCashSummary}?accion=abrir`
+            : routePaths.simpleCashSummary
+        }
+      />
     );
   }
 
@@ -185,7 +257,9 @@ export function SimpleCashPage() {
         {commonHeader}
         <EntryPanel
           type={type}
-          entries={entries.filter((entry) => entry.type === type)}
+          key={segment}
+          entries={entries}
+          canOperate={canOperate}
           sessionId={session?.id}
           pending={entryMutation.isPending}
           onCreate={(input) =>
@@ -205,10 +279,11 @@ export function SimpleCashPage() {
         {commonHeader}
         <ReconciliationPanel
           session={session}
+          canOperate={canOperate}
           requiredCounts={requiredCounts}
           pending={reconciliationMutation.isPending}
           onCreate={(countedCash, notes) => {
-            if (!session) return Promise.resolve();
+            if (!session) return Promise.resolve(false);
             const final = reconciliationCount + 1 === requiredCounts;
             return feedback(
               () =>
@@ -232,7 +307,24 @@ export function SimpleCashPage() {
     return (
       <main className={styles.page}>
         {commonHeader}
-        <HistoryPanel sessions={historyQuery.data ?? []} />
+        <SimpleCashHistory
+          key={user?.businessId}
+          sessions={historyQuery.data ?? []}
+          businessName={user?.businessName ?? "CashGo"}
+          expectedCounts={configQuery.data?.reconciliationsPerDay}
+          renderDetails={(item) => (
+            <div className={styles.drawerStack}>
+              <section className={styles.card}>
+                <h2>Movimientos</h2>
+                <EntriesTable entries={item.entries} />
+              </section>
+              <section className={styles.card}>
+                <h2>Arqueos y responsables</h2>
+                <ReconciliationsTable items={item.reconciliations} />
+              </section>
+            </div>
+          )}
+        />
       </main>
     );
   }
@@ -253,9 +345,11 @@ export function SimpleCashPage() {
             <Wallet size={21} aria-hidden="true" />
           </div>
           <h2>Efectivo esperado</h2>
-          <strong>
-            {session ? money.format(session.cashExpectedTotal) : "—"}
-          </strong>
+          {session ? (
+            <BalanceValue amount={session.cashExpectedTotal} />
+          ) : (
+            <strong>—</strong>
+          )}
           <p>
             {session
               ? `Base inicial · ${money.format(session.openingAmount)}`
@@ -268,8 +362,8 @@ export function SimpleCashPage() {
             <button
               type="button"
               className={styles.openAction}
-              onClick={() => navigate(routePaths.simpleCashOpening)}
-              disabled={Boolean(session)}
+              onClick={() => setOpening(true)}
+              disabled={Boolean(session) || !canOperate}
             >
               <Banknote size={20} aria-hidden="true" />
               <span>Abrir caja</span>
@@ -277,8 +371,10 @@ export function SimpleCashPage() {
             <button
               type="button"
               className={styles.incomeAction}
-              onClick={() => navigate(routePaths.simpleCashIncome)}
-              disabled={!session}
+              onClick={() =>
+                navigate(`${routePaths.simpleCashIncome}?nuevo=ingreso`)
+              }
+              disabled={!session || !canOperate}
             >
               <ArrowDownLeft size={20} aria-hidden="true" />
               <span>Registrar ingreso</span>
@@ -286,8 +382,10 @@ export function SimpleCashPage() {
             <button
               type="button"
               className={styles.expenseAction}
-              onClick={() => navigate(routePaths.simpleCashExpense)}
-              disabled={!session}
+              onClick={() =>
+                navigate(`${routePaths.simpleCashExpense}?nuevo=egreso`)
+              }
+              disabled={!session || !canOperate}
             >
               <ArrowUpRight size={20} aria-hidden="true" />
               <span>Registrar egreso</span>
@@ -373,21 +471,68 @@ export function SimpleCashPage() {
         </div>
         <EntriesTable entries={entries.slice(0, 8)} />
       </section>
-      <ConfigPanel
-        config={
-          configQuery.data ?? {
-            reconciliationsPerDay: 2,
-            reconciliationTimes: [],
+      <SideDrawer
+        isOpen={canOperate && (opening || openingFromLink)}
+        title="Abrir caja"
+        description="Indica cuánto efectivo hay al comenzar la jornada."
+        isCloseDisabled={openMutation.isPending}
+        onClose={closeOpening}
+      >
+        <OpeningPanel
+          sessionOpen={Boolean(session)}
+          pending={openMutation.isPending}
+          onOpen={async (amount, note) => {
+            if (
+              await feedback(
+                () =>
+                  openMutation.mutateAsync({
+                    openingAmount: amount,
+                    openingNote: note,
+                  }),
+                "Caja abierta.",
+              )
+            )
+              closeOpening();
+          }}
+        />
+      </SideDrawer>
+      {canConfigure && (
+        <div className={styles.sectionFooter}>
+          <button
+            type="button"
+            className={styles.operationButton}
+            onClick={() => setConfiguration(true)}
+          >
+            <Settings2 size={17} aria-hidden="true" /> Configurar arqueos
+          </button>
+        </div>
+      )}
+      <SideDrawer
+        isOpen={configuration && canConfigure}
+        title="Configuración de arqueos"
+        isCloseDisabled={configMutation.isPending}
+        onClose={() => setConfiguration(false)}
+      >
+        <ConfigPanel
+          activeSession={Boolean(session)}
+          config={
+            configQuery.data ?? {
+              reconciliationsPerDay: 2,
+              reconciliationTimes: [],
+            }
           }
-        }
-        pending={configMutation.isPending}
-        onSave={(config) =>
-          feedback(
-            () => configMutation.mutateAsync(config),
-            "Configuración de arqueos actualizada.",
-          )
-        }
-      />
+          pending={configMutation.isPending}
+          onSave={async (config) => {
+            if (
+              await feedback(
+                () => configMutation.mutateAsync(config),
+                "Configuración de arqueos actualizada.",
+              )
+            )
+              setConfiguration(false);
+          }}
+        />
+      </SideDrawer>
     </main>
   );
 }
@@ -451,16 +596,27 @@ function OpeningPanel({
 function EntryPanel({
   type,
   entries,
+  canOperate,
   sessionId,
   pending,
   onCreate,
 }: {
   type: CashRegisterEntryType;
   entries: CashRegisterEntry[];
+  canOperate: boolean;
   sessionId?: string;
   pending: boolean;
-  onCreate: (input: CashRegisterManualEntryInput) => Promise<unknown>;
+  onCreate: (input: CashRegisterManualEntryInput) => Promise<boolean>;
 }) {
+  const location = useLocation();
+  const navigate = useNavigate();
+  const [tab, setTab] = useState<CashRegisterEntryType | "ALL">(
+    type === "EXPENSE" ? "EXPENSE" : "ALL",
+  );
+  const [entryType, setEntryType] = useState<CashRegisterEntryType>(type);
+  const [isCreating, setCreating] = useState(
+    new URLSearchParams(location.search).has("nuevo"),
+  );
   const [concept, setConcept] = useState("");
   const [amount, setAmount] = useState("");
   const [method, setMethod] = useState<CashRegisterPaymentMethod>("CASH");
@@ -470,114 +626,186 @@ function EntryPanel({
   const [filterDate, setFilterDate] = useState("");
   const filtered = entries.filter(
     (entry) =>
-      (filterMethod === "ALL" || entry.paymentMethod === filterMethod) &&
+      (tab === "ALL" || entry.type === tab) &&
+      (filterMethod === "ALL" ||
+        (entry.paymentMethod ?? "CASH") === filterMethod) &&
       (!filterDate ||
         localDateTimeInput(new Date(entry.occurredAt ?? entry.createdAt)).slice(
           0,
           10,
         ) === filterDate),
   );
-  const total = entries.reduce((sum, entry) => sum + entry.amount, 0);
+  const total = (kind: CashRegisterEntryType) =>
+    filtered.reduce(
+      (sum, entry) =>
+        entry.type === kind ? sum + Math.round(entry.amount * 100) : sum,
+      0,
+    ) / 100;
+  const closeEntry = () => {
+    setCreating(false);
+    if (location.search) navigate(location.pathname, { replace: true });
+  };
   return (
     <>
+      <div className={styles.operationBar}>
+        <div className={styles.tabs} aria-label="Tipo de movimiento">
+          {(
+            [
+              ["ALL", "Todos"],
+              ["INCOME", "Ingresos"],
+              ["EXPENSE", "Egresos"],
+            ] as const
+          ).map(([value, label]) => (
+            <button
+              key={value}
+              type="button"
+              aria-pressed={tab === value}
+              onClick={() => setTab(value)}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+        {sessionId && canOperate && (
+          <div className={styles.operationBar}>
+            <button
+              className={styles.operationButton}
+              type="button"
+              onClick={() => {
+                setEntryType("INCOME");
+                setCreating(true);
+              }}
+            >
+              <ArrowDownLeft size={16} /> Nuevo ingreso
+            </button>
+            <button
+              className={styles.operationButton}
+              type="button"
+              onClick={() => {
+                setEntryType("EXPENSE");
+                setCreating(true);
+              }}
+            >
+              <ArrowUpRight size={16} /> Nuevo egreso
+            </button>
+          </div>
+        )}
+      </div>
       <section className={styles.metrics}>
         <Metric
-          label={type === "INCOME" ? "Total de ingresos" : "Total de egresos"}
-          value={money.format(total)}
-          tone={type === "INCOME" ? "positive" : "negative"}
+          label="Ingresos visibles"
+          value={money.format(total("INCOME"))}
+          tone="positive"
+          icon={ArrowDownLeft}
+        />
+        <Metric
+          label="Egresos visibles"
+          value={money.format(total("EXPENSE"))}
+          tone="negative"
+          icon={ArrowUpRight}
         />
         <Metric
           label="Movimientos registrados"
-          value={String(entries.length)}
+          value={String(filtered.length)}
+          icon={ReceiptText}
         />
       </section>
       {sessionId ? (
-        <form
-          className={styles.formCard}
-          onSubmit={(event) => {
-            event.preventDefault();
-            void onCreate({
-              cashRegisterId: sessionId,
-              type,
-              reason: concept,
-              amount: Number(amount),
-              paymentMethod: method,
-              occurredAt: new Date(date).toISOString(),
-              notes: notes || undefined,
-            }).then(() => {
-              setConcept("");
-              setAmount("");
-              setNotes("");
-            });
-          }}
+        <SideDrawer
+          isOpen={isCreating && canOperate}
+          isCloseDisabled={pending}
+          title={
+            entryType === "INCOME" ? "Registrar ingreso" : "Registrar egreso"
+          }
+          onClose={closeEntry}
         >
-          <h2>
-            {type === "INCOME" ? "Registrar ingreso" : "Registrar egreso"}
-          </h2>
-          <div className={styles.formGrid}>
+          <form
+            className={styles.formCard}
+            onSubmit={(event) => {
+              event.preventDefault();
+              void onCreate({
+                cashRegisterId: sessionId,
+                type: entryType,
+                reason: concept,
+                amount: Number(amount),
+                paymentMethod: method,
+                occurredAt: new Date(date).toISOString(),
+                notes: notes || undefined,
+              }).then((saved) => {
+                if (!saved) return;
+                setConcept("");
+                setAmount("");
+                setNotes("");
+                setDate(localDateTimeInput());
+                closeEntry();
+              });
+            }}
+          >
+            <div className={styles.formGrid}>
+              <label>
+                Concepto
+                <input
+                  required
+                  minLength={3}
+                  value={concept}
+                  onChange={(e) => setConcept(e.target.value)}
+                />
+              </label>
+              <label>
+                Valor
+                <input
+                  required
+                  type="number"
+                  min="0.01"
+                  step="0.01"
+                  inputMode="decimal"
+                  value={amount}
+                  onChange={(e) => setAmount(e.target.value)}
+                />
+              </label>
+              <label>
+                Medio de pago
+                <select
+                  aria-label="Medio de pago"
+                  value={method}
+                  onChange={(e) =>
+                    setMethod(e.target.value as CashRegisterPaymentMethod)
+                  }
+                >
+                  {paymentMethods.map((item) => (
+                    <option key={item.value} value={item.value}>
+                      {item.label}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label>
+                Fecha y hora
+                <input
+                  required
+                  type="datetime-local"
+                  value={date}
+                  onChange={(e) => setDate(e.target.value)}
+                />
+              </label>
+            </div>
             <label>
-              Concepto
-              <input
-                required
-                minLength={3}
-                value={concept}
-                onChange={(e) => setConcept(e.target.value)}
+              Observaciones (opcional)
+              <textarea
+                maxLength={500}
+                value={notes}
+                onChange={(e) => setNotes(e.target.value)}
               />
             </label>
-            <label>
-              Valor
-              <input
-                required
-                type="number"
-                min="0.01"
-                step="0.01"
-                inputMode="decimal"
-                value={amount}
-                onChange={(e) => setAmount(e.target.value)}
-              />
-            </label>
-            <label>
-              Medio de pago
-              <select
-                aria-label="Medio de pago"
-                value={method}
-                onChange={(e) =>
-                  setMethod(e.target.value as CashRegisterPaymentMethod)
-                }
-              >
-                {paymentMethods.map((item) => (
-                  <option key={item.value} value={item.value}>
-                    {item.label}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label>
-              Fecha y hora
-              <input
-                required
-                type="datetime-local"
-                value={date}
-                onChange={(e) => setDate(e.target.value)}
-              />
-            </label>
-          </div>
-          <label>
-            Observaciones (opcional)
-            <textarea
-              maxLength={500}
-              value={notes}
-              onChange={(e) => setNotes(e.target.value)}
-            />
-          </label>
-          <button disabled={pending}>
-            {pending
-              ? "Guardando…"
-              : type === "INCOME"
-                ? "Registrar ingreso"
-                : "Registrar egreso"}
-          </button>
-        </form>
+            <button disabled={pending}>
+              {pending
+                ? "Guardando…"
+                : entryType === "INCOME"
+                  ? "Registrar ingreso"
+                  : "Registrar egreso"}
+            </button>
+          </form>
+        </SideDrawer>
       ) : (
         <section className={styles.empty}>
           <Banknote size={26} aria-hidden="true" />
@@ -620,17 +848,26 @@ function EntryPanel({
 
 function ReconciliationPanel({
   session,
+  canOperate,
   requiredCounts,
   pending,
   onCreate,
 }: {
   session: CashRegisterSession | null;
+  canOperate: boolean;
   requiredCounts: number;
   pending: boolean;
-  onCreate: (count: number, notes?: string) => Promise<unknown>;
+  onCreate: (count: number, notes?: string) => Promise<boolean>;
 }) {
   const [count, setCount] = useState("");
   const [notes, setNotes] = useState("");
+  const [confirming, setConfirming] = useState(false);
+  async function save() {
+    if (!(await onCreate(Number(count), notes || undefined))) return;
+    setConfirming(false);
+    setCount("");
+    setNotes("");
+  }
   if (!session)
     return (
       <section className={styles.empty}>
@@ -661,59 +898,73 @@ function ReconciliationPanel({
           value={final ? "Final · cierra caja" : "Parcial · continúa abierta"}
         />
       </section>
-      <form
-        className={styles.formCard}
-        onSubmit={(event) => {
-          event.preventDefault();
-          void onCreate(Number(count), notes || undefined).then(() => {
-            setCount("");
-            setNotes("");
-          });
-        }}
+      {canOperate && (
+        <form
+          className={styles.formCard}
+          onSubmit={(event) => {
+            event.preventDefault();
+            if (final) setConfirming(true);
+            else void save();
+          }}
+        >
+          <h2>
+            Arqueo {next}: {final ? "final" : "parcial"}
+          </h2>
+          <label>
+            Efectivo contado
+            <input
+              required
+              type="number"
+              min="0"
+              step="0.01"
+              inputMode="decimal"
+              value={count}
+              onChange={(e) => setCount(e.target.value)}
+            />
+          </label>
+          {count ? (
+            <p
+              className={
+                Number(count) - session.cashExpectedTotal >= 0
+                  ? styles.positive
+                  : styles.negative
+              }
+            >
+              Diferencia:{" "}
+              {money.format(Number(count) - session.cashExpectedTotal)}
+            </p>
+          ) : null}
+          <label>
+            Observaciones (opcional)
+            <textarea
+              maxLength={500}
+              value={notes}
+              onChange={(e) => setNotes(e.target.value)}
+            />
+          </label>
+          <button disabled={pending}>
+            {pending
+              ? "Registrando…"
+              : final
+                ? "Confirmar y cerrar caja"
+                : "Guardar arqueo parcial"}
+          </button>
+        </form>
+      )}
+      <ConfirmDialog
+        isOpen={confirming}
+        title="¿Cerrar esta jornada?"
+        description="Al confirmar, se guardará el conteo final y la jornada dejará de recibir movimientos."
+        confirmLabel="Cerrar jornada"
+        tone="warning"
+        isSubmitting={pending}
+        onCancel={() => setConfirming(false)}
+        onConfirm={() => void save()}
       >
-        <h2>
-          Arqueo {next}: {final ? "final" : "parcial"}
-        </h2>
-        <label>
-          Efectivo contado
-          <input
-            required
-            type="number"
-            min="0"
-            step="0.01"
-            inputMode="decimal"
-            value={count}
-            onChange={(e) => setCount(e.target.value)}
-          />
-        </label>
-        {count ? (
-          <p
-            className={
-              Number(count) - session.cashExpectedTotal >= 0
-                ? styles.positive
-                : styles.negative
-            }
-          >
-            Diferencia:{" "}
-            {money.format(Number(count) - session.cashExpectedTotal)}
-          </p>
-        ) : null}
-        <label>
-          Observaciones (opcional)
-          <textarea
-            maxLength={500}
-            value={notes}
-            onChange={(e) => setNotes(e.target.value)}
-          />
-        </label>
-        <button disabled={pending}>
-          {pending
-            ? "Registrando…"
-            : final
-              ? "Confirmar y cerrar caja"
-              : "Guardar arqueo parcial"}
-        </button>
-      </form>
+        <p>
+          Efectivo contado · <strong>{money.format(Number(count))}</strong>
+        </p>
+      </ConfirmDialog>
       <section className={styles.card}>
         <h2>Arqueos de esta jornada</h2>
         <ReconciliationsTable items={session.reconciliations} />
@@ -735,6 +986,7 @@ function ReconciliationsTable({ items }: { items: CashReconciliation[] }) {
             <th>Diferencia</th>
             <th>Responsable</th>
             <th>Fecha</th>
+            <th>Observaciones</th>
           </tr>
         </thead>
         <tbody>
@@ -747,6 +999,7 @@ function ReconciliationsTable({ items }: { items: CashReconciliation[] }) {
               <td>{money.format(item.difference)}</td>
               <td>{item.performedByUserName}</td>
               <td>{dateTime.format(new Date(item.performedAt))}</td>
+              <td>{item.notes || "—"}</td>
             </tr>
           ))}
         </tbody>
@@ -757,118 +1010,14 @@ function ReconciliationsTable({ items }: { items: CashReconciliation[] }) {
   );
 }
 
-function HistoryPanel({ sessions }: { sessions: CashRegisterSession[] }) {
-  const [from, setFrom] = useState("");
-  const [to, setTo] = useState("");
-  const [openId, setOpenId] = useState<string | null>(null);
-  const filtered = sessions.filter((session) => {
-    const day = localDateTimeInput(new Date(session.openedAt)).slice(0, 10);
-    return (!from || day >= from) && (!to || day <= to);
-  });
-  return (
-    <section className={styles.card}>
-      <div className={styles.cardHeader}>
-        <h2>Jornadas</h2>
-        <div className={styles.filters}>
-          <input
-            aria-label="Desde"
-            type="date"
-            value={from}
-            onChange={(e) => setFrom(e.target.value)}
-          />
-          <input
-            aria-label="Hasta"
-            type="date"
-            value={to}
-            onChange={(e) => setTo(e.target.value)}
-          />
-        </div>
-      </div>
-      <div className={styles.history}>
-        {filtered.length === 0 ? (
-          <div className={styles.tableEmpty}>
-            <Clock3 size={24} aria-hidden="true" />
-            <p className={styles.muted}>
-              {sessions.length
-                ? "No hay jornadas en el rango seleccionado."
-                : "Aún no hay jornadas en el historial."}
-            </p>
-          </div>
-        ) : null}
-        {filtered.map((session) => (
-          <article key={session.id} className={styles.historyItem}>
-            <button
-              className={styles.historyButton}
-              type="button"
-              aria-expanded={openId === session.id}
-              onClick={() =>
-                setOpenId(openId === session.id ? null : session.id)
-              }
-            >
-              <span>
-                <strong>{dateTime.format(new Date(session.openedAt))}</strong>
-                <small>
-                  {session.responsibleUserName ?? "Sin responsable"}
-                </small>
-              </span>
-              <span>
-                <strong>{money.format(session.cashExpectedTotal)}</strong>
-                <small>
-                  {session.status === "OPEN"
-                    ? "Abierta"
-                    : `Cerrada · diferencia ${money.format(session.difference ?? 0)}`}
-                </small>
-              </span>
-              <ChevronDown size={18} aria-hidden="true" />
-            </button>
-            {openId === session.id ? (
-              <div className={styles.historyDetail}>
-                <Metric
-                  label="Base"
-                  value={money.format(session.openingAmount)}
-                />
-                <Metric
-                  label="Ingresos"
-                  value={money.format(session.manualIncomeTotal)}
-                />
-                <Metric
-                  label="Egresos"
-                  value={money.format(session.manualExpenseTotal)}
-                />
-                <Metric
-                  label="Contado al cierre"
-                  value={
-                    session.closingAmount == null
-                      ? "—"
-                      : money.format(session.closingAmount)
-                  }
-                />
-                <Metric
-                  label="Arqueos"
-                  value={String(session.reconciliations.length)}
-                />
-                <div className={styles.full}>
-                  <EntriesTable entries={session.entries} />
-                </div>
-                <div className={styles.full}>
-                  <h3>Detalle de arqueos</h3>
-                  <ReconciliationsTable items={session.reconciliations} />
-                </div>
-              </div>
-            ) : null}
-          </article>
-        ))}
-      </div>
-    </section>
-  );
-}
-
 function ConfigPanel({
   config,
+  activeSession,
   pending,
   onSave,
 }: {
   config: SimpleCashConfig;
+  activeSession: boolean;
   pending: boolean;
   onSave: (config: SimpleCashConfig) => Promise<unknown>;
 }) {
@@ -884,8 +1033,7 @@ function ConfigPanel({
           reconciliationTimes: times
             .split(",")
             .map((item) => item.trim())
-            .filter(Boolean)
-            .slice(0, count),
+            .filter(Boolean),
         });
       }}
     >
@@ -897,6 +1045,7 @@ function ConfigPanel({
             type="number"
             min="1"
             max="6"
+            disabled={activeSession}
             value={count}
             onChange={(e) => setCount(Number(e.target.value))}
           />
@@ -911,7 +1060,9 @@ function ConfigPanel({
         </label>
       </div>
       <p className={styles.hint}>
-        Los horarios son orientativos; no están fijados en el código.
+        {activeSession
+          ? "Cierra la jornada para cambiar la cantidad de arqueos."
+          : "Los horarios son orientativos."}
       </p>
       <button disabled={pending}>
         {pending ? "Guardando…" : "Guardar configuración"}
@@ -980,7 +1131,10 @@ function EntriesTable({ entries }: { entries: CashRegisterEntry[] }) {
               </td>
               <td>
                 {entry.reason}
-                <small>{entry.notes}</small>
+                {entry.notes && <small>{entry.notes}</small>}
+                {entry.recordedBy && (
+                  <small>Registró · {entry.recordedBy}</small>
+                )}
               </td>
               <td>
                 {paymentMethods.find(
@@ -1095,8 +1249,8 @@ function titleForSegment(segment: string) {
     (
       {
         [routeSegments.simpleCashOpening]: "Apertura de caja",
-        [routeSegments.simpleCashIncome]: "Ingresos diarios",
-        [routeSegments.simpleCashExpense]: "Egresos diarios",
+        [routeSegments.simpleCashIncome]: "Movimientos de caja",
+        [routeSegments.simpleCashExpense]: "Movimientos de caja",
         [routeSegments.simpleCashReconciliations]: "Arqueos de caja",
         [routeSegments.simpleCashHistory]: "Historial de caja",
       } as Record<string, string>

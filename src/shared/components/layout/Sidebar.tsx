@@ -186,6 +186,11 @@ export function Sidebar({
     (route) =>
       route.group === "business" &&
       route.isVisible &&
+      !(
+        navigationPreset === "simpleCash" &&
+        (route.segment === routeSegments.simpleCashOpening ||
+          route.segment === routeSegments.simpleCashExpense)
+      ) &&
       (!plan ||
         !["billing", "quotes", "reports", "deliveries"].includes(
           route.segment,
@@ -313,7 +318,10 @@ export function Sidebar({
             joinClassNames(
               styles.navItem,
               navigationPreset === "retail" && styles.navItemRetail,
-              isActive && styles.navItemActive,
+              (isActive ||
+                (route.segment === routeSegments.simpleCashIncome &&
+                  location.pathname === routePaths.simpleCashExpense)) &&
+                styles.navItemActive,
             )
           }
           onClick={handleRouteClick}
