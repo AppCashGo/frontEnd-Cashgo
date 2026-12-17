@@ -1,42 +1,24 @@
 .page {
   display: grid;
   gap: 1.25rem;
-  max-width: 1320px;
-  width: 100%;
   min-width: 0;
-  margin-inline: auto;
-  padding: clamp(0.25rem, 1.4vw, 1rem);
+  padding: clamp(0.25rem, 1.4vw, 1rem) var(--cash-gutter);
   color: var(--ui-text);
 }
 
 .retailPage {
-  max-width: 1340px;
-  margin-inline: auto;
-}
-
-.retailPage.fullWidthPage {
   --cash-gutter: clamp(0.75rem, 1.25vw, 1.25rem);
   width: 100%;
-  max-width: none;
-}
-
-.fullWidthPage .retailHeader {
-  margin-inline: var(--cash-gutter);
-}
-
-.fullWidthPage .page {
-  max-width: none;
-  padding-inline: var(--cash-gutter);
 }
 
 @container retail-page (max-width: 35rem) {
-  .fullWidthPage .movementMetrics > :last-child {
+  .movementMetrics > :last-child {
     grid-column: 1 / -1;
   }
 }
 
 .retailHeader {
-  margin-inline: clamp(0.25rem, 1.4vw, 1rem);
+  margin-inline: var(--cash-gutter);
 }
 
 .retailHeader > :last-child > .status {
@@ -303,7 +285,6 @@
 .formCard {
   display: grid;
   gap: 1rem;
-  width: min(100%, 52rem);
 }
 
 .formCard h2 {
@@ -411,7 +392,7 @@
   gap: 0.8rem;
 }
 
-@media (max-width: 760px) {
+@container retail-page (max-width: 47.5rem) {
   .closedWorkspace {
     grid-template-columns: minmax(0, 1fr);
   }
@@ -626,7 +607,7 @@
   color: var(--ui-danger-hover);
 }
 
-@media (max-width: 760px) {
+@container retail-page (max-width: 47.5rem) {
   .countWorkspace {
     grid-template-columns: minmax(0, 1fr);
   }
@@ -1074,7 +1055,7 @@
   margin: 0.85rem auto 0;
 }
 
-@media (max-width: 760px) {
+@container retail-page (max-width: 47.5rem) {
   .overview,
   .grid,
   .formGrid {
