@@ -24,7 +24,7 @@ export type MetricCardTone = "default" | "accent" | "success" | "alert";
 type MetricCardProps = {
   label: string;
   value: string;
-  hint: string;
+  hint?: ReactNode;
   tone?: MetricCardTone;
   className?: string;
   icon?: ReactNode;
@@ -79,7 +79,7 @@ export function MetricCard({
         </span>
       </div>
       <p className={styles.value}>{value}</p>
-      <p className={styles.hint}>{hint}</p>
+      {hint ? <p className={styles.hint}>{hint}</p> : null}
     </SurfaceCard>
   );
 }
