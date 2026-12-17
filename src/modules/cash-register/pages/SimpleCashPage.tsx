@@ -128,19 +128,15 @@ function BalanceValue({ amount }: { amount: number }) {
 function CashWorkspaceLayout({
   title,
   isOpen,
-  fullWidth = false,
   children,
 }: {
   title: string;
   isOpen?: boolean;
-  fullWidth?: boolean;
   children: ReactNode;
 }) {
   return (
     <RetailPageLayout
-      className={
-        fullWidth ? `${styles.retailPage} ${styles.fullWidthPage}` : styles.retailPage
-      }
+      className={styles.retailPage}
       headerClassName={`${workspaceVisual.hero} ${styles.retailHeader}`}
       bodyClassName={styles.page}
       title={<WorkspaceBusinessTitle>{title}</WorkspaceBusinessTitle>}
@@ -184,7 +180,6 @@ function SimpleCashWorkspace() {
     segment === routeSegments.simpleCashIncome ||
     segment === routeSegments.simpleCashExpense;
   const isHistory = segment === routeSegments.simpleCashHistory;
-  const fullWidth = isMovements || isHistory;
   const currentQuery = useCurrentCashRegisterQuery();
   const historyQuery = useCashRegisterHistoryQuery(isHistory);
   const configQuery = useSimpleCashConfigQuery();
@@ -233,10 +228,7 @@ function SimpleCashWorkspace() {
     configQuery.isLoading
   ) {
     return (
-      <CashWorkspaceLayout
-        title={titleForSegment(segment)}
-        fullWidth={fullWidth}
-      >
+      <CashWorkspaceLayout title={titleForSegment(segment)}>
         <div role="status" className={styles.skeleton}>
           <span>Preparando tu caja…</span>
           <i />
@@ -252,10 +244,7 @@ function SimpleCashWorkspace() {
   );
   if (failedQuery) {
     return (
-      <CashWorkspaceLayout
-        title={titleForSegment(segment)}
-        fullWidth={fullWidth}
-      >
+      <CashWorkspaceLayout title={titleForSegment(segment)}>
         <section className={styles.empty}>
           <h2>No pudimos cargar Caja sencilla</h2>
           <FieldError
@@ -322,7 +311,7 @@ function SimpleCashWorkspace() {
     const type: CashRegisterEntryType =
       segment === routeSegments.simpleCashIncome ? "INCOME" : "EXPENSE";
     return (
-      <CashWorkspaceLayout title={workspaceTitle} isOpen={Boolean(session)} fullWidth>
+      <CashWorkspaceLayout title={workspaceTitle} isOpen={Boolean(session)}>
         <EntryPanel
           type={type}
           key={segment}
@@ -384,7 +373,7 @@ function SimpleCashWorkspace() {
 
   if (isHistory) {
     return (
-      <CashWorkspaceLayout title={workspaceTitle} isOpen={Boolean(session)} fullWidth>
+      <CashWorkspaceLayout title={workspaceTitle} isOpen={Boolean(session)}>
         <SimpleCashHistory
           key={user?.businessId}
           sessions={historyQuery.data ?? []}
@@ -684,7 +673,7 @@ function EntryPanel({
   const [notes, setNotes] = useState("");
   const [date, setDate] = useState(() => localDateTimeInput());
   const [filterMethod, setFilterMethod] = useState("ALL");
-  const [filterDate, setFilterDate] = useState("");
+  const [filterDate, setFilterDate] = useState(() => cashDay(new Date()));
   const dateFilterId = useId();
   const now = new Date();
   const dateShortcuts = [
