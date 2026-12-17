@@ -172,6 +172,8 @@ export function Sidebar({
     useAppTranslation();
   const { data: translations = [] } = useTranslationsQuery();
   const navigationPreset = useBusinessNavigationPreset();
+  const usesRetailStyles =
+    navigationPreset === "retail" || navigationPreset === "simpleCash";
   const activeBusiness = getActiveBusiness(user);
   const activeBusinessCategory = getActiveBusinessCategory(user);
   const activeBusinessRole = getActiveBusinessRole(user);
@@ -317,7 +319,7 @@ export function Sidebar({
           className={({ isActive }) =>
             joinClassNames(
               styles.navItem,
-              navigationPreset === "retail" && styles.navItemRetail,
+              usesRetailStyles && styles.navItemRetail,
               (isActive ||
                 (route.segment === routeSegments.simpleCashIncome &&
                   location.pathname === routePaths.simpleCashExpense)) &&
@@ -405,7 +407,7 @@ export function Sidebar({
         onKeyDown={mobileNavigation.onKeyDown}
         className={joinClassNames(
           styles.sidebar,
-          navigationPreset === "retail" && styles.sidebarRetail,
+          usesRetailStyles && styles.sidebarRetail,
           isCollapsed && styles.sidebarCollapsed,
           isMobileOpen && styles.sidebarMobileOpen,
         )}

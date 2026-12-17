@@ -165,9 +165,6 @@
   font-weight: 700;
   overflow-wrap: anywhere;
 }
-.printReport {
-  display: none;
-}
 @media (max-width: 840px) {
   .bento {
     grid-template-columns: minmax(0, 1fr);
@@ -178,44 +175,5 @@
   .switcher button,
   .rowButton {
     transition: none;
-  }
-}
-@media print {
-  :global(body):has(> .printReport) > :not(.printReport) {
-    display: none !important;
-  }
-  .printReport {
-    display: block;
-    page: cash-history;
-    color: #111;
-    background: #fff;
-    font-size: 10px;
-  }
-  .printReport div {
-    border: 0;
-    overflow: visible;
-  }
-  .printReport table {
-    font-size: 9px;
-  }
-  .printReport :is(th, td) {
-    padding: 4px;
-    white-space: normal;
-    color: #111;
-    border-bottom: 1px solid #ddd;
-    background: #fff;
-  }
-  .printReport th {
-    background: #f1f4f8;
-  }
-  .printReport tr {
-    break-inside: avoid;
-  }
-  .printReport thead {
-    display: table-header-group;
-  }
-  @page cash-history {
-    size: landscape;
-    margin: 12mm;
   }
 }

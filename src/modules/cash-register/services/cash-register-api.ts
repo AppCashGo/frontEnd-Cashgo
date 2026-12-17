@@ -78,6 +78,33 @@ export function getCashRegisterHistory(businessId?: string) {
   );
 }
 
+export function getLatestClosedCashRegister(businessId?: string) {
+  return getJson<CashRegisterSession | null>(
+    "/cash-register/history/latest-closed",
+    {
+      accessToken: getAuthAccessToken(),
+      businessId,
+    },
+  ).then(normalizeCashRegisterSession);
+}
+
+export function downloadSimpleCashHistoryPdf(filters: {
+  from?: string;
+  before?: string;
+  responsibleUserId?: string;
+  status?: string;
+  variance?: string;
+}) {
+  const params = new URLSearchParams();
+  for (const [key, value] of Object.entries(filters)) {
+    if (value) params.set(key, value);
+  }
+  return getBlob(`/cash-register/history/pdf?${params}`, {
+    accessToken: getAuthAccessToken(),
+    accept: "application/pdf",
+  });
+}
+
 export function getMovementsOverview(
   input: {
     from?: string;
