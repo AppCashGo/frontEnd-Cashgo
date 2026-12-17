@@ -22,7 +22,8 @@ import {
   YAxis,
 } from "recharts";
 import { SideDrawer } from "@/shared/components/ui/SideDrawer";
-import { RetailStatCard } from "@/shared/components/retail/RetailStatCard";
+import { MetricCard, type MetricCardTone } from "@/shared/components/ui/MetricCard";
+import { SearchableSelect } from "@/shared/components/ui/SearchableSelect";
 import { RetailTableShell } from "@/shared/components/retail/RetailTableShell";
 import { useToast } from "@/shared/hooks/use-toast";
 import { getSharedPaymentMethodLabel } from "@/shared/payments/payment-methods";
@@ -241,7 +242,7 @@ export function SimpleCashHistory({
         <div className={styles.filters}>
           <label>
             Periodo
-            <select
+            <SearchableSelect
               aria-label="Periodo"
               value={period}
               onChange={(e) => setPeriod(e.target.value as CashPeriod)}
@@ -251,11 +252,11 @@ export function SimpleCashHistory({
                   {label}
                 </option>
               ))}
-            </select>
+            </SearchableSelect>
           </label>
           <label>
             Responsable
-            <select
+            <SearchableSelect
               aria-label="Responsable"
               value={responsible}
               onChange={(e) => setResponsible(e.target.value)}
@@ -266,11 +267,11 @@ export function SimpleCashHistory({
                   {name}
                 </option>
               ))}
-            </select>
+            </SearchableSelect>
           </label>
           <label>
             Jornada
-            <select
+            <SearchableSelect
               aria-label="Jornada"
               value={state}
               onChange={(e) => setState(e.target.value)}
@@ -278,11 +279,11 @@ export function SimpleCashHistory({
               <option value="">Todas</option>
               <option value="OPEN">Abiertas</option>
               <option value="CLOSED">Cerradas</option>
-            </select>
+            </SearchableSelect>
           </label>
           <label>
             Conciliación
-            <select
+            <SearchableSelect
               aria-label="Conciliación"
               value={variance}
               onChange={(e) => setVariance(e.target.value)}
@@ -293,7 +294,7 @@ export function SimpleCashHistory({
                   {label}
                 </option>
               ))}
-            </select>
+            </SearchableSelect>
           </label>
           {period === "custom" && (
             <>
@@ -332,18 +333,21 @@ export function SimpleCashHistory({
           >
             <Stat
               label="Ingresos acumulados"
+              tone="success"
               value={money(summary.income)}
               icon={ArrowDownLeft}
               detail={`Promedio diario · ${money(summary.averageIncome)}`}
             />
             <Stat
               label="Egresos acumulados"
+              tone="alert"
               value={money(summary.expense)}
               icon={ArrowUpRight}
               detail={`Promedio diario · ${money(summary.averageExpense)}`}
             />
             <Stat
               label="Flujo neto"
+              tone={summary.net < 0 ? "alert" : "success"}
               value={money(summary.net)}
               icon={ChartNoAxesCombined}
               detail={
@@ -360,6 +364,7 @@ export function SimpleCashHistory({
             />
             <Stat
               label="Diferencias al cierre"
+              tone={summary.short > 0 ? "alert" : "default"}
               value={`${money(summary.short)} en faltantes`}
               icon={ClipboardCheck}
               detail={`${money(summary.over)} en sobrantes`}
@@ -613,16 +618,19 @@ function Stat({
   label,
   value,
   detail,
+  tone,
   icon: Icon,
 }: {
   label: string;
   value: string;
   detail?: string;
+  tone?: MetricCardTone;
   icon: typeof CalendarDays;
 }) {
   return (
-    <RetailStatCard
-      className={shared.retailMetric}
+    <MetricCard
+      density="compact"
+      tone={tone}
       label={label}
       value={value}
       hint={detail}

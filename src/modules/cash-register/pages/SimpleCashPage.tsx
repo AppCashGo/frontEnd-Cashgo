@@ -11,6 +11,7 @@ import {
   ArrowRight,
   ArrowUpRight,
   Banknote,
+  CalendarDays,
   ChartNoAxesCombined,
   Check,
   ClipboardCheck,
@@ -18,6 +19,7 @@ import {
   CreditCard,
   ListChecks,
   ReceiptText,
+  RotateCcw,
   Settings2,
   Wallet,
   type LucideIcon,
@@ -48,21 +50,18 @@ import { useAuthSessionStore } from "@/modules/auth/hooks/use-auth-session-store
 import { getActiveBusinessRole } from "@/modules/auth/utils/get-active-business";
 import { SideDrawer } from "@/shared/components/ui/SideDrawer";
 import { AppButton } from "@/shared/components/ui/AppButton";
-import { RetailFilterChips } from "@/shared/components/retail/RetailFilterChips";
 import { RetailPageLayout } from "@/shared/components/retail/RetailPageLayout";
-import { RetailStatCard } from "@/shared/components/retail/RetailStatCard";
+import { MetricCard, type MetricCardTone } from "@/shared/components/ui/MetricCard";
+import { SearchableSelect } from "@/shared/components/ui/SearchableSelect";
 import { RetailTableShell } from "@/shared/components/retail/RetailTableShell";
 import { WorkspaceBusinessTitle } from "@/shared/components/retail/WorkspaceBusinessTitle";
 import workspaceVisual from "@/shared/components/retail/WorkspaceVisual.module.css";
 import { SalesPaymentIcon } from "@/modules/sales/components/SalesVisuals";
-import {
-  COLLECTED_PAYMENT_METHOD_OPTIONS,
-  getSharedPaymentMethodLabel,
-} from "@/shared/payments/payment-methods";
+import { COLLECTED_PAYMENT_METHOD_OPTIONS } from "@/shared/payments/payment-methods";
 import { ConfirmDialog } from "@/shared/components/ui/ConfirmDialog";
 import { useToast } from "@/shared/hooks/use-toast";
 import { SimpleCashHistory } from "./SimpleCashHistory";
-import { cashDifference } from "../utils/simple-cash-history";
+import { cashDay, cashDifference, periodRange } from "../utils/simple-cash-history";
 import cashIllustration from "../assets/simple-cash-illustration.webp";
 import styles from "./SimpleCashPage.module.css";
 
@@ -77,6 +76,11 @@ const dateTime = new Intl.DateTimeFormat("es-CO", {
   timeStyle: "short",
 });
 const paymentMethods = COLLECTED_PAYMENT_METHOD_OPTIONS;
+const movementTypes = [
+  { value: "ALL", label: "Todos", icon: ListChecks },
+  { value: "INCOME", label: "Ingresos", icon: ArrowDownLeft },
+  { value: "EXPENSE", label: "Egresos", icon: ArrowUpRight },
+] as const;
 
 function FieldError({ message }: { message: string | null }) {
   return message ? (
@@ -124,15 +128,19 @@ function BalanceValue({ amount }: { amount: number }) {
 function CashWorkspaceLayout({
   title,
   isOpen,
+  fullWidth = false,
   children,
 }: {
   title: string;
   isOpen?: boolean;
+  fullWidth?: boolean;
   children: ReactNode;
 }) {
   return (
     <RetailPageLayout
-      className={styles.retailPage}
+      className={
+        fullWidth ? `${styles.retailPage} ${styles.fullWidthPage}` : styles.retailPage
+      }
       headerClassName={`${workspaceVisual.hero} ${styles.retailHeader}`}
       bodyClassName={styles.page}
       title={<WorkspaceBusinessTitle>{title}</WorkspaceBusinessTitle>}
@@ -172,10 +180,13 @@ function SimpleCashWorkspace() {
   const segment =
     location.pathname.split("/").filter(Boolean)[0] ??
     routeSegments.simpleCashSummary;
+  const isMovements =
+    segment === routeSegments.simpleCashIncome ||
+    segment === routeSegments.simpleCashExpense;
+  const isHistory = segment === routeSegments.simpleCashHistory;
+  const fullWidth = isMovements || isHistory;
   const currentQuery = useCurrentCashRegisterQuery();
-  const historyQuery = useCashRegisterHistoryQuery(
-    segment === routeSegments.simpleCashHistory,
-  );
+  const historyQuery = useCashRegisterHistoryQuery(isHistory);
   const configQuery = useSimpleCashConfigQuery();
   const openMutation = useOpenCashRegisterMutation();
   const entryMutation = useCreateCashRegisterManualEntryMutation();
@@ -222,7 +233,10 @@ function SimpleCashWorkspace() {
     configQuery.isLoading
   ) {
     return (
-      <CashWorkspaceLayout title={titleForSegment(segment)}>
+      <CashWorkspaceLayout
+        title={titleForSegment(segment)}
+        fullWidth={fullWidth}
+      >
         <div role="status" className={styles.skeleton}>
           <span>Preparando tu caja…</span>
           <i />
@@ -238,7 +252,10 @@ function SimpleCashWorkspace() {
   );
   if (failedQuery) {
     return (
-      <CashWorkspaceLayout title={titleForSegment(segment)}>
+      <CashWorkspaceLayout
+        title={titleForSegment(segment)}
+        fullWidth={fullWidth}
+      >
         <section className={styles.empty}>
           <h2>No pudimos cargar Caja sencilla</h2>
           <FieldError
@@ -301,14 +318,11 @@ function SimpleCashWorkspace() {
     );
   }
 
-  if (
-    segment === routeSegments.simpleCashIncome ||
-    segment === routeSegments.simpleCashExpense
-  ) {
+  if (isMovements) {
     const type: CashRegisterEntryType =
       segment === routeSegments.simpleCashIncome ? "INCOME" : "EXPENSE";
     return (
-      <CashWorkspaceLayout title={workspaceTitle} isOpen={Boolean(session)}>
+      <CashWorkspaceLayout title={workspaceTitle} isOpen={Boolean(session)} fullWidth>
         <EntryPanel
           type={type}
           key={segment}
@@ -368,9 +382,9 @@ function SimpleCashWorkspace() {
     );
   }
 
-  if (segment === routeSegments.simpleCashHistory) {
+  if (isHistory) {
     return (
-      <CashWorkspaceLayout title={workspaceTitle} isOpen={Boolean(session)}>
+      <CashWorkspaceLayout title={workspaceTitle} isOpen={Boolean(session)} fullWidth>
         <SimpleCashHistory
           key={user?.businessId}
           sessions={historyQuery.data ?? []}
@@ -473,13 +487,13 @@ function SimpleCashWorkspace() {
           label="Ingresos del día"
           icon={ArrowDownLeft}
           value={money.format(income)}
-          tone="positive"
+          tone="success"
         />
         <Metric
           label="Egresos del día"
           icon={ArrowUpRight}
           value={money.format(expense)}
-          tone="negative"
+          tone="alert"
         />
         <Metric
           label="Ingresos digitales"
@@ -490,7 +504,7 @@ function SimpleCashWorkspace() {
           label="Flujo neto"
           icon={ChartNoAxesCombined}
           value={money.format(net)}
-          tone={net >= 0 ? "positive" : "negative"}
+          tone={net >= 0 ? "success" : "alert"}
         />
         <Metric
           label="Arqueos"
@@ -671,16 +685,24 @@ function EntryPanel({
   const [date, setDate] = useState(() => localDateTimeInput());
   const [filterMethod, setFilterMethod] = useState("ALL");
   const [filterDate, setFilterDate] = useState("");
+  const dateFilterId = useId();
+  const now = new Date();
+  const dateShortcuts = [
+    { label: "Hoy", value: periodRange("today", now).from },
+    { label: "Ayer", value: periodRange("yesterday", now).from },
+  ];
+  const hasFilters = tab !== "ALL" || filterMethod !== "ALL" || filterDate !== "";
+  const clearFilters = () => {
+    setTab("ALL");
+    setFilterDate("");
+    setFilterMethod("ALL");
+  };
   const filtered = entries.filter(
     (entry) =>
       (tab === "ALL" || entry.type === tab) &&
       (filterMethod === "ALL" ||
         (entry.paymentMethod ?? "CASH") === filterMethod) &&
-      (!filterDate ||
-        localDateTimeInput(new Date(entry.occurredAt ?? entry.createdAt)).slice(
-          0,
-          10,
-        ) === filterDate),
+      (!filterDate || cashDay(entry.occurredAt ?? entry.createdAt) === filterDate),
   );
   const total = (kind: CashRegisterEntryType) =>
     filtered.reduce(
@@ -688,93 +710,54 @@ function EntryPanel({
         entry.type === kind ? sum + Math.round(entry.amount * 100) : sum,
       0,
     ) / 100;
-  const activeFilters = [
-    ...(filterDate
-      ? [
-          {
-            id: "date",
-            label: new Intl.DateTimeFormat("es-CO", {
-              dateStyle: "medium",
-            }).format(new Date(`${filterDate}T12:00:00`)),
-            onRemove: () => setFilterDate(""),
-          },
-        ]
-      : []),
-    ...(filterMethod !== "ALL"
-      ? [
-          {
-            id: "payment",
-            label: getSharedPaymentMethodLabel(filterMethod),
-            onRemove: () => setFilterMethod("ALL"),
-          },
-        ]
-      : []),
-  ];
   const closeEntry = () => {
     setCreating(false);
     if (location.search) navigate(location.pathname, { replace: true });
   };
   return (
     <>
-      <div className={styles.operationBar}>
-        <div className={styles.tabs} aria-label="Tipo de movimiento">
-          {(
-            [
-              ["ALL", "Todos"],
-              ["INCOME", "Ingresos"],
-              ["EXPENSE", "Egresos"],
-            ] as const
-          ).map(([value, label]) => (
-            <button
-              key={value}
-              type="button"
-              aria-pressed={tab === value}
-              onClick={() => setTab(value)}
-            >
-              {label}
-            </button>
-          ))}
+      {sessionId && canOperate && (
+        <div className={styles.operationBar}>
+          <button
+            className={styles.operationButton}
+            type="button"
+            onClick={() => {
+              setEntryType("INCOME");
+              setCreating(true);
+            }}
+          >
+            <ArrowDownLeft size={16} aria-hidden="true" /> Nuevo ingreso
+          </button>
+          <button
+            className={styles.operationButton}
+            type="button"
+            onClick={() => {
+              setEntryType("EXPENSE");
+              setCreating(true);
+            }}
+          >
+            <ArrowUpRight size={16} aria-hidden="true" /> Nuevo egreso
+          </button>
         </div>
-        {sessionId && canOperate && (
-          <div className={styles.operationBar}>
-            <button
-              className={styles.operationButton}
-              type="button"
-              onClick={() => {
-                setEntryType("INCOME");
-                setCreating(true);
-              }}
-            >
-              <ArrowDownLeft size={16} /> Nuevo ingreso
-            </button>
-            <button
-              className={styles.operationButton}
-              type="button"
-              onClick={() => {
-                setEntryType("EXPENSE");
-                setCreating(true);
-              }}
-            >
-              <ArrowUpRight size={16} /> Nuevo egreso
-            </button>
-          </div>
-        )}
-      </div>
-      <section className={styles.metrics}>
+      )}
+      <section
+        className={`${styles.metrics} ${styles.movementMetrics}`}
+        aria-label="Totales de los movimientos visibles"
+      >
         <Metric
           label="Ingresos visibles"
           value={money.format(total("INCOME"))}
-          tone="positive"
+          tone="success"
           icon={ArrowDownLeft}
         />
         <Metric
           label="Egresos visibles"
           value={money.format(total("EXPENSE"))}
-          tone="negative"
+          tone="alert"
           icon={ArrowUpRight}
         />
         <Metric
-          label="Movimientos registrados"
+          label="Movimientos visibles"
           value={String(filtered.length)}
           icon={ReceiptText}
         />
@@ -906,19 +889,78 @@ function EntryPanel({
         </section>
       )}
       <RetailTableShell
-        className={styles.retailTable}
+        className={`${styles.retailTable} ${styles.movementTable}`}
         title="Movimientos"
+        action={
+          <button
+            className={styles.resetFilters}
+            type="button"
+            onClick={clearFilters}
+            disabled={!hasFilters}
+          >
+            <RotateCcw size={15} aria-hidden="true" />
+            Limpiar filtros
+          </button>
+        }
         toolbar={
-          <>
-            <div className={styles.filters}>
-              <input
-                aria-label="Filtrar por fecha"
-                type="date"
-                value={filterDate}
-                onChange={(e) => setFilterDate(e.target.value)}
-              />
-              <select
-                aria-label="Filtrar por medio"
+          <div
+            className={styles.filters}
+            role="group"
+            aria-label="Filtros de movimientos"
+          >
+            <fieldset className={styles.filterField}>
+              <legend>Tipo de movimiento</legend>
+              <div className={styles.tabs}>
+                {movementTypes.map(({ value, label, icon: Icon }) => (
+                  <button
+                    key={value}
+                    type="button"
+                    aria-pressed={tab === value}
+                    onClick={() => setTab(value)}
+                  >
+                    <Icon size={15} aria-hidden="true" />
+                    {label}
+                  </button>
+                ))}
+              </div>
+            </fieldset>
+            <fieldset className={styles.filterField}>
+              <legend>
+                <label htmlFor={dateFilterId}>
+                  <CalendarDays size={14} aria-hidden="true" /> Fecha
+                </label>
+              </legend>
+              <div className={styles.filterDate}>
+                <input
+                  id={dateFilterId}
+                  type="date"
+                  value={filterDate}
+                  onChange={(e) => setFilterDate(e.target.value)}
+                />
+                <div
+                  className={styles.dateShortcuts}
+                  role="group"
+                  aria-label="Fechas rápidas"
+                >
+                  {dateShortcuts.map(({ label, value }) => (
+                    <button
+                      key={label}
+                      type="button"
+                      aria-pressed={filterDate === value}
+                      onClick={() =>
+                        setFilterDate(filterDate === value ? "" : value)
+                      }
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </fieldset>
+            <label className={styles.filterField}>
+              <span className={styles.filterLabel}>Medio de pago</span>
+              <SearchableSelect
+                aria-label="Medio de pago"
                 value={filterMethod}
                 onChange={(e) => setFilterMethod(e.target.value)}
               >
@@ -928,19 +970,19 @@ function EntryPanel({
                     {item.label}
                   </option>
                 ))}
-              </select>
-            </div>
-            <RetailFilterChips
-              filters={activeFilters}
-              onClear={() => {
-                setFilterDate("");
-                setFilterMethod("ALL");
-              }}
-            />
-          </>
+              </SearchableSelect>
+            </label>
+          </div>
         }
       >
-        <EntriesTable entries={filtered} />
+        <EntriesTable
+          entries={filtered}
+          emptyMessage={
+            hasFilters && entries.length > 0
+              ? "No hay movimientos que coincidan con estos filtros."
+              : undefined
+          }
+        />
       </RetailTableShell>
     </>
   );
@@ -1426,18 +1468,18 @@ function Metric({
 }: {
   label: string;
   value: string;
-  tone?: "positive" | "negative";
+  tone?: MetricCardTone;
   icon?: LucideIcon;
   progress?: number;
 }) {
   return (
-    <RetailStatCard
-      className={styles.retailMetric}
+    <MetricCard
+      density="compact"
       label={label}
       value={value}
       icon={Icon ? <Icon size={17} aria-hidden="true" /> : undefined}
-      valueClassName={tone ? styles[tone] : undefined}
-      details={
+      tone={tone}
+      hint={
         progress !== undefined ? (
           <progress
             className={styles.progress}
@@ -1450,7 +1492,13 @@ function Metric({
     />
   );
 }
-function EntriesTable({ entries }: { entries: CashRegisterEntry[] }) {
+function EntriesTable({
+  entries,
+  emptyMessage = "No hay movimientos para mostrar.",
+}: {
+  entries: CashRegisterEntry[];
+  emptyMessage?: string;
+}) {
   return entries.length ? (
     <div className={styles.tableWrap}>
       <table>
@@ -1508,7 +1556,7 @@ function EntriesTable({ entries }: { entries: CashRegisterEntry[] }) {
   ) : (
     <div className={styles.tableEmpty}>
       <ReceiptText size={24} aria-hidden="true" />
-      <p className={styles.muted}>No hay movimientos para mostrar.</p>
+      <p className={styles.muted}>{emptyMessage}</p>
     </div>
   );
 }

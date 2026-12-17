@@ -71,10 +71,6 @@
 .filters ~ p {
   margin-top: 0.85rem;
 }
-.stats small {
-  color: var(--ui-text-secondary);
-  font-size: 0.75rem;
-}
 .bento {
   display: grid;
   gap: 1rem;
