@@ -245,7 +245,7 @@ export type CashRegisterManualEntryInput = {
   cashRegisterId?: string;
   type: CashRegisterEntryType;
   amount: number;
-  reason: string;
+  reason?: string;
   paymentMethod?: CashRegisterPaymentMethod;
   occurredAt?: string;
   notes?: string;

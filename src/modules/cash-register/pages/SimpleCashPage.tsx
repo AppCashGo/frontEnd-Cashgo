@@ -1,10 +1,18 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import {
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import {
   ArrowDownLeft,
   ArrowRight,
   ArrowUpRight,
   Banknote,
   ChartNoAxesCombined,
+  Check,
   ClipboardCheck,
   Clock3,
   CreditCard,
@@ -22,6 +30,7 @@ import {
   useCreateCashRegisterManualEntryMutation,
   useCurrentCashRegisterQuery,
   useOpenCashRegisterMutation,
+  useLatestClosedCashRegisterQuery,
   useSimpleCashConfigQuery,
   useUpdateSimpleCashConfigMutation,
 } from "@/modules/cash-register/hooks/use-cash-register-query";
@@ -38,9 +47,22 @@ import { getErrorMessage } from "@/shared/utils/get-error-message";
 import { useAuthSessionStore } from "@/modules/auth/hooks/use-auth-session-store";
 import { getActiveBusinessRole } from "@/modules/auth/utils/get-active-business";
 import { SideDrawer } from "@/shared/components/ui/SideDrawer";
+import { AppButton } from "@/shared/components/ui/AppButton";
+import { RetailFilterChips } from "@/shared/components/retail/RetailFilterChips";
+import { RetailPageLayout } from "@/shared/components/retail/RetailPageLayout";
+import { RetailStatCard } from "@/shared/components/retail/RetailStatCard";
+import { RetailTableShell } from "@/shared/components/retail/RetailTableShell";
+import { WorkspaceBusinessTitle } from "@/shared/components/retail/WorkspaceBusinessTitle";
+import workspaceVisual from "@/shared/components/retail/WorkspaceVisual.module.css";
+import { SalesPaymentIcon } from "@/modules/sales/components/SalesVisuals";
+import {
+  COLLECTED_PAYMENT_METHOD_OPTIONS,
+  getSharedPaymentMethodLabel,
+} from "@/shared/payments/payment-methods";
 import { ConfirmDialog } from "@/shared/components/ui/ConfirmDialog";
 import { useToast } from "@/shared/hooks/use-toast";
 import { SimpleCashHistory } from "./SimpleCashHistory";
+import { cashDifference } from "../utils/simple-cash-history";
 import cashIllustration from "../assets/simple-cash-illustration.webp";
 import styles from "./SimpleCashPage.module.css";
 
@@ -54,17 +76,7 @@ const dateTime = new Intl.DateTimeFormat("es-CO", {
   dateStyle: "medium",
   timeStyle: "short",
 });
-const paymentMethods: Array<{
-  value: CashRegisterPaymentMethod;
-  label: string;
-}> = [
-  { value: "CASH", label: "Efectivo" },
-  { value: "TRANSFER", label: "Transferencia" },
-  { value: "DIGITAL_WALLET", label: "Billetera digital" },
-  { value: "CARD", label: "Tarjeta" },
-  { value: "BANK_DEPOSIT", label: "Consignación" },
-  { value: "OTHER", label: "Otro" },
-];
+const paymentMethods = COLLECTED_PAYMENT_METHOD_OPTIONS;
 
 function FieldError({ message }: { message: string | null }) {
   return message ? (
@@ -106,6 +118,36 @@ function BalanceValue({ amount }: { amount: number }) {
   }, [amount]);
   return (
     <strong aria-label={money.format(amount)}>{money.format(display)}</strong>
+  );
+}
+
+function CashWorkspaceLayout({
+  title,
+  isOpen,
+  children,
+}: {
+  title: string;
+  isOpen?: boolean;
+  children: ReactNode;
+}) {
+  return (
+    <RetailPageLayout
+      className={styles.retailPage}
+      headerClassName={`${workspaceVisual.hero} ${styles.retailHeader}`}
+      bodyClassName={styles.page}
+      title={<WorkspaceBusinessTitle>{title}</WorkspaceBusinessTitle>}
+      actions={
+        isOpen !== undefined ? (
+          <span
+            className={`${styles.status} ${isOpen ? styles.open : styles.closed}`}
+          >
+            {isOpen ? "Caja abierta" : "Caja cerrada"}
+          </span>
+        ) : undefined
+      }
+    >
+      {children}
+    </RetailPageLayout>
   );
 }
 
@@ -180,14 +222,14 @@ function SimpleCashWorkspace() {
     configQuery.isLoading
   ) {
     return (
-      <main className={styles.page}>
+      <CashWorkspaceLayout title={titleForSegment(segment)}>
         <div role="status" className={styles.skeleton}>
           <span>Preparando tu caja…</span>
           <i />
           <i />
           <i />
         </div>
-      </main>
+      </CashWorkspaceLayout>
     );
   }
 
@@ -196,9 +238,9 @@ function SimpleCashWorkspace() {
   );
   if (failedQuery) {
     return (
-      <main className={styles.page}>
+      <CashWorkspaceLayout title={titleForSegment(segment)}>
         <section className={styles.empty}>
-          <h1>No pudimos cargar Caja sencilla</h1>
+          <h2>No pudimos cargar Caja sencilla</h2>
           <FieldError
             message={getErrorMessage(
               failedQuery.error,
@@ -213,24 +255,37 @@ function SimpleCashWorkspace() {
             Reintentar
           </button>
         </section>
-      </main>
+      </CashWorkspaceLayout>
     );
   }
 
-  const commonHeader = (
-    <>
-      <header className={styles.header}>
-        <div>
-          <span className={styles.eyebrow}>Caja sencilla</span>
-          <h1>{titleForSegment(segment)}</h1>
-        </div>
-        <span
-          className={`${styles.status} ${session ? styles.open : styles.closed}`}
-        >
-          {session ? "Caja abierta" : "Caja cerrada"}
-        </span>
-      </header>
-    </>
+  const workspaceTitle = titleForSegment(segment);
+  const openingDrawer = (
+    <SideDrawer
+      isOpen={canOperate && (opening || openingFromLink)}
+      title="Abrir caja"
+      description="Indica cuánto efectivo hay al comenzar la jornada."
+      isCloseDisabled={openMutation.isPending}
+      onClose={closeOpening}
+    >
+      <OpeningPanel
+        sessionOpen={Boolean(session)}
+        pending={openMutation.isPending}
+        onOpen={async (amount, note) => {
+          if (
+            await feedback(
+              () =>
+                openMutation.mutateAsync({
+                  openingAmount: amount,
+                  openingNote: note,
+                }),
+              "Caja abierta.",
+            )
+          )
+            closeOpening();
+        }}
+      />
+    </SideDrawer>
   );
 
   if (segment === routeSegments.simpleCashOpening) {
@@ -253,8 +308,7 @@ function SimpleCashWorkspace() {
     const type: CashRegisterEntryType =
       segment === routeSegments.simpleCashIncome ? "INCOME" : "EXPENSE";
     return (
-      <main className={styles.page}>
-        {commonHeader}
+      <CashWorkspaceLayout title={workspaceTitle} isOpen={Boolean(session)}>
         <EntryPanel
           type={type}
           key={segment}
@@ -265,52 +319,61 @@ function SimpleCashWorkspace() {
           onCreate={(input) =>
             feedback(
               () => entryMutation.mutateAsync(input),
-              type === "INCOME" ? "Ingreso registrado." : "Egreso registrado.",
+              input.type === "INCOME"
+                ? "Ingreso registrado."
+                : "Egreso registrado.",
             )
           }
         />
-      </main>
+      </CashWorkspaceLayout>
     );
   }
 
   if (segment === routeSegments.simpleCashReconciliations) {
     return (
-      <main className={styles.page}>
-        {commonHeader}
-        <ReconciliationPanel
-          session={session}
-          canOperate={canOperate}
-          requiredCounts={requiredCounts}
-          pending={reconciliationMutation.isPending}
-          onCreate={(countedCash, notes) => {
-            if (!session) return Promise.resolve(false);
-            const final = reconciliationCount + 1 === requiredCounts;
-            return feedback(
-              () =>
-                reconciliationMutation.mutateAsync({
-                  cashRegisterId: session.id,
-                  countedCash,
-                  final,
-                  notes,
-                }),
-              final
-                ? "Arqueo final registrado y caja cerrada."
-                : "Arqueo parcial registrado. La caja continúa abierta.",
-            );
-          }}
-        />
-      </main>
+      <CashWorkspaceLayout title={workspaceTitle} isOpen={Boolean(session)}>
+        {session ? (
+          <ReconciliationPanel
+            key={session.id}
+            session={session}
+            canOperate={canOperate}
+            requiredCounts={requiredCounts}
+            pending={reconciliationMutation.isPending}
+            onCreate={(countedCash, notes) => {
+              if (!session) return Promise.resolve(false);
+              const final = reconciliationCount + 1 === requiredCounts;
+              return feedback(
+                () =>
+                  reconciliationMutation.mutateAsync({
+                    cashRegisterId: session.id,
+                    countedCash,
+                    final,
+                    notes,
+                  }),
+                final
+                  ? "Arqueo final registrado y caja cerrada."
+                  : "Arqueo parcial registrado. La caja continúa abierta.",
+              );
+            }}
+          />
+        ) : (
+          <ClosedCashPanel
+            canOperate={canOperate}
+            requiredCounts={requiredCounts}
+            onOpen={() => setOpening(true)}
+          />
+        )}
+        {openingDrawer}
+      </CashWorkspaceLayout>
     );
   }
 
   if (segment === routeSegments.simpleCashHistory) {
     return (
-      <main className={styles.page}>
-        {commonHeader}
+      <CashWorkspaceLayout title={workspaceTitle} isOpen={Boolean(session)}>
         <SimpleCashHistory
           key={user?.businessId}
           sessions={historyQuery.data ?? []}
-          businessName={user?.businessName ?? "CashGo"}
           expectedCounts={configQuery.data?.reconciliationsPerDay}
           renderDetails={(item) => (
             <div className={styles.drawerStack}>
@@ -325,13 +388,12 @@ function SimpleCashWorkspace() {
             </div>
           )}
         />
-      </main>
+      </CashWorkspaceLayout>
     );
   }
 
   return (
-    <main className={styles.page}>
-      {commonHeader}
+    <CashWorkspaceLayout title={workspaceTitle} isOpen={Boolean(session)}>
       <section className={styles.overview}>
         <article className={styles.balance}>
           <img
@@ -460,42 +522,22 @@ function SimpleCashWorkspace() {
           <PaymentDistribution entries={entries} />
         </article>
       </section>
-      <section className={styles.card}>
-        <div className={styles.cardHeader}>
-          <h2 className={styles.sectionTitle}>
+      <RetailTableShell
+        className={styles.retailTable}
+        title={
+          <span className={styles.sectionTitle}>
             <ReceiptText aria-hidden="true" /> Últimos movimientos
-          </h2>
+          </span>
+        }
+        action={
           <Link className={styles.textLink} to={routePaths.simpleCashHistory}>
             Ver historial <ArrowRight size={16} aria-hidden="true" />
           </Link>
-        </div>
-        <EntriesTable entries={entries.slice(0, 8)} />
-      </section>
-      <SideDrawer
-        isOpen={canOperate && (opening || openingFromLink)}
-        title="Abrir caja"
-        description="Indica cuánto efectivo hay al comenzar la jornada."
-        isCloseDisabled={openMutation.isPending}
-        onClose={closeOpening}
+        }
       >
-        <OpeningPanel
-          sessionOpen={Boolean(session)}
-          pending={openMutation.isPending}
-          onOpen={async (amount, note) => {
-            if (
-              await feedback(
-                () =>
-                  openMutation.mutateAsync({
-                    openingAmount: amount,
-                    openingNote: note,
-                  }),
-                "Caja abierta.",
-              )
-            )
-              closeOpening();
-          }}
-        />
-      </SideDrawer>
+        <EntriesTable entries={entries.slice(0, 8)} />
+      </RetailTableShell>
+      {openingDrawer}
       {canConfigure && (
         <div className={styles.sectionFooter}>
           <button
@@ -533,7 +575,7 @@ function SimpleCashWorkspace() {
           }}
         />
       </SideDrawer>
-    </main>
+    </CashWorkspaceLayout>
   );
 }
 
@@ -620,6 +662,11 @@ function EntryPanel({
   const [concept, setConcept] = useState("");
   const [amount, setAmount] = useState("");
   const [method, setMethod] = useState<CashRegisterPaymentMethod>("CASH");
+  const entryFormId = useId();
+  const amountInput = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    if (isCreating) amountInput.current?.focus();
+  }, [isCreating]);
   const [notes, setNotes] = useState("");
   const [date, setDate] = useState(() => localDateTimeInput());
   const [filterMethod, setFilterMethod] = useState("ALL");
@@ -641,6 +688,28 @@ function EntryPanel({
         entry.type === kind ? sum + Math.round(entry.amount * 100) : sum,
       0,
     ) / 100;
+  const activeFilters = [
+    ...(filterDate
+      ? [
+          {
+            id: "date",
+            label: new Intl.DateTimeFormat("es-CO", {
+              dateStyle: "medium",
+            }).format(new Date(`${filterDate}T12:00:00`)),
+            onRemove: () => setFilterDate(""),
+          },
+        ]
+      : []),
+    ...(filterMethod !== "ALL"
+      ? [
+          {
+            id: "payment",
+            label: getSharedPaymentMethodLabel(filterMethod),
+            onRemove: () => setFilterMethod("ALL"),
+          },
+        ]
+      : []),
+  ];
   const closeEntry = () => {
     setCreating(false);
     if (location.search) navigate(location.pathname, { replace: true });
@@ -718,15 +787,30 @@ function EntryPanel({
             entryType === "INCOME" ? "Registrar ingreso" : "Registrar egreso"
           }
           onClose={closeEntry}
+          footer={
+            <AppButton
+              type="submit"
+              form={entryFormId}
+              isLoading={pending}
+              loadingLabel="Guardando…"
+              fullWidth
+              startIcon={<Check aria-hidden="true" size={18} />}
+            >
+              {entryType === "INCOME"
+                ? "Registrar ingreso"
+                : "Registrar egreso"}
+            </AppButton>
+          }
         >
           <form
-            className={styles.formCard}
+            id={entryFormId}
+            className={`${styles.formCard} ${styles.movementForm}`}
             onSubmit={(event) => {
               event.preventDefault();
               void onCreate({
                 cashRegisterId: sessionId,
                 type: entryType,
-                reason: concept,
+                reason: concept.trim() || undefined,
                 amount: Number(amount),
                 paymentMethod: method,
                 occurredAt: new Date(date).toISOString(),
@@ -735,25 +819,18 @@ function EntryPanel({
                 if (!saved) return;
                 setConcept("");
                 setAmount("");
+                setMethod("CASH");
                 setNotes("");
                 setDate(localDateTimeInput());
                 closeEntry();
               });
             }}
           >
-            <div className={styles.formGrid}>
-              <label>
-                Concepto
-                <input
-                  required
-                  minLength={3}
-                  value={concept}
-                  onChange={(e) => setConcept(e.target.value)}
-                />
-              </label>
+            <div className={styles.amountPanel}>
               <label>
                 Valor
                 <input
+                  ref={amountInput}
                   required
                   type="number"
                   min="0.01"
@@ -763,21 +840,16 @@ function EntryPanel({
                   onChange={(e) => setAmount(e.target.value)}
                 />
               </label>
+            </div>
+            <div className={styles.formGrid}>
               <label>
-                Medio de pago
-                <select
-                  aria-label="Medio de pago"
-                  value={method}
-                  onChange={(e) =>
-                    setMethod(e.target.value as CashRegisterPaymentMethod)
-                  }
-                >
-                  {paymentMethods.map((item) => (
-                    <option key={item.value} value={item.value}>
-                      {item.label}
-                    </option>
-                  ))}
-                </select>
+                Concepto (opcional)
+                <input
+                  minLength={3}
+                  maxLength={255}
+                  value={concept}
+                  onChange={(e) => setConcept(e.target.value)}
+                />
               </label>
               <label>
                 Fecha y hora
@@ -789,6 +861,30 @@ function EntryPanel({
                 />
               </label>
             </div>
+            <fieldset className={styles.paymentFieldset}>
+              <legend>Medio de pago</legend>
+              <div className={styles.paymentGrid}>
+                {paymentMethods.map((option) => (
+                  <button
+                    key={option.value}
+                    type="button"
+                    className={styles.paymentChoice}
+                    aria-pressed={method === option.value}
+                    onClick={() => setMethod(option.value)}
+                  >
+                    <SalesPaymentIcon method={option.value} />
+                    <span>{option.label}</span>
+                    {method === option.value && (
+                      <Check
+                        className={styles.paymentCheck}
+                        size={13}
+                        aria-hidden="true"
+                      />
+                    )}
+                  </button>
+                ))}
+              </div>
+            </fieldset>
             <label>
               Observaciones (opcional)
               <textarea
@@ -797,13 +893,6 @@ function EntryPanel({
                 onChange={(e) => setNotes(e.target.value)}
               />
             </label>
-            <button disabled={pending}>
-              {pending
-                ? "Guardando…"
-                : entryType === "INCOME"
-                  ? "Registrar ingreso"
-                  : "Registrar egreso"}
-            </button>
           </form>
         </SideDrawer>
       ) : (
@@ -816,32 +905,212 @@ function EntryPanel({
           </Link>
         </section>
       )}
-      <section className={styles.card}>
-        <div className={styles.cardHeader}>
-          <h2>Movimientos</h2>
-          <div className={styles.filters}>
-            <input
-              aria-label="Filtrar por fecha"
-              type="date"
-              value={filterDate}
-              onChange={(e) => setFilterDate(e.target.value)}
+      <RetailTableShell
+        className={styles.retailTable}
+        title="Movimientos"
+        toolbar={
+          <>
+            <div className={styles.filters}>
+              <input
+                aria-label="Filtrar por fecha"
+                type="date"
+                value={filterDate}
+                onChange={(e) => setFilterDate(e.target.value)}
+              />
+              <select
+                aria-label="Filtrar por medio"
+                value={filterMethod}
+                onChange={(e) => setFilterMethod(e.target.value)}
+              >
+                <option value="ALL">Todos los medios</option>
+                {paymentMethods.map((item) => (
+                  <option key={item.value} value={item.value}>
+                    {item.label}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <RetailFilterChips
+              filters={activeFilters}
+              onClear={() => {
+                setFilterDate("");
+                setFilterMethod("ALL");
+              }}
             />
-            <select
-              aria-label="Filtrar por medio"
-              value={filterMethod}
-              onChange={(e) => setFilterMethod(e.target.value)}
-            >
-              <option value="ALL">Todos los medios</option>
-              {paymentMethods.map((item) => (
-                <option key={item.value} value={item.value}>
-                  {item.label}
-                </option>
-              ))}
-            </select>
-          </div>
-        </div>
+          </>
+        }
+      >
         <EntriesTable entries={filtered} />
-      </section>
+      </RetailTableShell>
+    </>
+  );
+}
+
+function ClosedCashPanel({
+  canOperate,
+  requiredCounts,
+  onOpen,
+}: {
+  canOperate: boolean;
+  requiredCounts: number;
+  onOpen: () => void;
+}) {
+  const latest = useLatestClosedCashRegisterQuery(true);
+  const session = latest.data;
+  const final = session?.reconciliations.find((item) => item.type === "FINAL");
+  const counted = final?.countedCash ?? session?.closingAmount ?? null;
+  const difference = session ? cashDifference(session) : null;
+  const result =
+    difference === null
+      ? "Sin diferencia registrada"
+      : difference === 0
+        ? "Caja cuadrada"
+        : difference < 0
+          ? "Faltante al cierre"
+          : "Sobrante al cierre";
+
+  return (
+    <>
+      <div className={styles.closedWorkspace}>
+        <section
+          className={`${styles.card} ${styles.lastClose}`}
+          aria-label="Último cierre"
+        >
+          <div className={styles.cardHeader}>
+            <h2 className={styles.sectionTitle}>
+              <ClipboardCheck aria-hidden="true" /> Último cierre
+            </h2>
+            {session && (
+              <span className={styles.countBadge}>
+                {session.reconciliations.length}{" "}
+                {session.reconciliations.length === 1 ? "arqueo" : "arqueos"}
+              </span>
+            )}
+          </div>
+          {latest.isLoading ? (
+            <p className={styles.muted} role="status">
+              Consultando el último cierre…
+            </p>
+          ) : latest.isError ? (
+            <>
+              <FieldError
+                message={getErrorMessage(
+                  latest.error,
+                  "No se pudo consultar el último cierre.",
+                )}
+              />
+              <AppButton
+                variant="outline"
+                onClick={() => void latest.refetch()}
+              >
+                Reintentar
+              </AppButton>
+            </>
+          ) : session ? (
+            <>
+              <p className={styles.muted}>
+                {session.closedAt
+                  ? dateTime.format(new Date(session.closedAt))
+                  : "Sin fecha de cierre"}
+                {" · "}
+                {final?.performedByUserName ??
+                  session.responsibleUserName ??
+                  "Sin responsable registrado"}
+              </p>
+              <dl className={styles.closeFigures}>
+                <div>
+                  <dt>Efectivo esperado</dt>
+                  <dd>
+                    {money.format(
+                      final?.expectedCash ?? session.cashExpectedTotal,
+                    )}
+                  </dd>
+                </div>
+                <div>
+                  <dt>Efectivo contado</dt>
+                  <dd>
+                    {counted === null ? "—" : money.format(counted)}
+                  </dd>
+                </div>
+                <div
+                  data-result={
+                    difference === null
+                      ? "pending"
+                      : difference === 0
+                        ? "match"
+                        : difference < 0
+                          ? "short"
+                          : "over"
+                  }
+                >
+                  <dt>{result}</dt>
+                  <dd>
+                    {difference === null
+                      ? "—"
+                      : money.format(Math.abs(difference))}
+                  </dd>
+                </div>
+              </dl>
+              {session.closingNote && (
+                <p className={styles.closeNote}>
+                  <strong>Observación del cierre</strong> {session.closingNote}
+                </p>
+              )}
+            </>
+          ) : (
+            <div className={styles.tableEmpty}>
+              <Clock3 size={26} aria-hidden="true" />
+              <p className={styles.muted}>
+                El primer cierre aparecerá aquí cuando termines una jornada.
+              </p>
+            </div>
+          )}
+        </section>
+        <section className={`${styles.card} ${styles.nextShift}`}>
+          <span className={styles.countSummaryIcon}>
+            <Wallet size={22} aria-hidden="true" />
+          </span>
+          <h2>{canOperate ? "Siguiente jornada" : "Consulta de jornadas"}</h2>
+          <p className={styles.muted}>
+            {canOperate
+              ? "Abre caja e indica el efectivo con el que empiezas."
+              : "Consulta los cierres y movimientos de las jornadas anteriores."}
+          </p>
+          {canOperate && (
+            <p className={styles.shiftPlan}>
+              <ListChecks size={16} aria-hidden="true" /> {requiredCounts}{" "}
+              {requiredCounts === 1
+                ? "arqueo programado"
+                : "arqueos programados"}
+            </p>
+          )}
+          <div className={styles.closedActions}>
+            {canOperate && (
+              <AppButton
+                onClick={onOpen}
+                startIcon={<Banknote size={18} aria-hidden="true" />}
+              >
+                Abrir caja
+              </AppButton>
+            )}
+            <Link className={styles.textLink} to={routePaths.simpleCashHistory}>
+              Ver historial <ArrowRight size={16} aria-hidden="true" />
+            </Link>
+          </div>
+        </section>
+      </div>
+      {session && (
+        <RetailTableShell
+          className={styles.retailTable}
+          title={
+            <span className={styles.sectionTitle}>
+              <Clock3 aria-hidden="true" /> Arqueos del último cierre
+            </span>
+          }
+        >
+          <ReconciliationsTable items={session.reconciliations} />
+        </RetailTableShell>
+      )}
     </>
   );
 }
@@ -853,7 +1122,7 @@ function ReconciliationPanel({
   pending,
   onCreate,
 }: {
-  session: CashRegisterSession | null;
+  session: CashRegisterSession;
   canOperate: boolean;
   requiredCounts: number;
   pending: boolean;
@@ -868,89 +1137,157 @@ function ReconciliationPanel({
     setCount("");
     setNotes("");
   }
-  if (!session)
-    return (
-      <section className={styles.empty}>
-        <ClipboardCheck size={26} aria-hidden="true" />
-        <h2>No hay una caja abierta</h2>
-        <p>Abre una jornada para realizar un arqueo.</p>
-        <Link className={styles.textLink} to={routePaths.simpleCashOpening}>
-          Ir a apertura <ArrowRight size={16} aria-hidden="true" />
-        </Link>
-      </section>
-    );
   const next = session.reconciliations.length + 1;
   const final = next === requiredCounts;
+  const difference =
+    count === ""
+      ? null
+      : Math.round((Number(count) - session.cashExpectedTotal) * 100) / 100;
+  const result =
+    difference === null
+      ? "pending"
+      : difference === 0
+        ? "match"
+        : difference < 0
+          ? "short"
+          : "over";
   return (
     <>
-      <section className={styles.metrics}>
-        <Metric
-          label="Efectivo esperado"
-          value={money.format(session.cashExpectedTotal)}
-          emphasis
-        />
-        <Metric
-          label="Arqueos realizados"
-          value={`${session.reconciliations.length} de ${requiredCounts}`}
-        />
-        <Metric
-          label="Siguiente arqueo"
-          value={final ? "Final · cierra caja" : "Parcial · continúa abierta"}
-        />
-      </section>
-      {canOperate && (
-        <form
-          className={styles.formCard}
-          onSubmit={(event) => {
-            event.preventDefault();
-            if (final) setConfirming(true);
-            else void save();
-          }}
-        >
-          <h2>
-            Arqueo {next}: {final ? "final" : "parcial"}
-          </h2>
-          <label>
-            Efectivo contado
-            <input
-              required
-              type="number"
-              min="0"
-              step="0.01"
-              inputMode="decimal"
-              value={count}
-              onChange={(e) => setCount(e.target.value)}
-            />
-          </label>
-          {count ? (
-            <p
-              className={
-                Number(count) - session.cashExpectedTotal >= 0
-                  ? styles.positive
-                  : styles.negative
-              }
-            >
-              Diferencia:{" "}
-              {money.format(Number(count) - session.cashExpectedTotal)}
+      <div className={styles.countWorkspace}>
+        <aside className={styles.countSidebar} aria-label="Estado del arqueo">
+          <div className={styles.countSummary}>
+            <span className={styles.countSummaryIcon}>
+              <Wallet size={22} aria-hidden="true" />
+            </span>
+            <h2>Efectivo esperado</h2>
+            <strong>{money.format(session.cashExpectedTotal)}</strong>
+            <p>
+              Desde la apertura · {dateTime.format(new Date(session.openedAt))}
             </p>
-          ) : null}
-          <label>
-            Observaciones (opcional)
-            <textarea
-              maxLength={500}
-              value={notes}
-              onChange={(e) => setNotes(e.target.value)}
-            />
-          </label>
-          <button disabled={pending}>
-            {pending
-              ? "Registrando…"
-              : final
-                ? "Confirmar y cerrar caja"
-                : "Guardar arqueo parcial"}
-          </button>
-        </form>
-      )}
+          </div>
+          <section className={`${styles.card} ${styles.countProgress}`}>
+            <div className={styles.cardHeader}>
+              <h2 className={styles.sectionTitle}>
+                <ListChecks aria-hidden="true" /> Avance de la jornada
+              </h2>
+              <span className={styles.countBadge}>
+                {session.reconciliations.length} de {requiredCounts}
+              </span>
+            </div>
+            <ol className={styles.countSteps}>
+              {Array.from({ length: requiredCounts }, (_, index) => {
+                const position = index + 1;
+                const saved = session.reconciliations.find(
+                  (entry) => entry.sequence === position,
+                );
+                const isCurrent = position === next;
+                return (
+                  <li
+                    key={position}
+                    aria-current={isCurrent ? "step" : undefined}
+                    data-complete={Boolean(saved)}
+                  >
+                    <span className={styles.stepIcon} aria-hidden="true">
+                      {saved ? <Check size={15} /> : position}
+                    </span>
+                    <div>
+                      <strong>
+                        {position === requiredCounts
+                          ? "Arqueo de cierre"
+                          : `Arqueo parcial ${position}`}
+                      </strong>
+                      <small>
+                        {saved
+                          ? dateTime.format(new Date(saved.performedAt))
+                          : isCurrent
+                            ? "Siguiente conteo"
+                            : "Pendiente"}
+                      </small>
+                    </div>
+                  </li>
+                );
+              })}
+            </ol>
+          </section>
+        </aside>
+        {canOperate && (
+          <form
+            className={`${styles.formCard} ${styles.countForm}`}
+            onSubmit={(event) => {
+              event.preventDefault();
+              if (final) setConfirming(true);
+              else void save();
+            }}
+          >
+            <header className={styles.countFormHeader}>
+              <span className={styles.metricIcon}>
+                <ClipboardCheck size={19} aria-hidden="true" />
+              </span>
+              <div>
+                <h2>{final ? "Arqueo de cierre" : "Contar efectivo"}</h2>
+                <p>
+                  {final
+                    ? "Este conteo cierra la jornada."
+                    : "La caja sigue abierta después de este conteo."}
+                </p>
+              </div>
+            </header>
+            <label className={styles.countInput}>
+              Efectivo contado
+              <span className={styles.countCurrency}>
+                <span aria-hidden="true">$</span>
+                <input
+                  required
+                  type="number"
+                  min="0"
+                  step="0.01"
+                  inputMode="decimal"
+                  placeholder="0"
+                  value={count}
+                  onChange={(e) => setCount(e.target.value)}
+                />
+              </span>
+            </label>
+            <div
+              className={styles.countResult}
+              data-result={result}
+              aria-live="polite"
+            >
+              <span>
+                {result === "match"
+                  ? "El efectivo cuadra"
+                  : result === "short"
+                    ? "Faltante"
+                    : result === "over"
+                      ? "Sobrante"
+                      : "Diferencia del conteo"}
+              </span>
+              <strong>
+                {difference === null ? "—" : money.format(Math.abs(difference))}
+              </strong>
+            </div>
+            <label>
+              Observaciones (opcional)
+              <textarea
+                maxLength={500}
+                value={notes}
+                onChange={(e) => setNotes(e.target.value)}
+              />
+            </label>
+            <div className={styles.countActions}>
+              <AppButton
+                type="submit"
+                variant={final ? "warning" : "primary"}
+                isLoading={pending}
+                loadingLabel="Registrando…"
+                startIcon={<ClipboardCheck size={18} aria-hidden="true" />}
+              >
+                {final ? "Confirmar y cerrar caja" : "Guardar arqueo parcial"}
+              </AppButton>
+            </div>
+          </form>
+        )}
+      </div>
       <ConfirmDialog
         isOpen={confirming}
         title="¿Cerrar esta jornada?"
@@ -965,10 +1302,16 @@ function ReconciliationPanel({
           Efectivo contado · <strong>{money.format(Number(count))}</strong>
         </p>
       </ConfirmDialog>
-      <section className={styles.card}>
-        <h2>Arqueos de esta jornada</h2>
+      <RetailTableShell
+        className={styles.retailTable}
+        title={
+          <span className={styles.sectionTitle}>
+            <Clock3 aria-hidden="true" /> Arqueos de esta jornada
+          </span>
+        }
+      >
         <ReconciliationsTable items={session.reconciliations} />
-      </section>
+      </RetailTableShell>
     </>
   );
 }
@@ -1006,7 +1349,10 @@ function ReconciliationsTable({ items }: { items: CashReconciliation[] }) {
       </table>
     </div>
   ) : (
-    <p className={styles.muted}>Todavía no hay arqueos.</p>
+    <div className={styles.tableEmpty}>
+      <ClipboardCheck size={24} aria-hidden="true" />
+      <p className={styles.muted}>Los conteos guardados aparecerán aquí.</p>
+    </div>
   );
 }
 
@@ -1075,39 +1421,33 @@ function Metric({
   label,
   value,
   tone,
-  emphasis,
   icon: Icon,
   progress,
 }: {
   label: string;
   value: string;
   tone?: "positive" | "negative";
-  emphasis?: boolean;
   icon?: LucideIcon;
   progress?: number;
 }) {
   return (
-    <article
-      className={`${styles.metric} ${emphasis ? styles.metricEmphasis : ""}`}
-    >
-      {Icon ? (
-        <div
-          className={`${styles.metricIcon} ${tone === "positive" ? styles.metricIconPositive : tone === "negative" ? styles.metricIconNegative : ""}`}
-        >
-          <Icon size={17} aria-hidden="true" />
-        </div>
-      ) : null}
-      <span>{label}</span>
-      <strong className={tone ? styles[tone] : ""}>{value}</strong>
-      {progress !== undefined ? (
-        <progress
-          className={styles.progress}
-          max={1}
-          value={progress}
-          aria-label="Progreso de arqueos"
-        />
-      ) : null}
-    </article>
+    <RetailStatCard
+      className={styles.retailMetric}
+      label={label}
+      value={value}
+      icon={Icon ? <Icon size={17} aria-hidden="true" /> : undefined}
+      valueClassName={tone ? styles[tone] : undefined}
+      details={
+        progress !== undefined ? (
+          <progress
+            className={styles.progress}
+            max={1}
+            value={progress}
+            aria-label="Progreso de arqueos"
+          />
+        ) : undefined
+      }
+    />
   );
 }
 function EntriesTable({ entries }: { entries: CashRegisterEntry[] }) {

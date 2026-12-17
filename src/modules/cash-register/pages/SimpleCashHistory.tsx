@@ -1,5 +1,4 @@
 import { useMemo, useState, type ReactNode } from "react";
-import { createPortal } from "react-dom";
 import {
   ArrowDownLeft,
   ArrowUpRight,
@@ -23,8 +22,13 @@ import {
   YAxis,
 } from "recharts";
 import { SideDrawer } from "@/shared/components/ui/SideDrawer";
+import { RetailStatCard } from "@/shared/components/retail/RetailStatCard";
+import { RetailTableShell } from "@/shared/components/retail/RetailTableShell";
 import { useToast } from "@/shared/hooks/use-toast";
+import { getSharedPaymentMethodLabel } from "@/shared/payments/payment-methods";
 import { downloadWorkbook } from "@/shared/utils/download-workbook";
+import { downloadBlobFile } from "@/shared/utils/download-blob-file";
+import { downloadSimpleCashHistoryPdf } from "../services/cash-register-api";
 import type { CashRegisterSession } from "../types/cash-register";
 import {
   cashDifference,
@@ -63,14 +67,6 @@ const varianceLabels: Record<CashVariance, string> = {
   short: "Faltante",
   over: "Sobrante",
 };
-const methodLabels: Record<string, string> = {
-  CASH: "Efectivo",
-  TRANSFER: "Transferencia",
-  DIGITAL_WALLET: "Billetera digital",
-  CARD: "Tarjeta",
-  BANK_DEPOSIT: "Consignación",
-  OTHER: "Otro",
-};
 const headings = [
   "Apertura",
   "Cierre",
@@ -106,12 +102,10 @@ function reportRow(session: CashRegisterSession) {
 export function SimpleCashHistory({
   sessions,
   expectedCounts,
-  businessName,
   renderDetails,
 }: {
   sessions: CashRegisterSession[];
   expectedCounts?: number;
-  businessName: string;
   renderDetails: (session: CashRegisterSession) => ReactNode;
 }) {
   const toast = useToast();
@@ -124,7 +118,7 @@ export function SimpleCashHistory({
   const [variance, setVariance] = useState("");
   const [chart, setChart] = useState<"flow" | "variance">("flow");
   const [selectedId, setSelectedId] = useState<string | null>(null);
-  const [exporting, setExporting] = useState(false);
+  const [exporting, setExporting] = useState<"excel" | "pdf" | null>(null);
   const range = period === "custom" ? custom : periodRange(period);
   const invalidRange = !!range.from && !!range.to && range.from > range.to;
   const people = useMemo(
@@ -170,7 +164,7 @@ export function SimpleCashHistory({
   const rows = filtered.map(reportRow);
 
   async function exportExcel() {
-    setExporting(true);
+    setExporting("excel");
     try {
       await downloadWorkbook({
         title: `Historial de caja · ${range.from || "Inicio"} a ${range.to || "Hoy"}`,
@@ -191,7 +185,30 @@ export function SimpleCashHistory({
     } catch (error) {
       toast.showError(error, "No se pudo exportar el historial.");
     } finally {
-      setExporting(false);
+      setExporting(null);
+    }
+  }
+
+  async function exportPdf() {
+    setExporting("pdf");
+    try {
+      const end = range.to ? new Date(`${range.to}T00:00:00`) : undefined;
+      end?.setDate(end.getDate() + 1);
+      const file = await downloadSimpleCashHistoryPdf({
+        from: range.from
+          ? new Date(`${range.from}T00:00:00`).toISOString()
+          : undefined,
+        before: end?.toISOString(),
+        responsibleUserId: responsible,
+        status: state,
+        variance,
+      });
+      downloadBlobFile(file.blob, file.filename ?? "cashgo-historial-caja.pdf");
+      toast.showSuccess("Se descargó el historial en PDF.");
+    } catch (error) {
+      toast.showError(error, "No se pudo descargar el historial en PDF.");
+    } finally {
+      setExporting(null);
     }
   }
 
@@ -205,17 +222,19 @@ export function SimpleCashHistory({
           <div className={styles.exports}>
             <button
               type="button"
-              disabled={!rows.length || exporting}
+              disabled={!rows.length || exporting !== null}
               onClick={() => void exportExcel()}
             >
-              <Download size={16} /> {exporting ? "Exportando…" : "Excel"}
+              <Download size={16} />{" "}
+              {exporting === "excel" ? "Exportando…" : "Excel"}
             </button>
             <button
               type="button"
-              disabled={!rows.length}
-              onClick={() => window.print()}
+              disabled={!rows.length || exporting !== null}
+              onClick={() => void exportPdf()}
             >
-              <FileText size={16} /> Guardar como PDF
+              <FileText size={16} />{" "}
+              {exporting === "pdf" ? "Generando PDF…" : "Descargar PDF"}
             </button>
           </div>
         </div>
@@ -499,11 +518,11 @@ export function SimpleCashHistory({
                 {summary.methods.map(({ method, amount }) => (
                   <div key={method}>
                     <div>
-                      <span>{methodLabels[method] ?? method}</span>
+                      <span>{getSharedPaymentMethodLabel(method)}</span>
                       <strong>{money(amount)}</strong>
                     </div>
                     <progress
-                      aria-label={methodLabels[method] ?? method}
+                      aria-label={getSharedPaymentMethodLabel(method)}
                       value={amount}
                       max={paymentTotal}
                     />
@@ -537,16 +556,18 @@ export function SimpleCashHistory({
         </section>
       )}
       {rows.length > 0 && (
-        <section className={shared.card}>
-          <div className={styles.toolbar}>
-            <h2>Jornadas</h2>
+        <RetailTableShell
+          className={shared.retailTable}
+          title="Jornadas"
+          action={
             <span className={shared.muted}>{rows.length} en el periodo</span>
-          </div>
+          }
+        >
           <HistoryTable
             rows={rows}
             onSelect={(index) => setSelectedId(filtered[index].id)}
           />
-        </section>
+        </RetailTableShell>
       )}
       <SideDrawer
         isOpen={Boolean(selected)}
@@ -584,24 +605,6 @@ export function SimpleCashHistory({
           </>
         )}
       </SideDrawer>
-      {rows.length > 0 &&
-        createPortal(
-          <article className={styles.printReport}>
-            <h1>Historial de caja · {businessName}</h1>
-            <p>
-              {range.from || "Inicio"} a {range.to || "Hoy"} ·{" "}
-              {people.find(([id]) => id === responsible)?.[1] ??
-                "Todos los responsables"}{" "}
-              · {rows.length} jornadas
-            </p>
-            <p>
-              Ingresos {money(summary.income)} · Egresos{" "}
-              {money(summary.expense)} · Flujo neto {money(summary.net)}
-            </p>
-            <HistoryTable rows={rows} />
-          </article>,
-          document.body,
-        )}
     </div>
   );
 }
@@ -618,14 +621,13 @@ function Stat({
   icon: typeof CalendarDays;
 }) {
   return (
-    <article className={shared.metric}>
-      <div className={shared.metricIcon}>
-        <Icon size={17} aria-hidden="true" />
-      </div>
-      <span>{label}</span>
-      <strong>{value}</strong>
-      {detail && <small>{detail}</small>}
-    </article>
+    <RetailStatCard
+      className={shared.retailMetric}
+      label={label}
+      value={value}
+      hint={detail}
+      icon={<Icon size={17} aria-hidden="true" />}
+    />
   );
 }
 

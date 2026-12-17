@@ -18,6 +18,7 @@ import {
   downloadMovementsReport,
   getCashRegisterAssignees,
   getCashRegisterHistory,
+  getLatestClosedCashRegister,
   getCurrentCashRegisterSession,
   getMovementsOverview,
   getReserveSummary,
@@ -110,6 +111,15 @@ export function useCashRegisterHistoryQuery(enabled = true) {
     queryKey: [...cashRegisterHistoryQueryKey, businessId],
     queryFn: () => getCashRegisterHistory(businessId),
     enabled,
+  });
+}
+
+export function useLatestClosedCashRegisterQuery(enabled: boolean) {
+  const businessId = useAuthSessionStore((state) => state.user?.businessId);
+  return useQuery({
+    queryKey: [...cashRegisterHistoryQueryKey, businessId, "latest-closed"],
+    queryFn: () => getLatestClosedCashRegister(businessId),
+    enabled: enabled && Boolean(businessId),
   });
 }
 
