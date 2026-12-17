@@ -202,8 +202,7 @@
   cursor: not-allowed;
 }
 
-.metrics,
-.historyDetail {
+.metrics {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 146px), 1fr));
   gap: 0.75rem;
@@ -281,8 +280,7 @@
 
 .card,
 .formCard,
-.empty,
-.loading {
+.empty {
   min-width: 0;
   padding: clamp(1rem, 2.3vw, 1.45rem);
   border: 1px solid var(--ui-border-subtle);
@@ -355,16 +353,10 @@
   background: var(--ui-primary-hover);
 }
 
-.success,
 .error {
   margin: 0;
   padding: 0.75rem 1rem;
   border-radius: var(--ui-radius-md);
-}
-
-.success {
-  background: var(--ui-success-soft);
-  color: var(--ui-accent-hover);
 }
 
 .error,
@@ -483,8 +475,7 @@
 .balance strong,
 .metric strong,
 .chart strong,
-.tableWrap td,
-.historyButton strong {
+.tableWrap td {
   font-variant-numeric: tabular-nums;
 }
 
@@ -524,68 +515,7 @@
   background: var(--ui-primary);
 }
 
-.history {
-  display: grid;
-  gap: 0.75rem;
-}
-
-.historyItem {
-  min-width: 0;
-  overflow: hidden;
-  border: 1px solid var(--ui-border-subtle);
-  border-radius: var(--ui-radius-md);
-}
-
-.historyButton {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
-  align-items: center;
-  gap: 0.65rem;
-  width: 100%;
-  padding: 0.9rem 1rem;
-  border: none;
-  background: var(--ui-surface);
-  color: var(--ui-text);
-  font: inherit;
-  text-align: left;
-  cursor: pointer;
-}
-
-.page .historyButton:focus-visible {
-  outline-offset: -3px;
-}
-.historyButton:hover {
-  background: var(--ui-primary-soft);
-}
-.historyButton[aria-expanded="true"] svg {
-  transform: rotate(180deg);
-}
-.historyButton span {
-  display: grid;
-  gap: 0.15rem;
-}
-.historyButton span:nth-child(2) {
-  text-align: right;
-}
-.historyButton small {
-  color: var(--ui-text-secondary);
-}
-
-.historyDetail {
-  padding: 1rem;
-  background: var(--ui-surface-subtle);
-}
-
-.full {
-  grid-column: 1 / -1;
-  min-width: 0;
-}
-
-.full h3 {
-  font-size: 0.95rem;
-}
-.empty,
-.loading {
+.empty {
   text-align: center;
 }
 .empty {
@@ -616,9 +546,6 @@
   .filters {
     width: 100%;
   }
-  .historyButton strong {
-    font-size: 0.85rem;
-  }
 }
 
 @media (max-width: 460px) {
@@ -637,5 +564,83 @@
   .quickActions button,
   .formCard > button {
     transition: none;
+  }
+}
+.operationBar,
+.tabs {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.55rem;
+}
+.operationBar {
+  justify-content: space-between;
+}
+.operationButton,
+.tabs button {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  min-height: 2.55rem;
+  padding: 0.45rem 0.8rem;
+  border: 1px solid var(--ui-border);
+  border-radius: var(--ui-radius-md);
+  background: var(--ui-surface);
+  color: var(--ui-text);
+  font-weight: 650;
+  cursor: pointer;
+}
+.operationButton:hover,
+.tabs button:hover {
+  background: var(--ui-primary-soft);
+}
+.tabs button[aria-pressed="true"] {
+  background: var(--ui-primary);
+  color: var(--ui-text-on-color);
+  border-color: transparent;
+}
+.sectionFooter {
+  display: flex;
+  justify-content: flex-end;
+}
+.drawerStack {
+  display: grid;
+  gap: 0.9rem;
+  margin-top: 1rem;
+}
+.skeleton {
+  display: grid;
+  gap: 0.85rem;
+  color: var(--ui-text-secondary);
+}
+.skeleton i {
+  display: block;
+  height: 5rem;
+  border-radius: var(--ui-radius-xl);
+  background: var(--ui-surface-muted);
+}
+.skeleton i:first-of-type {
+  height: 12rem;
+}
+.empty > .operationButton {
+  margin-top: 0.75rem;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .page > :is(.overview, .metrics, .card, .grid) {
+    animation: cashIn 200ms var(--ui-ease-out) both;
+  }
+  .skeleton i {
+    animation: cashPulse 1.25s ease-in-out infinite alternate;
+  }
+  @keyframes cashIn {
+    from {
+      opacity: 0;
+      transform: translateY(5px);
+    }
+  }
+  @keyframes cashPulse {
+    from {
+      opacity: 0.55;
+    }
   }
 }
