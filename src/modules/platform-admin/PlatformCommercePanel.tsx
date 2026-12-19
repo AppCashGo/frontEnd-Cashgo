@@ -20,6 +20,8 @@ import {
   reviewPurchase,
   saveMethod,
   savePackage,
+  savePriceQr,
+  type PriceQr,
   type InvoicePackage,
   type PaymentMethod,
   type Purchase,
@@ -114,7 +116,7 @@ function MethodEditor({
       </label>
       <div className={styles.qrEditor}>
         <span className={styles.qrLabel}>
-          <QrCode size={19} /> Código QR de pago
+          <QrCode size={19} /> QR de importe libre (opcional)
         </span>
         {draft.qrImageDataUrl && (
           <div className={styles.qrPreview}>
@@ -180,8 +182,8 @@ function MethodEditor({
           />
         </label>
         <small className={styles.qrHint}>
-          Carga el archivo original del QR. La llave y el QR solo se mostrarán
-          dentro del pago autenticado.
+          Usa aquí únicamente un QR que permita escribir cualquier valor. La
+          llave y el QR solo se mostrarán dentro del pago autenticado.
         </small>
         {qrError && (
           <p role="alert" className={shared.error}>
@@ -222,15 +224,117 @@ function MethodEditor({
         <AppButton
           type="submit"
           isLoading={save.isPending}
-          disabled={
-            readingQr ||
-            (draft.enabled && (!draft.account.trim() || !draft.qrImageDataUrl))
-          }
+          disabled={readingQr || (draft.enabled && !draft.account.trim())}
         >
           Guardar método
         </AppButton>
       </div>
     </form>
+  );
+}
+
+function PriceQrEditor({
+  methodId,
+  target,
+  title,
+  amount,
+  current,
+  onSaved,
+}: {
+  methodId: number;
+  target: string;
+  title: string;
+  amount: number;
+  current?: PriceQr;
+  onSaved: () => void;
+}) {
+  const [image, setImage] = useState<string>();
+  const [error, setError] = useState("");
+  const [reading, setReading] = useState(false);
+  const save = useMutation({
+    mutationFn: () =>
+      savePriceQr(methodId, { target, amount, imageDataUrl: image! }),
+    onSuccess: () => {
+      setImage(undefined);
+      onSaved();
+    },
+  });
+  const obsolete = current && current.amount !== amount;
+  const preview = image ?? current?.imageDataUrl;
+  return (
+    <div className={styles.editor}>
+      <h3>{title}</h3>
+      <strong>{formatMoney(amount)} COP</strong>
+      <small>
+        {obsolete
+          ? `QR anterior: ${formatMoney(current.amount)}. Carga uno nuevo.`
+          : current
+            ? "QR configurado"
+            : "Pendiente de configurar"}
+      </small>
+      {preview && (
+        <div className={styles.qrPreview}>
+          <img src={preview} alt={`QR de ${title}`} />
+        </div>
+      )}
+      <label className={shared.upload}>
+        <QrCode size={24} />
+        <strong>{preview ? "Cambiar QR" : "Cargar QR"}</strong>
+        <small>PNG, JPG o WEBP · máximo 2 MB</small>
+        <input
+          type="file"
+          accept="image/png,image/jpeg,image/webp"
+          aria-label={`Cargar QR de ${title}`}
+          disabled={reading || save.isPending}
+          onChange={(event) => {
+            const file = event.target.files?.[0];
+            event.target.value = "";
+            if (!file) return;
+            if (
+              !["image/png", "image/jpeg", "image/webp"].includes(file.type) ||
+              file.size > 2 * 1024 * 1024
+            ) {
+              setError("Selecciona una imagen PNG, JPG o WEBP de máximo 2 MB.");
+              return;
+            }
+            setError("");
+            setReading(true);
+            const reader = new FileReader();
+            reader.onload = () => {
+              setImage(String(reader.result));
+              setReading(false);
+            };
+            reader.onerror = () => {
+              setError("No pudimos leer el archivo.");
+              setReading(false);
+            };
+            reader.readAsDataURL(file);
+          }}
+        />
+      </label>
+      {error && (
+        <p role="alert" className={shared.error}>
+          {error}
+        </p>
+      )}
+      {save.isError && (
+        <p role="alert" className={shared.error}>
+          {getErrorMessage(save.error, "No pudimos guardar el QR.")}
+        </p>
+      )}
+      {save.isSuccess && (
+        <p role="status" className={styles.saved}>
+          QR actualizado.
+        </p>
+      )}
+      <AppButton
+        disabled={!image || reading}
+        isLoading={save.isPending}
+        onClick={() => save.mutate()}
+      >
+        Guardar QR
+      </AppButton>
+    </div>
   );
 }
 
@@ -611,6 +715,71 @@ export function PlatformCommercePanel({
             <p className={styles.empty}>Agrega tu primer método de pago.</p>
           )}
         </div>
+      </section>
+      <section className={page.card}>
+        <div className={styles.sectionHeading}>
+          <div>
+            <h2>
+              <QrCode size={21} /> QR por precio
+            </h2>
+            <p>
+              Sube un QR con el importe exacto de cada oferta. CashGo elige
+              automáticamente el precio vigente al iniciar el pago. Si cambias
+              un precio, actualiza su QR.
+            </p>
+            <p>
+              Cuando una oferta aún no tenga QR propio, se utilizará el QR de
+              importe libre del método, si está configurado.
+            </p>
+          </div>
+        </div>
+        {catalog.data?.methods.map((method) => {
+          const targets = [
+            ...catalog.data!.offers.flatMap((offer) => {
+              const title = offer.code === "BASIC" ? "Plan Básico" : "Plan Pro";
+              return [
+                {
+                  target: `${offer.code}:REGULAR`,
+                  title: `${title} · Precio habitual`,
+                  amount: offer.monthlyPrice,
+                },
+                {
+                  target: `${offer.code}:INTRO`,
+                  title: `${title} · Promoción (${offer.introductoryMonths} meses)`,
+                  amount: offer.introductoryPrice,
+                },
+              ];
+            }),
+            ...catalog.data!.packages.map((pack) => ({
+              target: `PACKAGE:${pack.id}`,
+              title: pack.name,
+              amount: pack.price,
+            })),
+          ];
+          return (
+            <div key={method.id}>
+              <h3>{method.name}</h3>
+              <div className={styles.grid}>
+                {targets.map(({ target, title, amount }) =>
+                  amount === null ? null : (
+                    <PriceQrEditor
+                      key={`${method.id}-${target}-${amount}`}
+                      methodId={method.id}
+                      target={target}
+                      title={title}
+                      amount={amount}
+                      current={catalog.data?.priceQrs.find(
+                        (qr) =>
+                          qr.methodId === method.id && qr.target === target,
+                      )}
+                      onSaved={refreshCatalog}
+                    />
+                  ),
+                )}
+              </div>
+            </div>
+          );
+        })}
       </section>
       <section className={page.card}>
         <div className={styles.sectionHeading}>

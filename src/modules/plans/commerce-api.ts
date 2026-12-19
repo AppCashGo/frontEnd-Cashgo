@@ -5,7 +5,10 @@ import {
   putJson,
 } from "@/shared/services/api-client";
 import { downloadBlobFile } from "@/shared/utils/download-blob-file";
-import type { PlanCode } from "@/modules/auth/hooks/use-business-plan";
+import type {
+  PlanCode,
+  PlanOffer,
+} from "@/modules/auth/hooks/use-business-plan";
 
 export type PaymentMethod = {
   id: number;
@@ -15,6 +18,13 @@ export type PaymentMethod = {
   instructions: string;
   qrImageDataUrl: string | null;
   enabled: boolean;
+};
+
+export type PriceQr = {
+  methodId: number;
+  target: string;
+  amount: number;
+  imageDataUrl: string;
 };
 
 export type PaymentMethodOption = Pick<PaymentMethod, "id" | "name">;
@@ -79,9 +89,12 @@ export type CommerceCatalog = {
 
 export const commerceCatalog = () => getJson<CommerceCatalog>("/auth/commerce");
 export const adminCommerceCatalog = () =>
-  getJson<{ methods: PaymentMethod[]; packages: InvoicePackage[] }>(
-    "/platform-admin/commerce/catalog",
-  );
+  getJson<{
+    methods: PaymentMethod[];
+    packages: InvoicePackage[];
+    offers: PlanOffer[];
+    priceQrs: PriceQr[];
+  }>("/platform-admin/commerce/catalog");
 export const adminPurchases = () =>
   getJson<{ pending: Purchase[]; recent: Purchase[] }>(
     "/platform-admin/commerce/purchases",
@@ -124,6 +137,13 @@ export function saveMethod(method: Omit<PaymentMethod, "id">, id?: number) {
         `/platform-admin/commerce/payment-methods/${id}`,
         method,
       );
+}
+
+export function savePriceQr(methodId: number, qr: Omit<PriceQr, "methodId">) {
+  return putJson<PriceQr, typeof qr>(
+    `/platform-admin/commerce/payment-methods/${methodId}/price-qr`,
+    qr,
+  );
 }
 
 export function savePackage(pack: Omit<InvoicePackage, "id">, id?: number) {
