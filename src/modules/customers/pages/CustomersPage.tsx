@@ -1310,7 +1310,7 @@ function CustomerPremiumModal({ onClose }: { onClose: () => void }) {
     >
       <div className={styles.premiumIntro}>
         <h2 id="customer-premium-title" className={styles.premiumTitle}>
-          Clientes premium, <span>control total en un solo lugar.</span>
+          Gestiona tus clientes <span>desde un solo lugar.</span>
         </h2>
         <p className={styles.premiumLead}>
           Registra deudas, envia recordatorios y manten todo bajo control.

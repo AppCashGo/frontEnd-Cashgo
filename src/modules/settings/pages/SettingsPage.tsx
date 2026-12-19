@@ -31,7 +31,7 @@ import {
 } from "@/modules/settings/types/settings";
 import { useAuthSessionStore } from "@/modules/auth/hooks/use-auth-session-store";
 import { useBusinessNavigationPreset } from "@/shared/hooks/use-business-navigation-preset";
-import { isAdminWorkspaceRole } from "@/shared/constants/user-roles";
+import { getUserRoleLabel, isAdminWorkspaceRole } from "@/shared/constants/user-roles";
 import { SurfaceCard } from "@/shared/components/ui/SurfaceCard";
 import { RetailPageLayout } from "@/shared/components/retail/RetailPageLayout";
 import { WorkspaceBusinessTitle } from "@/shared/components/retail/WorkspaceBusinessTitle";
@@ -409,7 +409,7 @@ export function SettingsPage() {
             <p className={styles.heroStatusLabel}>Sesión iniciada como</p>
             <p className={styles.heroStatusValue}>{currentUser.name}</p>
             <p className={styles.heroStatusHint}>
-              {currentUser.email} • {currentUser.role}
+              {currentUser.email} • {getUserRoleLabel(currentUser.role)}
             </p>
           </div>
 

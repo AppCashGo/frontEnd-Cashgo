@@ -95,5 +95,13 @@ export function analyzeProductPhoto(file: File, instructions: string) {
 }
 
 export function confirmAssistantAction(token: string) {
-  return postJson<ConfirmAssistantActionResponse, { token: string }>('/assistant/actions/confirm', { token })
+  return postJson<ConfirmAssistantActionResponse, { token: string }>('/assistant/actions/confirm', { token }, {
+    suppressWriteErrorNotification: true,
+  })
+}
+
+export function reviewExpiredAssistantPurchase(token: string) {
+  return postJson<AssistantChatResponse, { token: string }>('/assistant/actions/review-expired-purchase', { token }, {
+    suppressWriteErrorNotification: true,
+  })
 }

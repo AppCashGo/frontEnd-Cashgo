@@ -875,10 +875,12 @@ export function RetailInventoryWorkspace() {
         ? 'The two payments must cover the purchase total.'
         : 'Los dos pagos deben cubrir el total de la compra.'
       : null
+  const tracksPurchaseDueDate = purchaseFormState.status !== 'PAID'
+  const purchaseDueDate = tracksPurchaseDueDate ? purchaseFormState.dueDate : ''
   const hasInvalidPurchaseDueDate = Boolean(
-    purchaseFormState.dueDate &&
+    purchaseDueDate &&
     purchaseFormState.purchaseDate &&
-    purchaseFormState.dueDate < purchaseFormState.purchaseDate,
+    purchaseDueDate < purchaseFormState.purchaseDate,
   )
   const invalidPurchaseItemIndex = purchaseFormState.items.findIndex((item) => {
     const quantity = parsePositiveNumber(item.quantity)
@@ -1656,9 +1658,7 @@ export function RetailInventoryWorkspace() {
         }),
         status: purchaseFormState.status === 'PAID' ? 'PAID' : 'PENDING',
         purchaseDate: toExpenseRequestDate(purchaseFormState.purchaseDate),
-        dueDate: purchaseFormState.dueDate
-          ? toDateOnlyRequestDate(purchaseFormState.dueDate)
-          : undefined,
+        ...(purchaseDueDate ? { dueDate: toDateOnlyRequestDate(purchaseDueDate) } : {}),
         reason: normalizeOptionalText(purchaseFormState.reason),
       })
       playWorkspaceSound('purchase')
@@ -3784,7 +3784,7 @@ export function RetailInventoryWorkspace() {
               </label>
             ) : null}
 
-            {purchaseFormState.status !== 'PAID' ? (
+            {tracksPurchaseDueDate ? (
               <label className={styles.fieldGroup}>
                 <span className={styles.fieldLabel}>
                   {copy.purchaseDueDate}

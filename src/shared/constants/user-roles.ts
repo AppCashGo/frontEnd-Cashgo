@@ -34,6 +34,10 @@ export const userRoleLabels: Record<AppUserRole, string> = {
   STAFF: "Colaborador",
 };
 
+export function getUserRoleLabel(role: string) {
+  return userRoleLabels[role as AppUserRole] ?? role;
+}
+
 export function isAdminWorkspaceRole(role?: AppUserRole | null) {
   return (
     role !== undefined &&

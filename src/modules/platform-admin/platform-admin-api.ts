@@ -1,3 +1,4 @@
+import type { PlanCode, PlanOffer } from "@/modules/auth/hooks/use-business-plan";
 import { useQuery } from "@tanstack/react-query";
 import { useAuthSessionStore } from "@/modules/auth/hooks/use-auth-session-store";
 import type { Employee } from "@/modules/employees/types/employee";
@@ -17,6 +18,9 @@ export type PlanModule = keyof typeof planModules;
 
 export type CommercialSettings = {
   planName: string;
+  planCode?: PlanCode | "NONE" | null;
+  requestedPlanCode?: PlanCode | null;
+  monthlyInvoiceLimit?: number | null;
   status: "TRIAL" | "ACTIVE" | "SUSPENDED";
   maxUsers: number | null;
   validUntil: string | null;
@@ -28,12 +32,21 @@ export type PlatformBusiness = {
   id: number;
   businessName: string;
   businessCategory: string | null;
+  legalName?: string | null;
+  taxId?: string | null;
+  email?: string | null;
+  phone?: string | null;
+  address?: string | null;
+  city?: string | null;
+  logoUrl?: string | null;
+  updatedAt?: string;
+  memberships?: Array<{ user: { id: number; name: string; email: string } }>;
   setupProgress?: BusinessSetupProgress;
   _count: { memberships: number };
   platformSettings: (CommercialSettings & { managed: boolean }) | null;
   electronicBillingEnabled?: boolean;
   catalogWebsiteAiEnabled?: boolean;
-  ownerInvitations: Array<{ email: string; expiresAt: string; acceptedAt: string | null }>;
+  ownerInvitations: Array<{ email: string; expiresAt: string; acceptedAt: string | null; revokedAt?: string | null; transferFromUserId?: number | null; retainPreviousOwnerAccess?: boolean }>;
 };
 
 export type PlatformBusinessChange = {
@@ -65,6 +78,12 @@ export function usePlatformAccess(monitor = false) {
 export function listPlatformBusinesses() {
   return getJson<PlatformBusiness[]>("/platform-admin/businesses", {
     ...platformOptions(),
+  });
+}
+
+export function deletePlatformBusiness(businessId: number) {
+  return deleteJson<void>(`/platform-admin/businesses/${businessId}`, {
+    ...platformOptions(), suppressWriteErrorNotification: true,
   });
 }
 
@@ -116,9 +135,9 @@ export function listPlatformBusinessChanges(businessId: number) {
 }
 
 export function savePlatformBusiness(businessId: number, settings: CommercialSettings) {
-  const { planName, status, maxUsers, validUntil, revision, modules } = settings;
+  const { planName, planCode, status, maxUsers, validUntil, revision, modules } = settings;
   return putJson<NonNullable<PlatformBusiness["platformSettings"]>, CommercialSettings>(`/platform-admin/businesses/${businessId}`, {
-    planName, status, maxUsers, validUntil, revision, modules,
+    planName, ...(planCode ? { planCode } : {}), status, maxUsers, validUntil, revision, modules,
   }, {
     ...platformOptions(),
   });
@@ -147,6 +166,24 @@ export function createPlatformBusiness(input: CreatePlatformBusiness) {
 export function renewOwnerInvitation(businessId: number) {
   return postJson<InvitationDelivery, Record<string, never>>(`/platform-admin/businesses/${businessId}/owner-invitation`, {}, {
     ...platformOptions(),
+  });
+}
+
+export type OwnerTransferInput = {
+  previousOwnerUserId: number;
+  ownerEmail: string;
+  retainPreviousOwnerAccess: boolean;
+};
+
+export function transferPlatformOwner(businessId: number, input: OwnerTransferInput) {
+  return postJson<InvitationDelivery, OwnerTransferInput>(`/platform-admin/businesses/${businessId}/owner-transfer`, input, {
+    ...platformOptions(), suppressWriteErrorNotification: true,
+  });
+}
+
+export function cancelPlatformOwnerTransfer(businessId: number) {
+  return deleteJson<{ cancelled: boolean }>(`/platform-admin/businesses/${businessId}/owner-transfer`, {
+    ...platformOptions(), suppressWriteErrorNotification: true,
   });
 }
 
@@ -196,3 +233,9 @@ export function getDemoWhatsappReport(filters: DemoWhatsappFilters) {
   if (filters.source) params.set("source", filters.source);
   return getJson<DemoWhatsappReport>(`/platform-admin/demo-whatsapp/report?${params}`, platformOptions());
 }
+
+export type PlatformQuotaReport = { month: string; limit: number; used: number; externalUsage: number; allocated: number; remaining: number; rows: Array<{ businessId: number; businessName: string; planName: string; used: number; limit: number; remaining: number; allocated: number }> };
+export function getPlatformInvoiceQuota() { return getJson<PlatformQuotaReport>("/platform-admin/invoice-quota", platformOptions()); }
+export function saveExternalInvoiceUsage(externalUsage: number) { return putJson<PlatformQuotaReport, { externalUsage: number }>("/platform-admin/invoice-quota/external", { externalUsage }, platformOptions()); }
+export function getPlatformPlanOffers() { return getJson<PlanOffer[]>("/platform-admin/plans", platformOptions()); }
+export function savePlatformPlanOffer(offer: PlanOffer) { const { code, ...input } = offer; return putJson<PlanOffer, typeof input>(`/platform-admin/plans/${code}`, input, platformOptions()); }

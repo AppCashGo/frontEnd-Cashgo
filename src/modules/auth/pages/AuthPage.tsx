@@ -2,6 +2,8 @@ import { useEffect, useMemo, useState } from "react";
 import { ArrowRight, ChevronDown, CircleHelp, Volume2, VolumeX } from "lucide-react";
 import { Link, useSearchParams } from "react-router-dom";
 import { LoginForm } from "@/modules/auth/components/LoginForm";
+import { GoogleRegistration } from "@/modules/auth/components/GoogleRegistration";
+import { AppButton } from "@/shared/components/ui/AppButton";
 import { RegistrationWizard } from "@/modules/auth/components/RegistrationWizard";
 import devicesMotion from "@/shared/assets/animations/cashgo-devices.webp";
 import devicesStill from "@/shared/assets/animations/cashgo-devices-still.webp";
@@ -25,7 +27,7 @@ export function AuthPage() {
     useAppTranslation();
   const { data: translations = [], isLoading: isTranslationsLoading } =
     useTranslationsQuery();
-  const registrationEnabled = import.meta.env.VITE_PUBLIC_REGISTRATION_ENABLED === "true";
+  const registrationEnabled = import.meta.env.VITE_PUBLIC_REGISTRATION_ENABLED !== "false";
   const [searchParams] = useSearchParams();
   const initialMethod = searchParams.get("method") === "password" ? "password" : undefined;
   const requestedMode = searchParams.get("modo");
@@ -35,6 +37,7 @@ export function AuthPage() {
     return "landing";
   });
   const [registerStep, setRegisterStep] = useState(0);
+  const [registrationMethod, setRegistrationMethod] = useState<"email" | "google">("email");
   const { soundEnabled, toggleSound } = useWorkspaceSound();
 
   const activeTranslation = useMemo(() => {
@@ -304,13 +307,17 @@ export function AuthPage() {
           <section className={styles.registerContent}>
             {accessControls}
             <div className={styles.registerContentInner}>
-              <RegistrationWizard
+              <div style={{ display: "flex", gap: "0.5rem", marginBottom: "1rem" }}>
+                <AppButton variant={registrationMethod === "email" ? "primary" : "secondary"} onClick={() => { setRegistrationMethod("email"); setRegisterStep(0); }}>Correo electrónico</AppButton>
+                <AppButton variant={registrationMethod === "google" ? "primary" : "secondary"} onClick={() => { setRegistrationMethod("google"); setRegisterStep(0); }}>Google</AppButton>
+              </div>
+              {registrationMethod === "google" ? <GoogleRegistration translationId={activeTranslation?.id ?? null} onStepChange={setRegisterStep} /> : <RegistrationWizard
                 selectedTranslationId={activeTranslation?.id ?? null}
                 translations={translations}
                 onGoToLanding={() => setMode("landing")}
                 onGoToLogin={() => setMode("login")}
                 onStepChange={setRegisterStep}
-              />
+              />}
             </div>
           </section>
         </div>

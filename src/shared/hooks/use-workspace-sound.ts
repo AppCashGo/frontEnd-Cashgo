@@ -11,6 +11,7 @@ const chimes = {
   payment: { notes: [587.33, 880], step: 0.085, type: 'triangle', volume: 0.036 },
   purchase: { notes: [440, 587.33, 698.46], step: 0.068, type: 'sine', volume: 0.042 },
   cashClose: { notes: [659.25, 523.25, 392], step: 0.07, type: 'sine', volume: 0.045 },
+  notification: { notes: [659.25, 880, 1174.66], step: 0.095, type: 'sine', volume: 0.055 },
 } as const
 
 type Chime = keyof typeof chimes

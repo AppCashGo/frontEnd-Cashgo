@@ -15,6 +15,7 @@ import workspaceVisual from "@/shared/components/retail/WorkspaceVisual.module.c
 import { SearchableSelect } from "@/shared/components/ui/SearchableSelect";
 import { WorkspaceTabs } from "@/shared/components/ui/WorkspaceTabs";
 import { getErrorMessage } from "@/shared/utils/get-error-message";
+import { resolveApiAssetUrl } from "@/shared/services/api-client";
 import {
   listPlatformBusinessChanges,
   setElectronicBillingPermission,
@@ -22,9 +23,14 @@ import {
   listPlatformBusinessEmployees,
   removePlatformBusinessEmployee,
   listPlatformBusinesses,
+  getPlatformInvoiceQuota,
+  deletePlatformBusiness,
   createPlatformBusiness,
   planModules,
   renewOwnerInvitation,
+  transferPlatformOwner,
+  cancelPlatformOwnerTransfer,
+  type OwnerTransferInput,
   savePlatformBusiness,
   usePlatformAccess,
   type CommercialSettings,
@@ -35,6 +41,10 @@ import {
 import styles from "./PlatformAdminPage.module.css";
 import { PlatformSessions } from "./PlatformSecurityPanels";
 import { PlatformDemoWhatsappPanel } from "./PlatformDemoWhatsappPanel";
+import { PlatformPlansPanel } from "./PlatformPlansPanel";
+import { PlatformCommercePanel } from "./PlatformCommercePanel";
+import { usePlatformPurchases } from "./use-platform-purchases";
+import { planNames, type PlanCode } from "@/modules/auth/hooks/use-business-plan";
 import { PlatformAssistantUsagePanel } from "./PlatformAssistantUsagePanel";
 
 const statusLabels: Record<CommercialSettings["status"], string> = {
@@ -95,6 +105,35 @@ function BusinessActivation({ progress }: { progress: PlatformBusiness["setupPro
   );
 }
 
+function BusinessProfile({ business }: { business: PlatformBusiness }) {
+  const logo = resolveApiAssetUrl(business.logoUrl);
+  const owners = business.memberships ?? [];
+  const category = businessCategoryOptions.find((option) => option === business.businessCategory);
+  const fields = [
+    ["Nombre comercial", business.businessName],
+    ["Tipo de negocio", category ? appDictionary.es.categories[category] : business.businessCategory],
+    ["Nombre legal según el RUT", business.legalName],
+    ["NIT / documento", business.taxId],
+    ["Correo del negocio", business.email],
+    ["Teléfono del negocio", business.phone],
+    ["Ciudad", business.city],
+    ["Dirección", business.address],
+  ];
+  return <section className={styles.businessProfile} aria-labelledby="platform-current-profile">
+    <div className={styles.profileHeading}>
+      {logo ? <img className={styles.profileLogo} src={logo} alt="Logo del negocio" /> : <span className={styles.panelIcon}><Building2 aria-hidden="true" /></span>}
+      <div><h3 id="platform-current-profile">Datos actuales del negocio</h3><p>Información registrada por el negocio en CashGo.</p></div>
+      {business.updatedAt && <small className={styles.profileUpdated}>Actualizado {new Date(business.updatedAt).toLocaleDateString("es-CO")}</small>}
+    </div>
+    <dl className={styles.profileGrid}>{fields.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value || "Sin registrar"}</dd></div>)}</dl>
+    <div className={styles.profileOwners}>
+      <strong>{owners.length > 1 ? "Cuentas propietarias" : "Cuenta propietaria"}</strong>
+      {owners.length ? owners.map(({ user }) => <div key={user.id}><span>{user.name}</span><small>{user.email}</small></div>) : <span>Sin propietario vinculado</span>}
+      <small>El propietario es la cuenta con acceso de administrador del negocio; sus datos pueden diferir del titular fiscal.</small>
+    </div>
+  </section>;
+}
+
 function PlanModuleFields({ modules = [], onChange }: { modules?: PlanModule[]; onChange: (modules: PlanModule[]) => void }) {
   return (
     <fieldset className={styles.moduleFields}>
@@ -133,7 +172,7 @@ function CreateBusinessForm({ onCreated, onCancel }: {
   onCreated: (result: InvitationDelivery) => void;
   onCancel: () => void;
 }) {
-  const [modules, setModules] = useState<PlanModule[]>([]);
+  const [offerCode, setOfferCode] = useState<PlanCode>("BASIC");
   const create = useMutation({ mutationFn: createPlatformBusiness, onSuccess: onCreated });
 
   function submit(event: FormEvent<HTMLFormElement>) {
@@ -146,11 +185,11 @@ function CreateBusinessForm({ onCreated, onCancel }: {
       businessName: text("businessName"),
       businessCategory: text("businessCategory"),
       ownerEmail: text("ownerEmail"),
-      planName: text("planName"),
+      planName: planNames[offerCode],
+      planCode: offerCode,
       status: text("status") === "TRIAL" ? "TRIAL" : "ACTIVE",
       maxUsers: text("maxUsers") ? Number(text("maxUsers")) : null,
       validUntil: text("validUntil") || null,
-      modules,
     });
   }
 
@@ -166,7 +205,7 @@ function CreateBusinessForm({ onCreated, onCancel }: {
             </SearchableSelect>
           </label>
           <label>Correo del propietario<input type="email" name="ownerEmail" required maxLength={191} /></label>
-          <label>Plan comercial<input name="planName" required maxLength={80} placeholder="Ej. Inicial" /></label>
+          <label>Plan comercial<SearchableSelect value={offerCode} onChange={(event) => setOfferCode(event.target.value as PlanCode)}><option value="BASIC">Básico</option><option value="PRO">Pro</option></SearchableSelect></label>
           <label>Estado inicial
             <SearchableSelect aria-label="Estado inicial" name="status" defaultValue="ACTIVE">
               <option value="ACTIVE">Activo</option>
@@ -175,7 +214,6 @@ function CreateBusinessForm({ onCreated, onCancel }: {
           </label>
           <label>Cupo de usuarios<input type="number" name="maxUsers" min={1} max={100_000} placeholder="Sin límite" /></label>
           <label>Vigencia hasta<input type="date" name="validUntil" /></label>
-          <PlanModuleFields modules={modules} onChange={setModules} />
         </fieldset>
         <p className={styles.secondary}>El propietario ocupa un cupo. La invitación vence en 48 horas.</p>
         {create.isError ? <p role="alert" className={styles.error}>{getErrorMessage(create.error, "No fue posible crear la empresa.")}</p> : null}
@@ -249,10 +287,92 @@ function BusinessEmployees({ business, userId }: { business: PlatformBusiness; u
   );
 }
 
-function BusinessEditor({ business, userId }: { business: PlatformBusiness; userId: string }) {
+function OwnerTransfer({ business, userId }: { business: PlatformBusiness; userId: string }) {
+  const owners = business.memberships ?? [];
+  const invitation = business.ownerInvitations?.[0];
+  const transfer = invitation?.transferFromUserId ? invitation : undefined;
+  const pending = transfer && !transfer.acceptedAt && !transfer.revokedAt;
+  const [editing, setEditing] = useState(false);
+  const [previousId, setPreviousId] = useState<number>();
+  const [email, setEmail] = useState("");
+  const [retain, setRetain] = useState(true);
+  const selected = owners.find(({ user }) => user.id === previousId)?.user ?? owners[0]?.user;
+  const queryClient = useQueryClient();
+  const { confirm, confirmationDialog } = useConfirmDialog();
+  function refresh() {
+    void queryClient.invalidateQueries({ queryKey: ["platform-businesses", userId] });
+    void queryClient.invalidateQueries({ queryKey: ["platform-business-employees", userId, business.id] });
+  }
+  const send = useMutation({
+    mutationFn: (input: OwnerTransferInput) => transferPlatformOwner(business.id, input),
+    onSuccess: () => { setEditing(false); refresh(); },
+  });
+  const renew = useMutation({ mutationFn: () => renewOwnerInvitation(business.id), onSuccess: refresh });
+  const cancel = useMutation({ mutationFn: () => cancelPlatformOwnerTransfer(business.id), onSuccess: () => { send.reset(); renew.reset(); refresh(); } });
+  const busy = send.isPending || renew.isPending || cancel.isPending;
+  const error = send.error ?? renew.error ?? cancel.error;
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!selected || busy) return;
+    const target = email.trim().toLowerCase();
+    if (!await confirm({ title: "Cambiar propietario", description: `Se enviará una invitación a ${target}. Cuando la acepte, ${selected.name} ${retain ? "quedará como administrador" : "perderá el acceso a esta empresa"}.`, confirmLabel: "Enviar invitación" })) return;
+    renew.reset(); cancel.reset();
+    send.mutate({ previousOwnerUserId: selected.id, ownerEmail: target, retainPreviousOwnerAccess: retain });
+  }
+  if (!owners.length && !transfer) return null;
+  return (
+    <section className={styles.history}>
+      {confirmationDialog}
+      <h3><Users aria-hidden="true" /> Cambio de propietario</h3>
+      {pending ? <>
+        <p className={styles.notice}>Invitación pendiente para {transfer.email}. El propietario actual conserva su rol hasta que se acepte. {transfer.retainPreviousOwnerAccess ? "Después quedará como administrador." : "Después se retirará su acceso."}</p>
+        <p className={styles.secondary}>Vence {new Date(transfer.expiresAt).toLocaleString("es-CO")}</p>
+        <div className={styles.actions}>
+          <AppButton size="sm" variant="secondary" disabled={busy} onClick={() => { send.reset(); cancel.reset(); renew.mutate(); }}>Renovar invitación</AppButton>
+          <AppButton size="sm" variant="secondary" disabled={busy} onClick={async () => {
+            if (await confirm({ title: "Cancelar cambio de propietario", description: "Se invalidará la invitación y el propietario actual conservará su acceso.", confirmLabel: "Cancelar cambio" })) cancel.mutate();
+          }}>Cancelar cambio</AppButton>
+        </div>
+      </> : <>
+        {transfer?.acceptedAt ? <p className={styles.success}>Último cambio aceptado por {transfer.email}.</p> : null}
+        {transfer?.revokedAt ? <p className={styles.secondary}>La última solicitud fue cancelada.</p> : null}
+        {owners.length > 0 && !editing ? <AppButton size="sm" variant="secondary" disabled={busy} onClick={() => { setEmail(""); setRetain(true); send.reset(); renew.reset(); cancel.reset(); setEditing(true); }}>Cambiar propietario</AppButton> : null}
+        {editing && selected ? <form className={styles.form} onSubmit={(event) => void submit(event)}>
+          <fieldset className={styles.fields} disabled={busy}>
+            <label>Propietario actual
+              <SearchableSelect value={String(selected.id)} onChange={(event) => setPreviousId(Number(event.target.value))}>
+                {owners.map(({ user }) => <option key={user.id} value={user.id}>{user.name} · {user.email}</option>)}
+              </SearchableSelect>
+            </label>
+            <label>Correo del nuevo propietario
+              <input type="email" required value={email} onChange={(event) => setEmail(event.target.value)} placeholder="correo@ejemplo.com" />
+            </label>
+            <label>Acceso del propietario anterior
+              <SearchableSelect value={retain ? "retain" : "remove"} onChange={(event) => setRetain(event.target.value === "retain")}>
+                <option value="retain">Conservar como administrador</option>
+                <option value="remove">Retirar acceso de esta empresa</option>
+              </SearchableSelect>
+            </label>
+          </fieldset>
+          <p className={styles.notice}>El cambio se completa cuando el nuevo propietario acepta la invitación. Se conserva el historial del negocio.</p>
+          <div className={styles.actions}>
+            <AppButton size="sm" variant="secondary" disabled={busy} onClick={() => setEditing(false)}>Cancelar</AppButton>
+            <AppButton type="submit" size="sm" isLoading={send.isPending} disabled={email.trim().toLowerCase() === selected.email.toLowerCase()}>Enviar invitación</AppButton>
+          </div>
+        </form> : null}
+      </>}
+      {error ? <p className={styles.error} role="alert">{getErrorMessage(error, "No fue posible procesar el cambio de propietario.")}</p> : null}
+      {pending && (renew.data ?? send.data) ? <InvitationResult key={(renew.data ?? send.data)!.path} invitation={(renew.data ?? send.data)!} /> : null}
+    </section>
+  );
+}
+
+function BusinessEditor({ business, userId, onDeleted }: { business: PlatformBusiness; userId: string; onDeleted: (businessId: number) => void }) {
   const queryClient = useQueryClient();
   const businessesKey = ["platform-businesses", userId];
   const changesKey = ["platform-business-changes", userId, business.id];
+  const quota = useQuery({ queryKey: ["platform-invoice-quota", userId], queryFn: getPlatformInvoiceQuota });
+  const businessQuota = quota.data?.rows.find((row) => row.businessId === business.id);
   const [draft, setDraft] = useState<CommercialSettings>(business.platformSettings ?? emptySettings);
   const websiteAi = useMutation({
     mutationFn: (enabled: boolean) => setWebsiteAiPermission(business.id, enabled),
@@ -280,6 +400,10 @@ function BusinessEditor({ business, userId }: { business: PlatformBusiness; user
     mutationFn: () => renewOwnerInvitation(business.id),
     onSuccess: () => void queryClient.invalidateQueries({ queryKey: businessesKey }),
   });
+  const removal = useMutation({
+    mutationFn: () => deletePlatformBusiness(business.id),
+    onSuccess: () => onDeleted(business.id),
+  });
   const changes = useQuery({
     queryKey: changesKey,
     queryFn: () => listPlatformBusinessChanges(business.id),
@@ -292,6 +416,7 @@ function BusinessEditor({ business, userId }: { business: PlatformBusiness; user
         list?.map((item) => item.id === business.id ? { ...item, platformSettings: settings } : item),
       );
       void queryClient.invalidateQueries({ queryKey: changesKey });
+      void queryClient.invalidateQueries({ queryKey: ["platform-invoice-quota", userId] });
     },
   });
 
@@ -335,13 +460,37 @@ function BusinessEditor({ business, userId }: { business: PlatformBusiness; user
           <p className={styles.secondary}>Empresa #{business.id} · {business._count.memberships} usuarios vinculados</p>
         </div>
       </div>
+      <BusinessProfile business={business} />
       <BusinessActivation progress={business.setupProgress} />
+      {business.platformSettings?.requestedPlanCode ? <div className={styles.notice}>
+        <p>Solicitud del propietario: plan {planNames[business.platformSettings.requestedPlanCode]}. Prepara la vigencia y guarda para activarlo.</p>
+        <AppButton size="sm" variant="secondary" onClick={() => {
+          const requested = business.platformSettings?.requestedPlanCode;
+          if (!requested) return;
+          const today = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Bogota", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
+          const currentExpiry = business.platformSettings?.validUntil;
+          const base = requested === business.platformSettings?.planCode && currentExpiry && currentExpiry > today ? currentExpiry : today;
+          const [year, month, day] = base.split("-").map(Number);
+          const next = new Date(Date.UTC(year, month, 1));
+          next.setUTCDate(Math.min(day, new Date(Date.UTC(next.getUTCFullYear(), next.getUTCMonth() + 1, 0)).getUTCDate()));
+          setDraft((current) => ({ ...current, planCode: requested, planName: planNames[requested], status: "ACTIVE", validUntil: next.toISOString().slice(0, 10), maxUsers: requested === current.planCode ? current.maxUsers : null }));
+        }}>Preparar {business.platformSettings.planCode === business.platformSettings.requestedPlanCode ? "renovación" : "activación"}</AppButton>
+      </div> : null}
+      {businessQuota ? <p className={styles.notice}>Facturación mensual · {businessQuota.used} de {businessQuota.limit} utilizadas · {businessQuota.remaining} disponibles.</p> : null}
       <form className={styles.form} onSubmit={(event) => void submit(event)}>
         <fieldset disabled={save.isPending} className={styles.fields}>
           <label>
             Plan comercial
-            <input required maxLength={80} value={draft.planName} onChange={(event) => updateDraft("planName", event.target.value)} placeholder="Ej. Inicial" />
+            <SearchableSelect value={draft.planCode ?? "legacy"} onChange={(event) => {
+              const code = event.target.value as PlanCode | "NONE" | "legacy";
+              if (code !== "legacy") setDraft((current) => ({ ...current, planCode: code, planName: planNames[code], status: "ACTIVE", validUntil: code === current.planCode ? current.validUntil : null, maxUsers: code === "NONE" ? 1 : null }));
+              else setDraft((current) => ({ ...current, planCode: null, planName: business.platformSettings?.planName ?? "Anterior" }));
+            }}>
+              {!business.platformSettings?.planCode ? <option value="legacy">Plan anterior / personalizado</option> : null}
+              <option value="NONE">Sin plan</option><option value="BASIC">Básico</option><option value="PRO">Pro</option>
+            </SearchableSelect>
           </label>
+          {!draft.planCode ? <label>Nombre del plan anterior<input required maxLength={80} value={draft.planName} onChange={(event) => updateDraft("planName", event.target.value)} /></label> : null}
           <label>
             Estado comercial
             <SearchableSelect aria-label="Estado comercial" value={draft.status} onChange={(event) => updateDraft("status", event.target.value as CommercialSettings["status"])}>
@@ -356,7 +505,7 @@ function BusinessEditor({ business, userId }: { business: PlatformBusiness; user
             Vigencia hasta
             <input type="date" value={draft.validUntil ?? ""} onChange={(event) => updateDraft("validUntil", event.target.value || null)} />
           </label>
-          {managed ? <PlanModuleFields modules={draft.modules} onChange={(modules) => updateDraft("modules", modules)} /> : null}
+          {managed && !draft.planCode ? <PlanModuleFields modules={draft.modules} onChange={(modules) => updateDraft("modules", modules)} /> : null}
         </fieldset>
         <p className={styles.notice}>{managed
           ? "El servidor aplica el estado, la vigencia, los módulos y el cupo. Si reduces el cupo, los usuarios actuales conservan su acceso."
@@ -412,9 +561,9 @@ function BusinessEditor({ business, userId }: { business: PlatformBusiness; user
         </label>
         {websiteAi.isError ? <p className={styles.error} role="alert">{getErrorMessage(websiteAi.error, "No pudimos actualizar el permiso.")}</p> : null}
       </div>
-      {ownerInvitation ? (
+      {ownerInvitation && !ownerInvitation.transferFromUserId ? (
         <div className={styles.history}>
-          <h3>Invitación al propietario</h3>
+          <h3>Invitación original al propietario</h3>
           <p className={styles.secondary}>{ownerInvitation.email} · {ownerInvitation.acceptedAt
             ? "Aceptada"
             : `Vence ${new Date(ownerInvitation.expiresAt).toLocaleString("es-CO")}`}</p>
@@ -426,6 +575,7 @@ function BusinessEditor({ business, userId }: { business: PlatformBusiness; user
         </div>
       ) : null}
 
+      <OwnerTransfer business={business} userId={userId} />
       <BusinessEmployees business={business} userId={userId} />
 
       <div className={styles.history}>
@@ -444,6 +594,16 @@ function BusinessEditor({ business, userId }: { business: PlatformBusiness; user
           </ul>
         ) : <p className={styles.secondary}>Todavía no hay cambios registrados.</p>}
       </div>
+      <section className={styles.history}>
+        <h3><Trash2 aria-hidden="true" /> Eliminar empresa</h3>
+        <p className={styles.secondary}>Elimina definitivamente la empresa de CashGo, incluyendo sus productos, ventas, facturas, inventario y configuración.</p>
+        {removal.isError ? <p className={styles.error} role="alert">{getErrorMessage(removal.error, "No fue posible eliminar la empresa.")}</p> : null}
+        <div className={styles.actions}>
+          <AppButton size="sm" variant="danger" startIcon={<Trash2 aria-hidden="true" />} isLoading={removal.isPending} onClick={async () => {
+            if (await confirm({ title: `Eliminar ${business.businessName}`, description: `Se eliminará de CashGo la empresa #${business.id} y sus datos operativos de forma definitiva. Los usuarios conservarán sus cuentas y el acceso a sus otras empresas. Esta acción no se puede deshacer.`, confirmLabel: "Eliminar definitivamente", tone: "danger" })) removal.mutate();
+          }}>Eliminar empresa</AppButton>
+        </div>
+      </section>
     </section>
   );
 }
@@ -458,7 +618,7 @@ export function PlatformAdminPage() {
     if (!session) {
       queryClient.removeQueries({
         predicate: ({ queryKey }) => typeof queryKey[0] === "string" &&
-          /^platform-(?:business|assistant|sessions|demo-whatsapp)/.test(queryKey[0]),
+          /^platform-(?:business|assistant|sessions|demo-whatsapp|commerce)/.test(queryKey[0]),
       });
       return;
     }
@@ -468,8 +628,9 @@ export function PlatformAdminPage() {
   }, [session, queryClient, refetchAccess]);
   const [params, setParams] = useSearchParams();
   const requestedTab = params.get("tab");
-  const tab = requestedTab === "ai-usage" || requestedTab === "demo-whatsapp" ? requestedTab : "businesses";
+  const tab = requestedTab === "ai-usage" || requestedTab === "demo-whatsapp" || requestedTab === "plans" || requestedTab === "commerce" ? requestedTab : "businesses";
   const userId = useAuthSessionStore((state) => state.user?.id ?? "");
+  const purchases = usePlatformPurchases(userId, Boolean(session));
   const [search, setSearch] = useState("");
   const detailRef = useRef<HTMLElement>(null);
   function revealMobileDetail() {
@@ -482,6 +643,7 @@ export function PlatformAdminPage() {
   const [businessId, setBusinessId] = useState<number>();
   const [creating, setCreating] = useState(false);
   const [invitation, setInvitation] = useState<InvitationDelivery>();
+  const [deletedBusiness, setDeletedBusiness] = useState<string>();
   const businesses = useQuery({
     queryKey: ["platform-businesses", userId],
     queryFn: listPlatformBusinesses,
@@ -490,7 +652,7 @@ export function PlatformAdminPage() {
   });
   const query = search.trim().toLocaleLowerCase("es-CO");
   const visibleBusinesses = businesses.data
-    ?.filter((business) => !query || business.businessName.toLocaleLowerCase("es-CO").includes(query) || String(business.id) === query)
+    ?.filter((business) => !query || [business.businessName, business.legalName, business.taxId, business.email, ...((business.memberships ?? []).map(({ user }) => `${user.name} ${user.email}`))].some((value) => value?.toLocaleLowerCase("es-CO").includes(query)) || String(business.id) === query)
     .map((business) => ({
       business,
       pending: business.setupProgress ? getActivationPendingSteps(business.setupProgress) : null,
@@ -499,6 +661,25 @@ export function PlatformAdminPage() {
       pending !== null && (activationFilter === "pending" ? pending.length > 0 : pending.length === 0)
     ));
   const selected = businesses.data?.find((business) => business.id === businessId);
+
+  function handleBusinessDeleted(deletedId: number) {
+    const name = businesses.data?.find((business) => business.id === deletedId)?.businessName;
+    setDeletedBusiness(name ?? `Empresa #${deletedId}`);
+    setBusinessId((current) => current === deletedId ? undefined : current);
+    queryClient.setQueryData<PlatformBusiness[]>(["platform-businesses", userId], (list) => list?.filter((business) => business.id !== deletedId));
+    queryClient.removeQueries({ queryKey: ["platform-business-employees", userId, deletedId] });
+    queryClient.removeQueries({ queryKey: ["platform-business-changes", userId, deletedId] });
+    const session = useAuthSessionStore.getState();
+    if (session.user && session.accessToken && session.user.businesses.some((business) => business.id === String(deletedId))) {
+      const remaining = session.user.businesses.filter((business) => business.id !== String(deletedId));
+      if (!remaining.length) session.clearSession();
+      else {
+        session.setSession({ accessToken: session.accessToken, user: { ...session.user, businesses: remaining } });
+        if (session.user.businessId === String(deletedId)) session.setActiveBusiness(remaining[0].id);
+      }
+    }
+    void queryClient.invalidateQueries({ queryKey: ["platform-businesses", userId] });
+  }
 
   if (access.isLoading || (tab === "businesses" && session && businesses.isLoading)) {
     return <PageLoadingState title={access.isLoading ? "Verificando acceso…" : "Cargando empresas…"} />;
@@ -542,6 +723,8 @@ export function PlatformAdminPage() {
             className={styles.adminTabs} tabClassName={styles.adminTab}
             tabs={[
               { value: "businesses", label: "Empresas", icon: <Building2 aria-hidden="true" /> },
+              { value: "plans", label: "Planes y facturas", icon: <ReceiptText aria-hidden="true" /> },
+              { value: "commerce", label: `Pagos y paquetes${purchases.data?.pending.length ? ` (${purchases.data.pending.length})` : ""}`, icon: <ReceiptText aria-hidden="true" /> },
               { value: "ai-usage", label: "Consumo de IA", icon: <Activity aria-hidden="true" /> },
               { value: "demo-whatsapp", label: "Solicitudes de demo", icon: <MessageCircle aria-hidden="true" /> },
             ]}
@@ -553,7 +736,7 @@ export function PlatformAdminPage() {
             })}
           />
           <div id="platform-view-panel" role="tabpanel" aria-labelledby={`platform-view-${tab}`}>
-            {tab === "ai-usage" ? <PlatformAssistantUsagePanel key={userId} userId={userId} />
+            {tab === "commerce" ? <PlatformCommercePanel key={userId} userId={userId} purchases={purchases} /> : tab === "plans" ? <PlatformPlansPanel key={userId} userId={userId} /> : tab === "ai-usage" ? <PlatformAssistantUsagePanel key={userId} userId={userId} />
               : tab === "demo-whatsapp" ? <PlatformDemoWhatsappPanel key={session.id} sessionId={session.id} />
               : (
         <div className={styles.workspace}>
@@ -563,12 +746,15 @@ export function PlatformAdminPage() {
               <h2 id="platform-companies-heading">Empresas</h2>
             </div>
             <div className={styles.companyActions}>
-              <AppButton disabled={businesses.isFetching} size="sm" variant="secondary" startIcon={<RefreshCw aria-hidden="true" />} onClick={() => void businesses.refetch()}>Actualizar</AppButton>
+              <AppButton disabled={businesses.isFetching} size="sm" variant="secondary" startIcon={<RefreshCw aria-hidden="true" />} onClick={() => {
+                void businesses.refetch();
+                if (businessId) void queryClient.invalidateQueries({ queryKey: ["platform-business-employees", userId, businessId] });
+              }}>Actualizar</AppButton>
               <AppButton startIcon={<Plus aria-hidden="true" />} onClick={() => { setCreating(true); setInvitation(undefined); revealMobileDetail(); }}>Nueva empresa</AppButton>
             </div>
             <label className={styles.search}>
               <Search aria-hidden="true" />
-              <input type="search" aria-label="Buscar empresa" placeholder="Buscar por nombre o ID" value={search} onChange={(event) => setSearch(event.target.value)} />
+              <input type="search" aria-label="Buscar empresa" placeholder="Buscar nombre, NIT o propietario" value={search} onChange={(event) => setSearch(event.target.value)} />
             </label>
             <div className={styles.activationFilters} role="group" aria-label="Filtrar por activación">
               {activationFilters.map(({ value, label }) => (
@@ -585,7 +771,7 @@ export function PlatformAdminPage() {
                       <Building2 aria-hidden="true" />
                       <span>
                         <strong>{business.businessName}</strong>
-                        <small>{business.platformSettings?.planName ?? "Sin ficha comercial"}</small>
+                        <small>{business.platformSettings?.planName ?? "Sin ficha comercial"}{business.platformSettings?.requestedPlanCode ? ` · Solicita ${planNames[business.platformSettings.requestedPlanCode]}` : ""}</small>
                         <small className={styles.activationSummary} data-complete={pending?.length === 0 || undefined}>
                           {pending ? formatActivationProgress(pending) : "Sin información de activación"}
                         </small>
@@ -597,6 +783,7 @@ export function PlatformAdminPage() {
             ) : <p className={styles.secondary} role="status">{query || activationFilter !== "all" ? "Ninguna empresa coincide con los filtros." : "No hay empresas para mostrar."}</p>}
           </section>
           <section aria-label="Ficha comercial de la empresa" className={styles.detail} ref={detailRef} tabIndex={-1}>
+          {deletedBusiness ? <p className={styles.success} role="status">{deletedBusiness} se eliminó correctamente.</p> : null}
           {invitation ? <InvitationResult key={invitation.path} invitation={invitation} /> : null}
           {creating ? <CreateBusinessForm onCancel={() => setCreating(false)} onCreated={(result) => {
             setCreating(false);
@@ -605,7 +792,7 @@ export function PlatformAdminPage() {
             setBusinessId(result.businessId);
             setInvitation(result);
             void businesses.refetch();
-          }} /> : selected ? <BusinessEditor key={`${userId}:${selected.id}`} business={selected} userId={userId} /> : (
+          }} /> : selected ? <BusinessEditor key={`${userId}:${selected.id}`} business={selected} userId={userId} onDeleted={handleBusinessDeleted} /> : (
             <section className={styles.card}><h2>Ficha comercial</h2><p className={styles.secondary}>Selecciona una empresa para consultar o editar su ficha.</p></section>
           )}
           </section>

@@ -173,7 +173,7 @@ const inventoryCopy = {
     variantsTitle: 'Producto con variantes',
     measuresTitle: 'Producto con medidas',
     variantsSectionTitle: 'Variantes',
-    variantsPremiumBadge: 'Funcionalidad premium',
+    variantsPremiumBadge: 'Variantes avanzadas',
     variantsHint:
       'Puedes agregar variantes de talla, tamaño, color, entre otros.',
     addVariant: 'Agregar variante',
@@ -376,7 +376,7 @@ const inventoryCopy = {
     variantsTitle: 'Product with variants',
     measuresTitle: 'Product with measures',
     variantsSectionTitle: 'Variants',
-    variantsPremiumBadge: 'Premium feature',
+    variantsPremiumBadge: 'Advanced variants',
     variantsHint:
       'You can add size, flavor, color and other variants for this product.',
     addVariant: 'Add variant',

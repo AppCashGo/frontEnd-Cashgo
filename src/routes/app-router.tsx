@@ -8,6 +8,7 @@ import {
 } from "@/routes/guards/ModuleAccessRoute";
 import { routeSegments, routePaths } from "@/routes/route-paths";
 import { MainLayout } from "@/shared/components/layout/MainLayout";
+import { PlansPage } from "@/modules/plans/PlansPage";
 import { NotFoundPage } from "@/shared/components/states/NotFoundPage";
 import { PageLoadingState } from "@/shared/components/states/PageLoadingState";
 import { RouteErrorBoundary } from "@/shared/components/states/RouteErrorBoundary";
@@ -175,6 +176,10 @@ export const appRouter = createBrowserRouter([
     element: <ProtectedRoute />,
     errorElement: <RouteErrorBoundary />,
     children: [
+      {
+        path: routePaths.plans,
+        element: <PlansPage />,
+      },
       {
         path: routePaths.platformAdmin,
         element: withRouteSuspense(

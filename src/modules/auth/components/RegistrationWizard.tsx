@@ -1,3 +1,4 @@
+import { BusinessLocationFields } from "./BusinessLocationFields";
 import { Mail } from "lucide-react";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useEffect, useMemo, useRef, useState, type ClipboardEvent, type KeyboardEvent } from "react";
@@ -28,6 +29,7 @@ type RegistrationWizardProps = {
 };
 
 type RegistrationSession = {
+  developmentCode?: string;
   registrationToken: string;
   email: string;
   expiresInSeconds: number;
@@ -206,10 +208,11 @@ export function RegistrationWizard({
         fullNameRequired: wizardCopy.validation.fullNameRequired,
         businessNameRequired: wizardCopy.validation.businessNameRequired,
         categoryRequired: wizardCopy.validation.categoryRequired,
+        locationRequired: languageCode === "en" ? "Select a department and municipality." : "Selecciona el departamento y municipio.",
         phoneInvalid: wizardCopy.validation.phoneInvalid,
         passwordMinLength: wizardCopy.validation.passwordMinLength,
       }),
-    [wizardCopy.validation],
+    [wizardCopy.validation, languageCode],
   );
 
   const startForm = useForm<RegisterStartValues>({
@@ -229,6 +232,7 @@ export function RegistrationWizard({
       businessCategory: undefined,
       sellerCode: "",
       businessPhone: "",
+      city: "",
       password: "",
     },
   });
@@ -277,6 +281,7 @@ export function RegistrationWizard({
         registrationToken: response.registrationToken,
         email: values.email,
         expiresInSeconds: response.expiresInSeconds,
+        developmentCode: import.meta.env.DEV ? response.developmentCode : undefined,
       });
       setOtpValues(["", "", "", "", "", ""]);
       setCurrentStep(1);
@@ -315,6 +320,7 @@ export function RegistrationWizard({
         registrationToken: registrationSession.registrationToken,
         fullName: values.fullName,
         ...(values.businessPhone ? { businessPhone: values.businessPhone } : {}),
+        city: values.city,
         password: values.password,
         businessName: values.businessName,
         businessCategory: values.businessCategory,
@@ -458,7 +464,9 @@ export function RegistrationWizard({
                 {dictionary.auth.register.verification.title}
               </h2>
               <p className={styles.description}>
-                {wizardCopy.verificationPrefix}{" "}
+                {registrationSession.developmentCode
+                  ? "Verifica tu registro de prueba para"
+                  : wizardCopy.verificationPrefix}{" "}
                 <strong>{registrationSession.email}</strong>
                 <button
                   className={styles.inlineLink}
@@ -476,7 +484,9 @@ export function RegistrationWizard({
 
           <div className={styles.infoBanner}>
             <span className={styles.infoIcon}>i</span>
-            <span>{wizardCopy.verificationInfo}</span>
+            <span>{registrationSession.developmentCode ? (
+              <>Código de prueba local: <strong>{registrationSession.developmentCode}</strong>. Ingresa estos seis dígitos para continuar.</>
+            ) : wizardCopy.verificationInfo}</span>
           </div>
 
           <div className={styles.otpGrid}>
@@ -620,6 +630,12 @@ export function RegistrationWizard({
               />
             </label>
 
+            <BusinessLocationFields
+              value={completeForm.watch("city")}
+              onChange={(value) => completeForm.setValue("city", value, { shouldValidate: true, shouldDirty: true })}
+              error={completeForm.formState.errors.city?.message}
+              language={languageCode}
+            />
             <div className={styles.accessFields}>
               <label className={styles.field}>
                 <span className={styles.label}>
@@ -680,8 +696,8 @@ export function RegistrationWizard({
         isOpen={isCategoryModalOpen}
         requireConfirmation
         selectedCategory={selectedBusinessCategory}
-        showDescription={false}
-        showSearch={false}
+        showDescription
+        showSearch
         variant="auth"
         onClose={() => setCategoryModalOpen(false)}
         onSelectCategory={(category) => {

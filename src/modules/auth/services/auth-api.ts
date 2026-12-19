@@ -72,6 +72,7 @@ export function startRegistration(payload: RegisterStartPayload) {
   return postJson<RegisterStartResponse, RegisterStartPayload>(
     "/auth/register/start",
     payload,
+    signInRequestOptions,
   );
 }
 
@@ -79,6 +80,7 @@ export function verifyRegistration(payload: RegisterVerifyPayload) {
   return postJson<RegisterVerifyResponse, RegisterVerifyPayload>(
     "/auth/register/verify",
     payload,
+    signInRequestOptions,
   );
 }
 
@@ -86,6 +88,7 @@ export function completeRegistration(payload: RegisterCompletePayload) {
   return postJson<LoginResponse, RegisterCompletePayload>(
     "/auth/register/complete",
     payload,
+    signInRequestOptions,
   );
 }
 
@@ -104,3 +107,6 @@ export function requestPasswordReset(email: string) {
 export function completePasswordReset(input: { token: string; password: string }) {
   return postJson<void, typeof input>("/auth/password-reset/complete", input, signInRequestOptions);
 }
+
+export type GoogleRegistrationInput = { credential: string; acceptedTerms: boolean; translationId: string; fullName: string; businessName: string; businessCategory: string; city: string };
+export function registerWithGoogle(input: GoogleRegistrationInput) { return postJson<LoginResponse, GoogleRegistrationInput>("/auth/register/google", input, signInRequestOptions); }

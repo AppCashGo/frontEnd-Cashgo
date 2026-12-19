@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { ChevronRight, Store } from "lucide-react";
 import { AppearanceControls } from "@/shared/appearance/AppearanceControls";
 import { AppIcon } from "@/shared/components/icons/AppIcon";
@@ -5,7 +6,7 @@ import { useAppUiStore } from "@/shared/hooks/use-app-ui-store";
 import { useAppTranslation } from "@/shared/i18n/use-app-translation";
 import styles from "./Header.module.css";
 
-export function Header({ businessName, currentPage }: { businessName?: string | null; currentPage?: string }) {
+export function Header({ businessName, currentPage, notifications }: { businessName?: string | null; currentPage?: string; notifications?: ReactNode }) {
   const { dictionary } = useAppTranslation();
   const {
     isMobileSidebarOpen,
@@ -54,6 +55,7 @@ export function Header({ businessName, currentPage }: { businessName?: string | 
         {businessName && currentPage && <ChevronRight aria-hidden="true" className={styles.separator} />}
         {currentPage && <strong className={styles.currentPage}>{currentPage}</strong>}
       </div>
+      {notifications}
       <AppearanceControls />
     </header>
   );

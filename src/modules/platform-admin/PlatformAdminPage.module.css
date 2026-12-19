@@ -397,6 +397,29 @@
 
 .history li span { color: #516078; }
 
+.businessProfile {
+  display: grid;
+  gap: 1rem;
+  padding: 1rem;
+  min-width: 0;
+  border: 1px solid var(--ui-border);
+  border-radius: 0.9rem;
+  background: var(--ui-surface);
+}
+
+.profileHeading { display: flex; align-items: center; gap: 0.7rem; flex-wrap: wrap; }
+.profileHeading h3 { margin: 0; color: var(--ui-text); font-size: 0.95rem; font-weight: 750; }
+.profileHeading p, .profileUpdated { margin: 0.2rem 0 0; color: var(--ui-text-secondary); font-size: 0.77rem; }
+.profileUpdated { margin-left: auto; }
+.profileLogo { width: 2.65rem; height: 2.65rem; border: 1px solid var(--ui-border); border-radius: 0.65rem; object-fit: contain; background: white; flex-shrink: 0; }
+.profileGrid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr)); gap: 0.7rem 1.1rem; margin: 0; }
+.profileGrid > div { min-width: 0; }
+.profileGrid dt { color: var(--ui-text-secondary); font-size: 0.75rem; }
+.profileGrid dd { margin: 0.3rem 0 0; color: var(--ui-text); font-size: 0.86rem; font-weight: 650; overflow-wrap: anywhere; }
+.profileOwners { display: grid; gap: 0.35rem; padding-top: 0.8rem; border-top: 1px solid var(--ui-border-subtle); color: var(--ui-text); font-size: 0.85rem; }
+.profileOwners > div { display: flex; flex-wrap: wrap; gap: 0.3rem 0.6rem; align-items: baseline; overflow-wrap: anywhere; }
+.profileOwners small { color: var(--ui-text-secondary); font-size: 0.75rem; overflow-wrap: anywhere; }
+
 @media (max-width: 740px) {
   .workspace { grid-template-columns: minmax(0, 1fr); }
   .companies { max-height: 17rem; }

@@ -76,6 +76,7 @@ export type RegisterStartPayload = {
 export type RegisterStartResponse = {
   registrationToken: string;
   expiresInSeconds: number;
+  developmentCode?: string;
 };
 
 export type RegisterVerifyPayload = {
@@ -91,6 +92,7 @@ export type RegisterCompletePayload = {
   registrationToken: string;
   fullName: string;
   businessPhone?: string;
+  city?: string;
   password: string;
   businessName: string;
   businessCategory: string;

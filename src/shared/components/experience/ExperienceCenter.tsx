@@ -1,8 +1,6 @@
 import { useAuthSessionStore } from '@/modules/auth/hooks/use-auth-session-store'
-import { canManageCustomerRecords, isTeamManagementRole } from '@/shared/constants/user-roles'
+import { isTeamManagementRole } from '@/shared/constants/user-roles'
 import {
-  ArrowRight,
-  Bell,
   Bot,
   Camera,
   Check,
@@ -24,46 +22,34 @@ import {
   ShoppingCart,
   Square,
   Trash2,
-  TriangleAlert,
   Truck,
   UserCog,
-  UserRoundPlus,
   X,
 } from 'lucide-react'
 import { useQueryClient } from '@tanstack/react-query'
-import { type ChangeEvent, type FormEvent, useEffect, useId, useMemo, useRef, useState } from 'react'
+import { type ChangeEvent, type FormEvent, useEffect, useId, useRef, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
-import { useDashboardSummaryQuery } from '@/modules/dashboard/hooks/use-dashboard-summary-query'
 import { resolveProductImageUrl } from '@/modules/products/utils/resolve-product-image-url'
 import { routePaths } from '@/routes/route-paths'
 import { AppDrawer } from '@/shared/components/ui/AppDrawer'
 import { AppButton } from '@/shared/components/ui/AppButton'
-import { getApiErrorMessage } from '@/shared/services/api-client'
+import { getApiErrorMessage, normalizeApiError } from '@/shared/services/api-client'
 import { joinClassNames } from '@/shared/utils/join-class-names'
 import { formatCurrency } from '@/shared/utils/format-currency'
-import { confirmAssistantAction, analyzeProductPhoto, analyzePurchaseInvoice, sendAssistantMessage, type AssistantProductPreview, type AssistantPendingAction } from './assistant-api'
+import { confirmAssistantAction, analyzeProductPhoto, analyzePurchaseInvoice, reviewExpiredAssistantPurchase, sendAssistantMessage, type AssistantProductPreview, type AssistantPendingAction } from './assistant-api'
 import styles from './ExperienceCenter.module.css'
 import { assistantRecordingSeconds, useAssistantAudio } from './use-assistant-audio'
 
-type CenterView = 'activity' | 'assistant' | null
+type CenterView = 'assistant' | null
 const maxAssistantMessageLength = 1500
-
-type ActivityItem = {
-  actionLabel: string
-  description: string
-  icon: React.ReactNode
-  id: string
-  path: string
-  title: string
-  tone: 'danger' | 'info' | 'success' | 'warning'
-}
 
 type AssistantMessage = {
   id: string
   role: 'assistant' | 'user'
   text: string
   action?: AssistantPendingAction & {
-    status: 'cancelled' | 'completed' | 'executing' | 'pending'
+    status: 'cancelled' | 'completed' | 'executing' | 'pending' | 'review' | 'reviewing' | 'unavailable'
+    error?: string
   }
   products?: AssistantProductPreview[]
   attachment?: {
@@ -86,13 +72,15 @@ function ProductPreviewList({ products, mode = 'sale' }: { products: AssistantPr
     <div className={styles.productPreviews}>
       {products.map((product) => {
         const imageUrl = resolveProductImageUrl(product.imageUrl ? [product.imageUrl] : null)
+        const roundedPurchaseCost = mode === 'purchase' && product.quantity && product.lineTotal != null &&
+          Math.round(product.price * 100) * product.quantity !== Math.round(product.lineTotal * 100)
         return (
           <article className={styles.productPreview} key={product.id}>
             <div className={styles.productPreviewImage}>{imageUrl ? <img alt="" src={imageUrl} /> : <Package aria-hidden="true" />}</div>
             <div className={styles.productPreviewContent}>
               <strong>{product.name}</strong>
               <span>
-                {product.quantity ? `${product.quantity} × ${money(product.price)}${mode === 'purchase' ? ' costo unitario' : ''}` : money(product.price)}
+                {product.quantity ? `${product.quantity} × ${money(product.price)}${roundedPurchaseCost ? ' costo promedio por unidad' : mode === 'purchase' ? ' costo unitario' : ''}` : money(product.price)}
               </span>
               <small>{product.quantity ? `Subtotal ${money(product.lineTotal ?? product.price * product.quantity)}` : `${product.stock} disponibles`}</small>
             </div>
@@ -152,8 +140,6 @@ export function ExperienceCenter({ assistantEnabled = true }: { assistantEnabled
   const invoiceInputRef = useRef<HTMLInputElement>(null)
   const productPhotoInputRef = useRef<HTMLInputElement>(null)
   const conversationEndRef = useRef<HTMLDivElement>(null)
-  const summaryQuery = useDashboardSummaryQuery()
-  const summary = summaryQuery.data
   const hasAssistantConversation = messages.length > 1
   const audio = useAssistantAudio(assistantEnabled && activeView === 'assistant', (text) => {
     setQuestion((draft) => [draft.trim(), text].filter(Boolean).join(' '))
@@ -177,82 +163,7 @@ export function ExperienceCenter({ assistantEnabled = true }: { assistantEnabled
     })
   }, [activeView, hasAssistantConversation, isAssistantThinking, messages])
 
-  const activityItems = useMemo<ActivityItem[]>(() => {
-    if (!summary) return []
-
-    const items: ActivityItem[] = []
-
-    if (summary.activeProductsCount === 0) {
-      items.push({
-        actionLabel: 'Crear producto',
-        description: 'Necesitas al menos un producto activo para comenzar a vender.',
-        icon: <PackagePlus aria-hidden="true" />,
-        id: 'products-empty',
-        path: `${routePaths.products}?mode=create&tab=basic`,
-        title: 'Configura tu catálogo',
-        tone: 'info',
-      })
-    }
-
-    if (canManageInventory && summary.lowStockAlerts.length > 0) {
-      items.push({
-        actionLabel: 'Revisar stock',
-        description: `${summary.lowStockAlerts.length} producto${summary.lowStockAlerts.length === 1 ? '' : 's'} necesita${summary.lowStockAlerts.length === 1 ? '' : 'n'} reposición o ajuste.`,
-        icon: <TriangleAlert aria-hidden="true" />,
-        id: 'low-stock',
-        path: routePaths.inventory,
-        title: 'Inventario requiere atención',
-        tone: 'warning',
-      })
-    }
-
-    if (canSell && summary.salesToday === 0 && summary.activeProductsCount > 0) {
-      items.push({
-        actionLabel: 'Registrar venta',
-        description: 'Todavía no hay ventas registradas para el día de hoy.',
-        icon: <ShoppingCart aria-hidden="true" />,
-        id: 'sales-today',
-        path: routePaths.salesNew,
-        title: 'Comienza la operación del día',
-        tone: 'info',
-      })
-    }
-
-    if (canManageCustomerRecords(role) && summary.customersCount === 0) {
-      items.push({
-        actionLabel: 'Crear cliente',
-        description: 'Registrar clientes te permitirá llevar cartera e historial de compras.',
-        icon: <UserRoundPlus aria-hidden="true" />,
-        id: 'customers-empty',
-        path: routePaths.customers,
-        title: 'Construye tu base de clientes',
-        tone: 'info',
-      })
-    }
-
-    if (items.length === 0) {
-      items.push({
-        actionLabel: 'Ver resumen',
-        description: 'No encontramos alertas prioritarias en este momento.',
-        icon: <CheckCircle2 aria-hidden="true" />,
-        id: 'all-clear',
-        path: routePaths.dashboard,
-        title: 'Tu operación está al día',
-        tone: 'success',
-      })
-    }
-
-    return items
-  }, [summary, canManageInventory, canSell, role])
-
-  const priorityCount = activityItems.filter((item) => item.tone !== 'success').length
   const isSalesWorkspace = location.pathname === routePaths.salesNew
-
-  function navigateFromCenter(path: string) {
-    setActiveView(null)
-    if (location.pathname === path) return
-    navigate(path)
-  }
 
   async function askAssistant(rawQuestion: string) {
     const trimmedQuestion = rawQuestion.trim()
@@ -262,7 +173,7 @@ export function ExperienceCenter({ assistantEnabled = true }: { assistantEnabled
     const timestamp = Date.now()
     const history = messages
       .filter((message) => message.id !== 'welcome')
-      .slice(-6)
+      .slice(-12)
       .map((message) => ({ role: message.role, content: message.text.slice(0, maxAssistantMessageLength) }))
 
     setMessages((currentMessages) => [...currentMessages, { id: `user-${timestamp}`, role: 'user', text: trimmedQuestion }])
@@ -432,8 +343,10 @@ export function ExperienceCenter({ assistantEnabled = true }: { assistantEnabled
     }
   }
 
-  async function confirmAction(messageId: string, token: string) {
-    if (assistantBusy) return
+  async function submitAssistantAction(messageId: string, action: NonNullable<AssistantMessage['action']>) {
+    const review = action.status === 'review'
+    if (assistantBusy || assistantRequestInFlight.current || (!review && action.status !== 'pending')) return
+    assistantRequestInFlight.current = true
 
     setAssistantThinking(true)
     setMessages((currentMessages) =>
@@ -441,14 +354,26 @@ export function ExperienceCenter({ assistantEnabled = true }: { assistantEnabled
         message.id === messageId && message.action
           ? {
               ...message,
-              action: { ...message.action, status: 'executing' },
+              action: { ...message.action, status: review ? 'reviewing' : 'executing', error: undefined },
             }
           : message,
       ),
     )
 
     try {
-      const response = await confirmAssistantAction(token)
+      if (review) {
+        const response = await reviewExpiredAssistantPurchase(action.token)
+        const renewedAction = response.action
+        if (!renewedAction) throw new Error('No pude volver a preparar la compra.')
+        setMessages((currentMessages) => currentMessages.map((message) =>
+          message.id === messageId
+            ? { ...message, text: response.message, action: { ...renewedAction, status: 'pending' } }
+            : message,
+        ))
+        return
+      }
+
+      const response = await confirmAssistantAction(action.token)
       setMessages((currentMessages) => [
         ...currentMessages.map((message) =>
           message.id === messageId && message.action
@@ -464,24 +389,28 @@ export function ExperienceCenter({ assistantEnabled = true }: { assistantEnabled
           text: response.message,
         },
       ])
-      await queryClient.invalidateQueries()
+      void queryClient.invalidateQueries()
     } catch (error) {
-      setMessages((currentMessages) => [
-        ...currentMessages.map((message) =>
+      const apiError = normalizeApiError(error, 'No pude completar el cambio. Revisa los datos e intenta nuevamente.')
+      const unavailable = apiError.code === 'ASSISTANT_ACTION_UNAVAILABLE' ||
+        apiError.status === 403 || /la confirmación venció/i.test(apiError.userMessage)
+      const needsReview = apiError.code === 'ASSISTANT_PURCHASE_REVIEW_REQUIRED'
+      const status = needsReview ? 'review' : unavailable ? 'unavailable' : review ? 'review' : 'pending'
+      const messageText = unavailable && action.kind === 'CREATE_PURCHASE' && apiError.status !== 403
+        ? 'Esta tarjeta ya no está disponible. Revisa en Movimientos si la compra quedó registrada antes de volver a solicitarla.'
+        : apiError.userMessage
+      setMessages((currentMessages) =>
+        currentMessages.map((message) =>
           message.id === messageId && message.action
             ? {
                 ...message,
-                action: { ...message.action, status: 'pending' as const },
+                action: { ...message.action, status, error: messageText },
               }
             : message,
         ),
-        {
-          id: `assistant-action-error-${Date.now()}`,
-          role: 'assistant',
-          text: getApiErrorMessage(error, 'No pude completar el cambio. Revisa los datos e intenta nuevamente.'),
-        },
-      ])
+      )
     } finally {
+      assistantRequestInFlight.current = false
       setAssistantThinking(false)
     }
   }
@@ -492,7 +421,7 @@ export function ExperienceCenter({ assistantEnabled = true }: { assistantEnabled
         message.id === messageId && message.action
           ? {
               ...message,
-              action: { ...message.action, status: 'cancelled' },
+              action: { ...message.action, status: 'cancelled', error: undefined },
             }
           : message,
       ),
@@ -553,7 +482,7 @@ export function ExperienceCenter({ assistantEnabled = true }: { assistantEnabled
 
   return (
     <>
-      {!isSalesWorkspace ? (
+      {!isSalesWorkspace && (canSell || assistantEnabled) ? (
         <div
           className={styles.launchers}
           onKeyDown={(event) => {
@@ -573,7 +502,6 @@ export function ExperienceCenter({ assistantEnabled = true }: { assistantEnabled
             onClick={() => setQuickActionsOpen((open) => !open)}
           >
             {quickActionsOpen ? <X aria-hidden="true" /> : <Ellipsis aria-hidden="true" />}
-            {!quickActionsOpen && priorityCount > 0 ? <span aria-hidden="true">{Math.min(priorityCount, 9)}</span> : null}
           </button>
           <div className={styles.launcherOptions} data-open={quickActionsOpen} id={quickActionsId}>
             {canSell ? (<button
@@ -585,17 +513,6 @@ export function ExperienceCenter({ assistantEnabled = true }: { assistantEnabled
             >
               <ShoppingCart aria-hidden="true" />
             </button>) : null}
-            <button
-              aria-expanded={activeView === 'activity'}
-              aria-label="Abrir centro de actividad"
-              data-label="Actividad"
-              className={joinClassNames(styles.launcher, styles.activityLauncher)}
-              type="button"
-              onClick={() => setActiveView('activity')}
-            >
-              <Bell aria-hidden="true" />
-              {priorityCount > 0 ? <span>{Math.min(priorityCount, 9)}</span> : null}
-            </button>
             {assistantEnabled ? <button
               aria-expanded={activeView === 'assistant'}
               aria-label="Abrir asistente de ayuda"
@@ -609,69 +526,6 @@ export function ExperienceCenter({ assistantEnabled = true }: { assistantEnabled
           </div>
         </div>
       ) : null}
-
-      <AppDrawer
-        description="Prioridades calculadas con la información actual de tu negocio."
-        isOpen={activeView === 'activity'}
-        size="md"
-        title="Centro de actividad"
-        titleAccessory={
-          <span className={styles.drawerTitleIcon}>
-            <Bell aria-hidden="true" />
-          </span>
-        }
-        onClose={() => setActiveView(null)}
-      >
-        <div className={styles.activityHeader}>
-          <div>
-            <span>Acciones pendientes</span>
-            <strong>{priorityCount}</strong>
-          </div>
-          <AppButton
-            isLoading={summaryQuery.isFetching}
-            loadingLabel="Actualizando"
-            size="sm"
-            startIcon={<RefreshCw aria-hidden="true" />}
-            type="button"
-            variant="secondary"
-            onClick={() => void summaryQuery.refetch()}
-          >
-            Actualizar
-          </AppButton>
-        </div>
-
-        {summaryQuery.isError ? (
-          <div className={styles.activityError}>
-            <TriangleAlert aria-hidden="true" />
-            <div>
-              <strong>No pudimos actualizar las prioridades</strong>
-              <span>Revisa tu conexión e intenta nuevamente.</span>
-            </div>
-          </div>
-        ) : (
-          <div className={styles.activityList}>
-            {activityItems.map((item) => (
-              <article className={joinClassNames(styles.activityItem, styles[item.tone])} key={item.id}>
-                <span className={styles.activityIcon}>{item.icon}</span>
-                <div>
-                  <strong>{item.title}</strong>
-                  <p>{item.description}</p>
-                  <AppButton
-                    className={styles.activityAction}
-                    endIcon={<ArrowRight aria-hidden="true" size={15} />}
-                    size="sm"
-                    type="button"
-                    variant="link"
-                    onClick={() => navigateFromCenter(item.path)}
-                  >
-                    {item.actionLabel}
-                  </AppButton>
-                </div>
-              </article>
-            ))}
-          </div>
-        )}
-      </AppDrawer>
 
       <AppDrawer
         bodyClassName={styles.assistantBody}
@@ -842,10 +696,13 @@ export function ExperienceCenter({ assistantEnabled = true }: { assistantEnabled
                   {message.action.products?.length ? (
                     <ProductPreviewList mode={message.action.kind === 'CREATE_PURCHASE' ? 'purchase' : 'sale'} products={message.action.products} />
                   ) : null}
-                  {message.action.status === 'pending' || message.action.status === 'executing' ? (
+                  {message.action.error ? (
+                    <p className={styles.actionError} role="status">{message.action.error}</p>
+                  ) : null}
+                  {message.action.status !== 'completed' && message.action.status !== 'cancelled' && message.action.status !== 'unavailable' ? (
                     <footer>
                       <AppButton
-                        disabled={message.action.status === 'executing'}
+                        disabled={message.action.status === 'executing' || message.action.status === 'reviewing'}
                         size="sm"
                         startIcon={<X aria-hidden="true" />}
                         type="button"
@@ -856,21 +713,21 @@ export function ExperienceCenter({ assistantEnabled = true }: { assistantEnabled
                       </AppButton>
                       <AppButton
                         disabled={audioBusy}
-                        isLoading={message.action.status === 'executing'}
+                        isLoading={message.action.status === 'executing' || message.action.status === 'reviewing'}
                         loadingLabel="Procesando"
                         size="sm"
                         startIcon={message.action.tone === 'danger' ? <Trash2 aria-hidden="true" /> : <Check aria-hidden="true" />}
                         type="button"
                         variant={message.action.tone === 'danger' ? 'danger' : 'primary'}
-                        onClick={() => void confirmAction(message.id, message.action?.token ?? '')}
+                        onClick={() => message.action && void submitAssistantAction(message.id, message.action)}
                       >
-                        {message.action.confirmLabel}
+                        {message.action.status === 'review' || message.action.status === 'reviewing' ? 'Volver a revisar' : message.action.confirmLabel}
                       </AppButton>
                     </footer>
                   ) : (
                     <div className={joinClassNames(styles.actionStatus, message.action.status === 'completed' ? styles.actionCompleted : styles.actionCancelled)}>
                       {message.action.status === 'completed' ? <CheckCircle2 aria-hidden="true" /> : <X aria-hidden="true" />}
-                      {message.action.status === 'completed' ? 'Cambio realizado' : 'Acción cancelada'}
+                      {message.action.status === 'completed' ? 'Cambio realizado' : message.action.status === 'unavailable' ? 'Confirmación no disponible' : 'Acción cancelada'}
                     </div>
                   )}
                 </article>

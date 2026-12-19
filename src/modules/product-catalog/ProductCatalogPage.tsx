@@ -60,7 +60,7 @@ const steps = [
   { title: "Revisa el día", description: "Haz el arqueo, compara el saldo con lo contado y consulta el reporte de ventas." },
 ];
 
-const publicRegistration = import.meta.env.VITE_PUBLIC_REGISTRATION_ENABLED === "true";
+const publicRegistration = import.meta.env.VITE_PUBLIC_REGISTRATION_ENABLED !== "false";
 const loginPath = `${routePaths.auth}?modo=ingreso`;
 const localCatalogPdf = import.meta.env.DEV ? import.meta.env.VITE_CASHGO_DEMO_PDF_URL?.trim() : undefined;
 const catalogPdf = localCatalogPdf || `${import.meta.env.BASE_URL}cashgo-catalogo.pdf`;

@@ -36,6 +36,7 @@ export type BusinessSettings = {
   id: string;
   businessName: string;
   logoUrl: string | null;
+  alanubeLogoSyncStatus?: "synced" | "pending" | "not_connected" | "no_logo";
   businessCategory: string | null;
   legalName: string | null;
   taxId: string | null;

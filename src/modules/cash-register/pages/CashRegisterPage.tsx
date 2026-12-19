@@ -84,7 +84,7 @@ import {
 import { useCustomersQuery } from "@/modules/customers/hooks/use-customers-query";
 import { useAuthSessionStore } from "@/modules/auth/hooks/use-auth-session-store";
 import { getActiveBusinessRole } from "@/modules/auth/utils/get-active-business";
-import { isTeamManagementRole } from "@/shared/constants/user-roles";
+import { getUserRoleLabel, isTeamManagementRole } from "@/shared/constants/user-roles";
 import { useEmployeesQuery } from "@/modules/employees/hooks/use-employees-query";
 import { useCreateExpenseMutation } from "@/modules/expenses/hooks/use-expenses-query";
 import { SalesHistoryDrawer } from "@/modules/sales/components/SalesHistoryDrawer";
@@ -965,7 +965,7 @@ export function CashRegisterPage({
       employeesById.set(assignee.id, {
         id: assignee.id,
         title: assignee.name,
-        description: assignee.role,
+        description: getUserRoleLabel(assignee.role),
       });
     }
 
@@ -973,7 +973,7 @@ export function CashRegisterPage({
       employeesById.set(employee.id, {
         id: employee.id,
         title: employee.name,
-        description: employee.role,
+        description: getUserRoleLabel(employee.role),
       });
     }
 

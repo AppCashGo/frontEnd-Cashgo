@@ -10,6 +10,7 @@ import type {
   OpenCashRegisterInput,
 } from "@/modules/cash-register/types/cash-register";
 import { formatCashRegisterCurrency } from "@/modules/cash-register/utils/format-cash-register";
+import { getUserRoleLabel } from "@/shared/constants/user-roles";
 import styles from "./CashRegisterActionPanel.module.css";
 
 type CashRegisterActionPanelProps = {
@@ -147,7 +148,7 @@ export function CashRegisterActionPanel({
             </h3>
           </div>
           {selectedAssignee ? (
-            <span className={styles.statusPill}>{selectedAssignee.role}</span>
+            <span className={styles.statusPill}>{getUserRoleLabel(selectedAssignee.role)}</span>
           ) : null}
         </div>
 
@@ -164,7 +165,7 @@ export function CashRegisterActionPanel({
             >
               {assignees.map((assignee) => (
                 <option key={assignee.id} value={assignee.id}>
-                  {assignee.name} · {assignee.role}
+                  {assignee.name} · {getUserRoleLabel(assignee.role)}
                 </option>
               ))}
             </SearchableSelect>

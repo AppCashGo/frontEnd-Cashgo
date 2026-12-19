@@ -34,7 +34,26 @@ export function BusinessCategoryPickerModal({
   const [pendingCategory, setPendingCategory] = useState<string | null>(
     selectedCategory ?? null,
   );
-  const { dictionary } = useAppTranslation();
+  const { dictionary, languageCode } = useAppTranslation();
+
+  const modalCopy =
+    languageCode === "es"
+      ? {
+          eyebrow: "Tipo de negocio",
+          results: (count: number) =>
+            `${count} ${count === 1 ? "categoría disponible" : "categorías disponibles"}`,
+          selectHint: "Selecciona la opción que mejor representa tu actividad.",
+          selectedPrefix: "Seleccionaste",
+          confirm: "Usar esta categoría",
+        }
+      : {
+          eyebrow: "Business type",
+          results: (count: number) =>
+            `${count} ${count === 1 ? "category available" : "categories available"}`,
+          selectHint: "Choose the option that best represents your business.",
+          selectedPrefix: "Selected",
+          confirm: "Use this category",
+        };
 
   useEffect(() => {
     if (!isOpen) {
@@ -65,13 +84,14 @@ export function BusinessCategoryPickerModal({
   return (
     <ModalShell
       ariaLabelledBy="business-category-picker-title"
+      ariaDescribedBy={showDescription ? "business-category-picker-description" : undefined}
       className={styles.modalBackdrop}
       closeButtonClassName={
         variant === "auth"
           ? `${styles.modalClose} ${styles.modalCloseIconOnly}`
           : styles.modalClose
       }
-      closeContent={variant === "auth" ? "×" : dictionary.common.close}
+      closeContent={variant === "auth" ? undefined : dictionary.common.close}
       closeLabel={dictionary.common.close}
       isOpen={isOpen}
       panelClassName={
@@ -83,6 +103,9 @@ export function BusinessCategoryPickerModal({
     >
         <div className={styles.modalHeader}>
           <div className={styles.modalCopy}>
+            {variant === "auth" ? (
+              <span className={styles.modalEyebrow}>{modalCopy.eyebrow}</span>
+            ) : null}
             <h3
               className={styles.modalTitle}
               id="business-category-picker-title"
@@ -90,7 +113,10 @@ export function BusinessCategoryPickerModal({
               {dictionary.auth.categories.title}
             </h3>
             {showDescription ? (
-              <p className={styles.modalDescription}>
+              <p
+                className={styles.modalDescription}
+                id="business-category-picker-description"
+              >
                 {dictionary.auth.categories.description}
               </p>
             ) : null}
@@ -126,12 +152,24 @@ export function BusinessCategoryPickerModal({
           </label>
         ) : null}
 
+        {variant === "auth" ? (
+          <div className={styles.resultsRow} aria-live="polite">
+            <span>{modalCopy.results(visibleCategories.length)}</span>
+            {searchTerm ? (
+              <button type="button" onClick={() => setSearchTerm("")}>
+                {dictionary.common.clear}
+              </button>
+            ) : null}
+          </div>
+        ) : null}
+
         <div
           className={
             variant === "auth"
               ? `${styles.categoryList} ${styles.categoryListAuth}`
               : styles.categoryList
           }
+          aria-label={dictionary.auth.categories.title}
           role="listbox"
         >
           {visibleCategories.map((category) => (
@@ -199,6 +237,18 @@ export function BusinessCategoryPickerModal({
 
         {requireConfirmation ? (
           <div className={styles.confirmFooter}>
+            <p className={styles.selectionSummary}>
+              {pendingCategory ? (
+                <>
+                  <span>{modalCopy.selectedPrefix}</span>
+                  <strong>
+                    {dictionary.categories[pendingCategory as BusinessCategoryOption]}
+                  </strong>
+                </>
+              ) : (
+                modalCopy.selectHint
+              )}
+            </p>
             <button
               className={styles.confirmButton}
               disabled={!pendingCategory}
@@ -209,7 +259,7 @@ export function BusinessCategoryPickerModal({
                 }
               }}
             >
-              {dictionary.common.confirm}
+              {variant === "auth" ? modalCopy.confirm : dictionary.common.confirm}
             </button>
           </div>
         ) : null}

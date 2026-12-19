@@ -10,7 +10,7 @@ import { ApiError, postJson } from "@/shared/services/api-client";
 import { getErrorMessage } from "@/shared/utils/get-error-message";
 import styles from "./OwnerInvitationPage.module.css";
 
-type OwnerInvitation = { businessName: string; email: string; needsAccount: boolean };
+type OwnerInvitation = { businessName: string; email: string; needsAccount: boolean; isTransfer?: boolean };
 type InvitationTone = "default" | "success" | "error";
 
 function InvitationCard({ children, description, icon, title, tone = "default", focusTitle = false }: {
@@ -156,8 +156,8 @@ function InvitationForm({ token }: { token: string }) {
   const invite = invitation.data;
   return (
     <InvitationCard
-      title={invite.needsAccount ? "Crea tu cuenta de propietario" : "Acepta tu invitación"}
-      description={invite.needsAccount
+      title={invite.isTransfer ? "Acepta el cambio de propietario" : invite.needsAccount ? "Crea tu cuenta de propietario" : "Acepta tu invitación"}
+      description={invite.isTransfer ? "Acepta la invitación para asumir la propiedad de esta empresa en CashGo." : invite.needsAccount
         ? "Configura tu acceso para empezar a administrar tu empresa."
         : "Agrega esta empresa a tu cuenta de CashGo."}
       icon={<ShieldCheck aria-hidden="true" />}

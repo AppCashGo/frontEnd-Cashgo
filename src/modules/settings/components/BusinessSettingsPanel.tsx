@@ -250,6 +250,12 @@ export function BusinessSettingsPanel({
                 </span>
               </span>
             </label>
+            {businessSettings?.alanubeLogoSyncStatus === 'synced' && (
+              <p className={styles.logoSyncStatus} role="status">Logo sincronizado con la facturación electrónica de Alanube.</p>
+            )}
+            {businessSettings?.alanubeLogoSyncStatus === 'pending' && (
+              <p className={`${styles.logoSyncStatus} ${styles.logoSyncPending}`} role="status">El logo está guardado en CashGo. La sincronización con Alanube está pendiente y se reintentará al verificar la facturación o emitir una factura.</p>
+            )}
             {logoError ? (
               <div className={styles.errorBanner} role="alert">
                 {logoError}

@@ -11,7 +11,6 @@ import {
   ArrowRight,
   ArrowUpRight,
   Banknote,
-  CalendarDays,
   ChartNoAxesCombined,
   Check,
   ClipboardCheck,
@@ -879,18 +878,6 @@ function EntryPanel({
       )}
       <RetailTableShell
         className={`${styles.retailTable} ${styles.movementTable}`}
-        title="Movimientos"
-        action={
-          <button
-            className={styles.resetFilters}
-            type="button"
-            onClick={clearFilters}
-            disabled={!hasFilters}
-          >
-            <RotateCcw size={15} aria-hidden="true" />
-            Limpiar filtros
-          </button>
-        }
         toolbar={
           <div
             className={styles.filters}
@@ -899,7 +886,7 @@ function EntryPanel({
           >
             <fieldset className={styles.filterField}>
               <legend>Tipo de movimiento</legend>
-              <div className={styles.tabs}>
+              <div className={styles.movementTypes}>
                 {movementTypes.map(({ value, label, icon: Icon }) => (
                   <button
                     key={value}
@@ -915,9 +902,7 @@ function EntryPanel({
             </fieldset>
             <fieldset className={styles.filterField}>
               <legend>
-                <label htmlFor={dateFilterId}>
-                  <CalendarDays size={14} aria-hidden="true" /> Fecha
-                </label>
+                <label htmlFor={dateFilterId}>Fecha</label>
               </legend>
               <div className={styles.filterDate}>
                 <input
@@ -961,6 +946,16 @@ function EntryPanel({
                 ))}
               </SearchableSelect>
             </label>
+            <AppButton
+              className={styles.resetFilters}
+              size="sm"
+              variant="ghost"
+              onClick={clearFilters}
+              disabled={!hasFilters}
+              startIcon={<RotateCcw aria-hidden="true" />}
+            >
+              Limpiar filtros
+            </AppButton>
           </div>
         }
       >
