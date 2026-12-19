@@ -13,12 +13,14 @@ import styles from "./ElectronicBillingSettingsPanel.module.css";
 const statusMessages = {
   ready: "La numeración fue verificada. Ya puedes facturar desde Caja.",
   pending_registration: "La vinculación del negocio está en proceso. Puedes volver a verificar.",
-  pending_dian: "La habilitación está pendiente de confirmación en la DIAN. Vuelve a verificar cuando se complete.",
+  pending_dian: "El set de pruebas está pendiente de confirmación en la DIAN. Vuelve a verificar su estado. Cuando sea aceptado, solicita y configura la resolución real.",
   needs_test_set: "Ingresa el TestSetId de factura electrónica que obtuviste en la DIAN.",
   range_not_found: "Verifica que la resolución esté vigente y que su prefijo esté asociado al software de facturación en la DIAN.",
-  needs_numbering: "Ingresa el número de resolución y el próximo consecutivo para verificar la numeración.",
+  needs_numbering: "La habilitación ante la DIAN está aceptada. Ingresa la resolución real y el próximo consecutivo para activar la emisión de facturas.",
   pending_fiscal_profile: "La numeración fue verificada. Completa los datos del emisor o lee el RUT para continuar.",
 };
+
+const testResolutionNumber = "18760000001";
 
 export function ElectronicBillingSettingsPanel({ businessId }: { businessId: string }) {
   const queryClient = useQueryClient();
@@ -44,6 +46,11 @@ export function ElectronicBillingSettingsPanel({ businessId }: { businessId: str
         setProfile(emptyFiscalProfile);
       }
       if (result.status === "pending_fiscal_profile") setShowAssistant(true);
+      if (result.status === "needs_numbering") {
+        setNumberingDraft((draft) => draft?.resolution === testResolutionNumber
+          ? { ...draft, resolution: "", next: "" }
+          : draft);
+      }
     },
     onSettled: () => Promise.all([
       queryClient.invalidateQueries({ queryKey: configurationKey }),
@@ -75,9 +82,11 @@ export function ElectronicBillingSettingsPanel({ businessId }: { businessId: str
     const number = numbering.resolution.trim();
     const next = numbering.next.trim();
     const testSetId = numbering.testSetId.trim();
+    const submitter = (event.nativeEvent as SubmitEvent).submitter as HTMLButtonElement | null;
+    const testing = submitter?.value === "test" || number === testResolutionNumber;
     configure.mutate({
-      ...(number && { resolutionNumber: number }),
-      ...(next && { nextNumber: Number(next) }),
+      ...(!testing && number && { resolutionNumber: number }),
+      ...(!testing && next && { nextNumber: Number(next) }),
       ...(testSetId && { testSetId }),
       ...(profileSelected && { fiscalProfile: {
         ...profile,
@@ -129,7 +138,7 @@ export function ElectronicBillingSettingsPanel({ businessId }: { businessId: str
             <span className={styles.sectionIcon}><FileCog aria-hidden="true" /></span>
             <div>
               <h3 id="dian-setup-heading">Habilitación de la DIAN</h3>
-              <p>Valida la resolución y los datos del emisor.</p>
+              <p>Completa el set de pruebas si tu negocio es nuevo y luego verifica la numeración de producción.</p>
             </div>
           </div>
           {data && !permitted && (
@@ -140,17 +149,17 @@ export function ElectronicBillingSettingsPanel({ businessId }: { businessId: str
               <div className={styles.testBuyerFields}>
                 <label className={styles.field}>
                   <span>Número de resolución</span>
-                  <input inputMode="numeric" pattern="[0-9]{1,14}" maxLength={14} required={Boolean(numbering.next)} value={numbering.resolution}
+                  <input inputMode="numeric" pattern="[0-9]{1,14}" maxLength={14} value={numbering.resolution}
                     onFocus={() => setShowAssistant(true)}
                     onChange={(event) => {
                       const number = event.target.value;
                       setNumberingDraft({ ...numbering, resolution: number, next: "" });
                     }} />
-                  <small>Ingresa el número de la autorización. CashGo consulta el prefijo y el rango al verificar.</small>
+                  <small>Ingresa la resolución real una vez aprobado el set de pruebas. CashGo consulta el prefijo y el rango al verificar.</small>
                 </label>
                 <label className={styles.field}>
                   <span>Próximo consecutivo</span>
-                  <input inputMode="numeric" pattern="[1-9][0-9]{0,9}" maxLength={10} required={Boolean(numbering.resolution)} value={numbering.next}
+                  <input inputMode="numeric" pattern="[1-9][0-9]{0,9}" maxLength={10} value={numbering.next}
                     onChange={(event) => setNumberingDraft({ ...numbering, next: event.target.value })} />
                   <small>Si ya usabas ese prefijo, ingresa el número siguiente al último aceptado por la DIAN.</small>
                 </label>
@@ -158,7 +167,7 @@ export function ElectronicBillingSettingsPanel({ businessId }: { businessId: str
                   <span>TestSetId de la DIAN</span>
                   <input maxLength={36} autoComplete="off" spellCheck={false} value={numbering.testSetId}
                     onChange={(event) => setNumberingDraft({ ...numbering, testSetId: event.target.value })} />
-                  <small>Complétalo si tu habilitación en la DIAN requiere un set de pruebas.</small>
+                  <small>Si eres nuevo, copia el TestSetId de Habilitación DIAN y envía las pruebas desde CashGo.</small>
                 </label>
               </div>
               {assistantVisible ? (
@@ -173,10 +182,16 @@ export function ElectronicBillingSettingsPanel({ businessId }: { businessId: str
                 </div>
               )}
               {configure.isError && <FormValidationAlert message={getErrorMessage(configure.error, "No pudimos verificar la configuración.")} />}
+              {!issuanceEnabled && !configure.data && data?.testSetSubmitted && <p role="status" className={styles.notice}>
+                El set de pruebas ya fue solicitado. Verifica su estado para continuar con la numeración de producción.
+              </p>}
               {configure.data && <p role="status" className={configure.data.status === "ready" ? styles.success : styles.notice}>
                 {statusMessages[configure.data.status]}
               </p>}
               <div className={styles.actions}>
+                {!issuanceEnabled && <AppButton type="submit" value="test" variant="secondary" disabled={readingDocument || !numbering.testSetId.trim()} isLoading={configure.isPending}>
+                  Enviar o verificar set de pruebas
+                </AppButton>}
                 <AppButton type="submit" disabled={readingDocument} isLoading={configure.isPending} startIcon={<Save aria-hidden="true" />}>
                   Guardar y verificar
                 </AppButton>

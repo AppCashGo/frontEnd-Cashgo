@@ -9,6 +9,7 @@ export type AlanubeProductionConfiguration = {
   issuanceEnabled: boolean;
   autoInvoiceSales: boolean;
   testSetId: string | null;
+  testSetSubmitted?: boolean;
   resolution: { number: string; nextNumber: number; prefix: string; remaining: number; verified: boolean } | null;
 };
 
