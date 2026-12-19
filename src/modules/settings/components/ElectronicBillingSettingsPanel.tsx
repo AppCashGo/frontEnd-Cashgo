@@ -14,6 +14,7 @@ const statusMessages = {
   ready: "La numeración fue verificada. Ya puedes facturar desde Caja.",
   pending_registration: "La vinculación del negocio está en proceso. Puedes volver a verificar.",
   pending_dian: "El set de pruebas está pendiente de confirmación en la DIAN. Vuelve a verificar su estado. Cuando sea aceptado, solicita y configura la resolución real.",
+  test_set_rejected: "Alanube informó que el set de pruebas fue rechazado o falló. Consulta el detalle del set en Alanube para corregirlo antes de continuar.",
   needs_test_set: "Ingresa el TestSetId de factura electrónica que obtuviste en la DIAN.",
   range_not_found: "Verifica que la resolución esté vigente y que su prefijo esté asociado al software de facturación en la DIAN.",
   needs_numbering: "La habilitación ante la DIAN está aceptada. Ingresa la resolución real y el próximo consecutivo para activar la emisión de facturas.",
@@ -46,6 +47,7 @@ export function ElectronicBillingSettingsPanel({ businessId }: { businessId: str
         setProfile(emptyFiscalProfile);
       }
       if (result.status === "pending_fiscal_profile") setShowAssistant(true);
+      if (result.status === "pending_dian" || result.status === "needs_numbering") setProfile(emptyFiscalProfile);
       if (result.status === "needs_numbering") {
         setNumberingDraft((draft) => draft?.resolution === testResolutionNumber
           ? { ...draft, resolution: "", next: "" }
@@ -84,11 +86,12 @@ export function ElectronicBillingSettingsPanel({ businessId }: { businessId: str
     const testSetId = numbering.testSetId.trim();
     const submitter = (event.nativeEvent as SubmitEvent).submitter as HTMLButtonElement | null;
     const testing = submitter?.value === "test" || number === testResolutionNumber;
+    const verifyingSubmittedSet = testing && data?.testSetSubmitted && data.testSetId === testSetId.toLowerCase();
     configure.mutate({
       ...(!testing && number && { resolutionNumber: number }),
       ...(!testing && next && { nextNumber: Number(next) }),
       ...(testSetId && { testSetId }),
-      ...(profileSelected && { fiscalProfile: {
+      ...(profileSelected && !verifyingSubmittedSet && { fiscalProfile: {
         ...profile,
         organizationType: Number(profile.organizationType),
         regimeCode: profile.regimeCode.trim().toUpperCase(),

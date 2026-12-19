@@ -48,7 +48,7 @@ export function reviewRut(businessId: string, file: File) {
 
 type ElectronicIssuanceStatus =
   | "ready" | "pending_registration" | "pending_dian" | "needs_test_set"
-  | "range_not_found" | "needs_numbering" | "pending_fiscal_profile";
+  | "range_not_found" | "needs_numbering" | "pending_fiscal_profile" | "test_set_rejected";
 
 export function getAlanubeProductionConfiguration(businessId: string) {
   return getJson<AlanubeProductionConfiguration>(`${path}/production`, { businessId });
