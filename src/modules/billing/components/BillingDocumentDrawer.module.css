@@ -1,6 +1,35 @@
-.section {
+.drawerPanel.drawerPanel {
+  width: min(100vw, 46rem);
+  max-width: 100vw;
+  min-width: 0;
+}
+
+.drawerBody.drawerBody {
+  padding: 1.25rem 1.4rem 1.6rem;
+  background: var(--ui-surface-subtle);
+  overflow-x: hidden;
+}
+
+.headerIcon {
+  display: grid;
+  place-items: center;
+  width: 2.8rem;
+  height: 2.8rem;
+  border-radius: 0.85rem;
+  background: var(--ui-primary-soft);
+  color: var(--ui-primary-strong);
+}
+
+.documentFlow {
   display: grid;
   gap: 1rem;
+  min-width: 0;
+}
+
+.section {
+  display: grid;
+  gap: 0.85rem;
+  min-width: 0;
 }
 
 .actions {
@@ -9,49 +38,118 @@
   gap: 0.75rem;
 }
 
-.summaryGrid {
+.hero {
   display: grid;
-  gap: 0.75rem;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1rem;
+  min-width: 0;
+  padding: 1.35rem;
+  border: 1px solid var(--ui-border);
+  border-radius: 1.2rem;
+  background: linear-gradient(135deg, var(--ui-surface) 35%, var(--ui-primary-soft) 180%);
+  box-shadow: var(--ui-shadow-sm);
 }
 
-.summaryCard {
-  padding: 0.9rem 1rem;
-  border: 1px solid rgba(216, 224, 234, 0.92);
+.heroTop {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 1rem;
+  min-width: 0;
+}
+
+.heroAmount {
+  display: grid;
+  gap: 0.2rem;
+  min-width: 0;
+}
+
+.heroAmount > span, .heroMetrics > div > span:first-child {
+  color: var(--ui-text-secondary);
+  font-size: 0.79rem;
+  font-weight: 650;
+}
+
+.heroAmount > strong {
+  color: var(--ui-text);
+  font-size: clamp(1.8rem, 4vw, 2.65rem);
+  font-weight: 850;
+  line-height: 1.15;
+  letter-spacing: -0.045em;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.heroMetrics {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.8rem;
+  padding-top: 1rem;
+  border-top: 1px solid var(--ui-border);
+}
+
+.heroMetrics > div {
+  display: grid;
+  gap: 0.35rem;
+  align-content: start;
+  justify-items: start;
+  min-width: 0;
+}
+
+.heroMetrics > div + div { padding-left: 0.8rem; border-left: 1px solid var(--ui-border); }
+.heroMetrics strong { color: var(--ui-text); font-size: 1rem; overflow-wrap: anywhere; }
+.heroCredits { display: flex; flex-wrap: wrap; gap: 0.65rem 1rem; color: var(--ui-text-secondary); font-size: 0.82rem; align-items: center; }
+.heroCredits strong { color: var(--ui-text); }
+
+.partyCard, .sectionCard, .validationCard, .fiscalDetails {
+  min-width: 0;
+  border: 1px solid var(--ui-border);
   border-radius: 1rem;
-  background: #f9fbfd;
+  background: var(--ui-surface);
+  padding: 1.1rem;
 }
 
-.summaryLabel {
-  margin: 0;
-  color: #607084;
-  font-size: 0.78rem;
-  font-weight: 800;
+.partyCard {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.9rem 1.2rem;
 }
 
-.summaryValue {
-  margin: 0.3rem 0 0;
-  color: #1f2a37;
-  font-size: 1rem;
-  font-weight: 900;
-}
+.party { position: relative; display: grid; gap: 0.25rem; align-content: start; min-width: 0; overflow-wrap: anywhere; }
+.party > span { color: var(--ui-text-secondary); font-size: 0.76rem; font-weight: 650; }
+.party > strong { color: var(--ui-text); font-size: 0.96rem; font-weight: 750; line-height: 1.4; }
+.party > small { color: var(--ui-text-secondary); font-size: 0.78rem; line-height: 1.4; }
+.partyMeta { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 0.7rem 1.2rem; padding-top: 0.8rem; border-top: 1px solid var(--ui-border-subtle); color: var(--ui-text-secondary); font-size: 0.8rem; }
+.partyMeta strong { color: var(--ui-text); font-weight: 650; margin-left: 0.25rem; }
+.sectionCard { display: grid; gap: 0.8rem; }
 
-.creditSummaryCard {
-  border-color: #fecaca;
-  background: #fff8f7;
-}
-
-.netSummaryCard {
-  border-color: #bfdbfe;
-  background: #f5f9ff;
-}
-
-.creditValue {
-  margin: 0.3rem 0 0;
-  color: #c03f34;
-  font-size: 1rem;
-  font-weight: 900;
-}
+.validationCard { display: grid; gap: 0.85rem; }
+.validationHeading { display: flex; align-items: center; gap: 0.8rem; min-width: 0; }
+.validationHeading > div { min-width: 0; overflow-wrap: anywhere; }
+.validationHeading h4 { margin: 0; color: var(--ui-text); font-size: 1rem; font-weight: 760; }
+.validationHeading p, .validationText { margin: 0.2rem 0 0; color: var(--ui-text-secondary); font-size: 0.82rem; line-height: 1.5; overflow-wrap: anywhere; }
+.validationIcon { display: grid; place-items: center; flex: 0 0 2.65rem; width: 2.65rem; height: 2.65rem; border-radius: 0.8rem; color: var(--ui-text-secondary); background: var(--ui-surface-muted); }
+.validationCard[data-approved] .validationIcon { background: #dcf7e8; color: #137443; }
+.validationActions { display: flex; flex-wrap: wrap; gap: 0.65rem; align-items: center; }
+.validationActions > * { flex: 1 1 12rem; min-width: 0; }
+.dianLink { display: inline-flex; justify-content: center; align-items: center; gap: 0.45rem; padding: 0.68rem 0.75rem; min-height: var(--ui-control-height); border: 1px solid var(--ui-border); border-radius: var(--ui-radius-md); color: var(--ui-text); background: var(--ui-surface); text-decoration: none; font-size: 0.86rem; font-weight: 700; }
+.dianLink:hover { color: var(--ui-primary-strong); border-color: var(--ui-primary); }
+.dianLink:focus-visible, .fiscalDetails summary:focus-visible, .cufeDetails summary:focus-visible { outline: 2px solid var(--ui-primary); outline-offset: 3px; }
+.cufeDetails { border-top: 1px solid var(--ui-border-subtle); padding-top: 0.7rem; }
+.cufeDetails summary, .fiscalDetails summary { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; cursor: pointer; list-style: none; color: var(--ui-text); font-size: 0.86rem; font-weight: 650; }
+.cufeDetails summary::-webkit-details-marker, .fiscalDetails summary::-webkit-details-marker { display: none; }
+.cufeDetails[open] summary svg, .fiscalDetails[open] summary svg { transform: rotate(180deg); }
+.cufeCode { display: block; padding: 0.7rem; margin-top: 0.7rem; border-radius: 0.6rem; background: var(--ui-surface-muted); color: var(--ui-text); font-size: 0.76rem; overflow-wrap: anywhere; user-select: all; line-height: 1.55; }
+.cufeDetails > button { margin-top: 0.3rem; }
+.fiscalDetails summary { font-size: 0.94rem; }
+.fiscalGrid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.9rem; margin: 0.85rem 0 0; padding-top: 0.85rem; border-top: 1px solid var(--ui-border-subtle); }
+.fiscalGrid > div { min-width: 0; overflow-wrap: anywhere; }
+.fiscalGrid dt { color: var(--ui-text-secondary); font-size: 0.76rem; }
+.fiscalGrid dd { margin: 0.25rem 0 0; color: var(--ui-text); font-size: 0.87rem; font-weight: 700; }
+.invoiceTotals { display: grid; gap: 0.55rem; width: min(100%, 18rem); margin-left: auto; color: var(--ui-text-secondary); font-size: 0.84rem; }
+.invoiceTotals > span { display: flex; justify-content: space-between; align-items: baseline; gap: 0.5rem; }
+.invoiceTotals strong { color: var(--ui-text); font-variant-numeric: tabular-nums; }
+.invoiceTotal { border-top: 1px solid var(--ui-border); padding-top: 0.65rem; font-size: 1rem; color: var(--ui-text); font-weight: 750; }
+.invoiceTotal strong { font-size: 1.15rem; }
 
 .creditStatus {
   display: inline-flex;
@@ -113,8 +211,8 @@
 
 .businessLogo {
   display: block;
-  width: 56px;
-  height: 56px;
+  width: 42px;
+  height: 42px;
   margin-top: 0.4rem;
   object-fit: contain;
   border: 1px solid rgba(216, 224, 234, 0.92);
@@ -124,7 +222,7 @@
 
 .sectionTitle {
   margin: 0;
-  color: #1f2a37;
+  color: var(--ui-text);
   font-size: 1rem;
   font-weight: 900;
 }
@@ -137,25 +235,27 @@
 }
 
 .tableCard {
-  border: 1px solid rgba(216, 224, 234, 0.92);
-  border-radius: 1rem;
+  border: 1px solid var(--ui-border);
+  border-radius: 0.75rem;
+  min-width: 0;
   overflow: hidden;
 }
 
 .tableScroller {
   overflow-x: auto;
+  max-width: 100%;
 }
 
 .table {
   width: 100%;
-  min-width: 28rem;
+  min-width: 0;
   border-collapse: collapse;
 }
 
 .table thead th {
   padding: 0.8rem 0.95rem;
-  background: #f4f7fb;
-  color: #607084;
+  background: var(--ui-surface-muted);
+  color: var(--ui-text-secondary);
   font-size: 0.79rem;
   font-weight: 800;
   text-align: left;
@@ -163,9 +263,14 @@
 
 .table tbody td {
   padding: 0.8rem 0.95rem;
-  border-top: 1px solid rgba(229, 235, 242, 0.96);
-  color: #243244;
+  border-top: 1px solid var(--ui-border-subtle);
+  color: var(--ui-text);
+  font-size: 0.85rem;
+  overflow-wrap: anywhere;
 }
+
+.table :is(th, td):not(:first-child) { text-align: right; }
+.table :is(th, td):last-child { font-weight: 700; }
 
 .statusPill {
   display: inline-flex;
@@ -305,10 +410,14 @@
 }
 
 @media (max-width: 640px) {
-  .actions,
-  .summaryGrid {
-    grid-template-columns: 1fr;
-  }
+  .drawerBody.drawerBody { padding: 0.9rem 0.8rem 1.2rem; }
+  .hero, .sectionCard, .partyCard, .validationCard, .fiscalDetails { padding: 0.9rem; }
+  .heroMetrics { gap: 0.45rem; }
+  .heroMetrics > div + div { padding-left: 0.45rem; }
+  .heroMetrics strong { font-size: 0.9rem; }
+  .actions, .partyCard { grid-template-columns: 1fr; }
+  .table thead th, .table tbody td { padding: 0.6rem 0.45rem; font-size: 0.74rem; }
+  .table :is(th, td):first-child { overflow-wrap: anywhere; }
 
   .creditNoteHeading,
   .creditBreakdown {

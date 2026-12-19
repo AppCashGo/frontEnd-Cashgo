@@ -1,9 +1,9 @@
 import { SearchableSelect } from "@/shared/components/ui/SearchableSelect";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { Download, Printer, ReceiptText, WalletCards } from "lucide-react";
+import { ChevronDown, Download, Printer, ReceiptText, WalletCards } from "lucide-react";
 import { useEffect } from "react";
 import { useForm } from "react-hook-form";
-import { CashRegisterRetailDrawer } from "@/modules/cash-register/components/CashRegisterRetailDrawer";
+import { SideDrawer } from "@/shared/components/ui/SideDrawer";
 import { getBillingCollectionFormSchema } from "@/modules/billing/schemas/billing-collection-form-schema";
 import type { BillingCollectionFormValues } from "@/modules/billing/schemas/billing-collection-form-schema";
 import type {
@@ -122,7 +122,7 @@ export function BillingDocumentDrawer({
     reset,
     watch,
     setError,
-    formState: { errors },
+    formState: { errors, isDirty },
   } = useForm<BillingCollectionFormValues>({
     resolver: zodResolver(getBillingCollectionFormSchema(languageCode)),
     defaultValues: getDefaultValues(document),
@@ -134,6 +134,14 @@ export function BillingDocumentDrawer({
 
   const selectedMethod = watch("method");
   const businessLogoUrl = resolveApiAssetUrl(document?.business.logoUrl);
+  const isEnglish = languageCode === "en";
+  const statusLabel = document?.dianStatus === "ACCEPTED_WITH_OBSERVATIONS"
+    ? (isEnglish ? "Accepted with observations" : "Aceptada con observaciones")
+    : document?.dianStatus === "ACCEPTED"
+      ? (isEnglish ? "Accepted" : "Aceptada")
+      : document?.dianStatus === "REJECTED"
+        ? (isEnglish ? "Rejected" : "Rechazada")
+        : document?.dianStatus ? getBillingInvoiceStatusLabel(document.invoiceStatus, languageCode) : copy.noDianStatus;
 
   const submitCollection = handleSubmit(async (values) => {
     try {
@@ -154,22 +162,49 @@ export function BillingDocumentDrawer({
   });
 
   return (
-    <CashRegisterRetailDrawer
-      confirmClose
-      description={copy.drawerDescription}
+    <SideDrawer
+      confirmClose={isDirty}
+      description={document ? `${getBillingInvoiceTypeLabel(document.type, languageCode)} · ${formatBillingDateTime(document.createdAt, languageCode)}` : undefined}
       isOpen={isOpen}
       title={document?.documentNumber ?? copy.drawerTitle}
+      titleAccessory={<span className={styles.headerIcon}><ReceiptText size={22} aria-hidden="true" /></span>}
+      closeLabel={isEnglish ? "Close" : "Cerrar"}
+      panelClassName={styles.drawerPanel}
+      bodyClassName={styles.drawerBody}
       onClose={onClose}
     >
-      <div className={styles.section}>
+      <div className={styles.documentFlow}>
         {isLoading ? (
           <p className={styles.emptyText}>{copy.loadingDocument}</p>
         ) : !document ? (
           <p className={styles.emptyText}>{copy.missingDocument}</p>
         ) : (
           <>
+            <section className={styles.hero} aria-label={copy.documentSummary}>
+              <div className={styles.heroTop}>
+                <div className={styles.heroAmount}>
+                  <span>{document.creditTotal > 0 ? copy.netTotalLabel : copy.totalLabel}</span>
+                  <strong>{formatBillingCurrency(document.creditTotal > 0 ? document.netTotal : document.total, languageCode)}</strong>
+                </div>
+                <span className={`${styles.statusPill} ${getPaymentStatusClassName(document.paymentStatus)}`}>
+                  {getBillingStatusLabel(document.paymentStatus, languageCode)}
+                </span>
+              </div>
+              <div className={styles.heroMetrics}>
+                <div><span>{copy.paidLabel}</span><strong>{formatBillingCurrency(document.paidAmount, languageCode)}</strong></div>
+                <div><span>{copy.balanceLabel}</span><strong>{formatBillingCurrency(document.balance, languageCode)}</strong></div>
+                <div><span>{copy.columns.invoiceStatus}</span><span className={`${styles.statusPill} ${getInvoiceStatusClassName(document.invoiceStatus)}`}>
+                  {document.isExternalElectronicInvoice ? (isEnglish ? "Linked" : "Vinculada") : getBillingInvoiceStatusLabel(document.invoiceStatus, languageCode)}
+                </span></div>
+              </div>
+              {document.creditTotal > 0 && <div className={styles.heroCredits}>
+                <span>{copy.originalTotalLabel} <strong>{formatBillingCurrency(document.total, languageCode)}</strong></span>
+                <span>{copy.creditTotalLabel} <strong>−{formatBillingCurrency(document.creditTotal, languageCode)}</strong></span>
+                <span className={styles.creditStatus}>{document.creditStatus === "FULL" ? copy.fullCredit : copy.partialCredit}</span>
+              </div>}
+            </section>
             {document.alanube ? (
-              <AlanubeProductionInvoiceControls key={document.id} invoice={document} />
+              <AlanubeProductionInvoiceControls key={document.id} invoice={document} languageCode={languageCode} />
             ) : document.alegra ? (
               <AlegraInvoiceControls key={document.id} document={document} canIssue={alegraIssuanceEnabled === true} />
             ) : document.isExternalElectronicInvoice ? (
@@ -205,97 +240,6 @@ export function BillingDocumentDrawer({
                 </AppButton>
               </div>
             )}
-
-            <section className={styles.section}>
-              <h4 className={styles.sectionTitle}>{copy.documentSummary}</h4>
-              <div className={styles.summaryGrid}>
-                {businessLogoUrl ? (
-                  <div className={styles.summaryCard}>
-                    <p className={styles.summaryLabel}>Logo</p>
-                    <img
-                      className={styles.businessLogo}
-                      src={businessLogoUrl}
-                      alt=""
-                    />
-                  </div>
-                ) : null}
-                <div className={styles.summaryCard}>
-                  <p className={styles.summaryLabel}>{copy.columns.invoiceType}</p>
-                  <p className={styles.summaryValue}>
-                    {getBillingInvoiceTypeLabel(document.type, languageCode)}
-                  </p>
-                </div>
-                <div className={styles.summaryCard}>
-                  <p className={styles.summaryLabel}>{copy.columns.invoiceStatus}</p>
-                  <p className={styles.summaryValue}>
-                    <span
-                      className={`${styles.statusPill} ${getInvoiceStatusClassName(
-                        document.invoiceStatus,
-                      )}`}
-                    >
-                      {document.isExternalElectronicInvoice
-                        ? (languageCode === "en" ? "Linked" : "Vinculada")
-                        : getBillingInvoiceStatusLabel(document.invoiceStatus, languageCode)}
-                    </span>
-                  </p>
-                </div>
-                <div className={styles.summaryCard}>
-                  <p className={styles.summaryLabel}>{copy.statusLabel}</p>
-                  <p className={styles.summaryValue}>
-                    <span
-                      className={`${styles.statusPill} ${getPaymentStatusClassName(
-                        document.paymentStatus,
-                      )}`}
-                    >
-                      {getBillingStatusLabel(document.paymentStatus, languageCode)}
-                    </span>
-                  </p>
-                </div>
-                <div className={styles.summaryCard}>
-                  <p className={styles.summaryLabel}>
-                    {document.creditTotal > 0
-                      ? copy.originalTotalLabel
-                      : copy.totalLabel}
-                  </p>
-                  <p className={styles.summaryValue}>
-                    {formatBillingCurrency(document.total, languageCode)}
-                  </p>
-                </div>
-                {document.creditTotal > 0 ? (
-                  <>
-                    <div className={`${styles.summaryCard} ${styles.creditSummaryCard}`}>
-                      <p className={styles.summaryLabel}>{copy.creditTotalLabel}</p>
-                      <p className={styles.creditValue}>
-                        -{formatBillingCurrency(document.creditTotal, languageCode)}
-                      </p>
-                    </div>
-                    <div className={`${styles.summaryCard} ${styles.netSummaryCard}`}>
-                      <p className={styles.summaryLabel}>{copy.netTotalLabel}</p>
-                      <p className={styles.summaryValue}>
-                        {formatBillingCurrency(document.netTotal, languageCode)}
-                      </p>
-                      <span className={styles.creditStatus}>
-                        {document.creditStatus === "FULL"
-                          ? copy.fullCredit
-                          : copy.partialCredit}
-                      </span>
-                    </div>
-                  </>
-                ) : null}
-                <div className={styles.summaryCard}>
-                  <p className={styles.summaryLabel}>{copy.paidLabel}</p>
-                  <p className={styles.summaryValue}>
-                    {formatBillingCurrency(document.paidAmount, languageCode)}
-                  </p>
-                </div>
-                <div className={styles.summaryCard}>
-                  <p className={styles.summaryLabel}>{copy.balanceLabel}</p>
-                  <p className={styles.summaryValue}>
-                    {formatBillingCurrency(document.balance, languageCode)}
-                  </p>
-                </div>
-              </div>
-            </section>
 
             {document.creditNotes.length > 0 ? (
               <section className={styles.section}>
@@ -353,81 +297,26 @@ export function BillingDocumentDrawer({
               </section>
             ) : null}
 
-            <section className={styles.section}>
-              <h4 className={styles.sectionTitle}>{copy.configBusinessSection}</h4>
-              <div className={styles.summaryGrid}>
-                <div className={styles.summaryCard}>
-                  <p className={styles.summaryLabel}>{copy.customerLabel}</p>
-                  <p className={styles.summaryValue}>
-                    {document.customer?.name ?? copy.noCustomer}
-                  </p>
-                </div>
-                <div className={styles.summaryCard}>
-                  <p className={styles.summaryLabel}>{copy.createdBy}</p>
-                  <p className={styles.summaryValue}>
-                    {document.sellerName ?? copy.noSeller}
-                  </p>
-                </div>
-                <div className={styles.summaryCard}>
-                  <p className={styles.summaryLabel}>{copy.dateLabel}</p>
-                  <p className={styles.summaryValue}>
-                    {formatBillingDateTime(document.createdAt, languageCode)}
-                  </p>
-                </div>
-                <div className={styles.summaryCard}>
-                  <p className={styles.summaryLabel}>{copy.dueDate}</p>
-                  <p className={styles.summaryValue}>
-                    {document.dueDate
-                      ? formatBillingDate(document.dueDate, languageCode)
-                      : "—"}
-                  </p>
-                </div>
-                <div className={styles.summaryCard}>
-                  <p className={styles.summaryLabel}>{copy.configLegalName}</p>
-                  <p className={styles.summaryValue}>
-                    {document.business.legalName ?? document.business.businessName}
-                  </p>
-                </div>
-                <div className={styles.summaryCard}>
-                  <p className={styles.summaryLabel}>{copy.summaryTaxId}</p>
-                  <p className={styles.summaryValue}>
-                    {document.business.taxId ?? "—"}
-                  </p>
-                </div>
+            <section className={styles.partyCard}>
+              <div className={styles.party}>
+                <span>{copy.customerLabel}</span>
+                <strong>{document.customer?.name ?? copy.noCustomer}</strong>
+                {document.customer?.documentNumber && <small>{document.customer.documentNumber}</small>}
+                {document.customer?.email && <small>{document.customer.email}</small>}
+              </div>
+              <div className={styles.party}>
+                <span>{isEnglish ? "Issuer" : "Emisor"}</span>
+                <strong>{document.business.legalName && document.business.legalName !== document.business.taxId ? document.business.legalName : document.business.businessName}</strong>
+                <small>{copy.summaryTaxId} {document.business.taxId ?? "—"}</small>
+                {businessLogoUrl && <img className={styles.businessLogo} src={businessLogoUrl} alt="" />}
+              </div>
+              <div className={styles.partyMeta}>
+                <span>{copy.createdBy} <strong>{document.sellerName ?? copy.noSeller}</strong></span>
+                {document.dueDate && <span>{copy.dueDate} <strong>{formatBillingDate(document.dueDate, languageCode)}</strong></span>}
               </div>
             </section>
 
-            <section className={styles.section}>
-              <h4 className={styles.sectionTitle}>{copy.configResolutionSection}</h4>
-              <div className={styles.summaryGrid}>
-                <div className={styles.summaryCard}>
-                  <p className={styles.summaryLabel}>{copy.summaryResolution}</p>
-                  <p className={styles.summaryValue}>
-                    {document.resolution?.resolution ?? copy.summaryMissingResolution}
-                  </p>
-                </div>
-                <div className={styles.summaryCard}>
-                  <p className={styles.summaryLabel}>{copy.summaryPrefix}</p>
-                  <p className={styles.summaryValue}>
-                    {document.resolution?.prefix ?? "—"}
-                  </p>
-                </div>
-                <div className={styles.summaryCard}>
-                  <p className={styles.summaryLabel}>{copy.summaryCurrentNumber}</p>
-                  <p className={styles.summaryValue}>
-                    {document.resolution?.currentNumber ?? "—"}
-                  </p>
-                </div>
-                <div className={styles.summaryCard}>
-                  <p className={styles.summaryLabel}>{copy.noDianStatus}</p>
-                  <p className={styles.summaryValue}>
-                    {document.dianStatus ?? copy.noDianStatus}
-                  </p>
-                </div>
-              </div>
-            </section>
-
-            <section className={styles.section}>
+            <section className={styles.sectionCard}>
               <h4 className={styles.sectionTitle}>{copy.detailItems}</h4>
               <div className={styles.tableCard}>
                 <div className={styles.tableScroller}>
@@ -463,9 +352,15 @@ export function BillingDocumentDrawer({
                   </table>
                 </div>
               </div>
+              <div className={styles.invoiceTotals}>
+                <span>Subtotal <strong>{formatBillingCurrency(document.subtotal, languageCode)}</strong></span>
+                {document.discountTotal > 0 && <span>{isEnglish ? "Discount" : "Descuento"} <strong>−{formatBillingCurrency(document.discountTotal, languageCode)}</strong></span>}
+                {document.taxTotal > 0 && <span>{isEnglish ? "Taxes" : "Impuestos"} <strong>{formatBillingCurrency(document.taxTotal, languageCode)}</strong></span>}
+                <span className={styles.invoiceTotal}>{copy.totalLabel} <strong>{formatBillingCurrency(document.total, languageCode)}</strong></span>
+              </div>
             </section>
 
-            <section className={styles.section}>
+            <section className={styles.sectionCard}>
               <h4 className={styles.sectionTitle}>{copy.detailPayments}</h4>
               <div className={styles.tableCard}>
                 <div className={styles.tableScroller}>
@@ -511,6 +406,16 @@ export function BillingDocumentDrawer({
                 </div>
               </div>
             </section>
+
+            <details className={styles.fiscalDetails}>
+              <summary><span>{isEnglish ? "Fiscal information" : "Información fiscal"}</span><ChevronDown size={17} aria-hidden="true" /></summary>
+              <dl className={styles.fiscalGrid}>
+                <div><dt>{copy.summaryResolution}</dt><dd>{document.resolution?.resolution ?? copy.summaryMissingResolution}</dd></div>
+                <div><dt>{copy.summaryPrefix}</dt><dd>{document.resolution?.prefix ?? "—"}</dd></div>
+                <div><dt>{isEnglish ? "Next sequence number" : "Próximo consecutivo del negocio"}</dt><dd>{document.resolution?.currentNumber ?? "—"}</dd></div>
+                <div><dt>{isEnglish ? "DIAN status" : "Estado DIAN"}</dt><dd>{statusLabel}</dd></div>
+              </dl>
+            </details>
 
             {document.note ? (
               <div className={styles.noteCard}>
@@ -617,6 +522,6 @@ export function BillingDocumentDrawer({
           </>
         )}
       </div>
-    </CashRegisterRetailDrawer>
+    </SideDrawer>
   );
 }
