@@ -2,7 +2,7 @@ import { useMutation } from "@tanstack/react-query";
 import { useNavigate } from "react-router-dom";
 import { useAuthSessionStore } from "@/modules/auth/hooks/use-auth-session-store";
 import { completeRegistration } from "@/modules/auth/services/auth-api";
-import { getModuleLandingPath } from "@/routes/module-navigation-routes";
+import { routePaths } from "@/routes/route-paths";
 import { useLanguageStore } from "@/shared/i18n/use-language-store";
 
 export function useCompleteRegistrationMutation() {
@@ -24,14 +24,7 @@ export function useCompleteRegistrationMutation() {
         code: response.user.translation.code,
         translationId: response.user.translation.id,
       });
-      navigate(
-        getModuleLandingPath(
-          response.user.translation.code === "en" ? "en" : "es",
-          response.user.businessCategory,
-          response.user.role,
-        ),
-        { replace: true },
-      );
+      navigate(routePaths.plans, { replace: true });
     },
   });
 }

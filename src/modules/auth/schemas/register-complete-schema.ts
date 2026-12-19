@@ -5,6 +5,7 @@ type RegisterCompleteSchemaMessages = {
   fullNameRequired: string;
   businessNameRequired: string;
   categoryRequired: string;
+  locationRequired: string;
   phoneInvalid: string;
   passwordMinLength: string;
 };
@@ -14,6 +15,7 @@ export function createRegisterCompleteSchema(
 ) {
   return z.object({
     fullName: z.string().trim().min(2, messages.fullNameRequired),
+    city: z.string().trim().min(2, messages.locationRequired).max(120),
     businessName: z.string().trim().min(2, messages.businessNameRequired),
     businessCategory: z.enum(businessCategoryOptions, {
       error: messages.categoryRequired,

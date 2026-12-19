@@ -1,0 +1,185 @@
+.layout {
+  display: grid;
+  gap: 1rem;
+}
+.sectionHeading {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.8rem;
+  flex-wrap: wrap;
+  margin-bottom: 1rem;
+}
+.sectionHeading h2 {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin: 0 0 0.3rem;
+  font-size: 1rem;
+}
+.sectionHeading p {
+  margin: 0;
+  font-size: 0.82rem;
+  color: var(--ui-text-muted, #64748b);
+}
+.grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 345px), 1fr));
+  align-items: start;
+  gap: 0.85rem;
+}
+.editor,
+.purchaseCard {
+  display: grid;
+  gap: 0.75rem;
+  padding: 1rem;
+  border: 1px solid var(--ui-border, #d7dfeb);
+  border-radius: 0.8rem;
+  background: var(--ui-surface, #fff);
+  min-width: 0;
+}
+.editor h3,
+.purchaseCard h3 {
+  margin: 0;
+  font-size: 0.98rem;
+}
+.editor label,
+.review label {
+  display: grid;
+  gap: 0.35rem;
+  font-size: 0.8rem;
+  font-weight: 650;
+}
+.editor input:not([type="checkbox"]),
+.editor textarea,
+.review textarea {
+  width: 100%;
+  border: 1px solid var(--ui-border, #cdd7e5);
+  border-radius: 0.5rem;
+  padding: 0.6rem;
+  font: inherit;
+  color: inherit;
+  background: var(--ui-surface, #fff);
+}
+.editor textarea,
+.review textarea {
+  resize: vertical;
+}
+.editor .check {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+.twoFields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.6rem;
+}
+.actions {
+  display: flex;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+.saved {
+  font-size: 0.82rem;
+  color: #19805c;
+  margin: 0;
+}
+.empty {
+  color: var(--ui-text-muted, #64748b);
+  padding: 0.75rem;
+  margin: 0;
+  background: var(--ui-surface-muted, #f1f4f8);
+  border-radius: 0.5rem;
+  font-size: 0.85rem;
+}
+.purchaseHeading {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+.purchaseHeading > div {
+  display: grid;
+  gap: 0.15rem;
+  overflow-wrap: anywhere;
+}
+.purchaseHeading small,
+.purchaseHeading span,
+.purchaseAmount small,
+.reviewInfo {
+  font-size: 0.77rem;
+  color: var(--ui-text-muted, #64748b);
+}
+.purchaseAmount {
+  padding: 0.8rem;
+  background: var(--ui-surface-muted, #f1f4f8);
+  border-radius: 0.6rem;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+.purchaseAmount > div {
+  display: grid;
+  gap: 0.25rem;
+}
+.purchaseAmount > strong {
+  font-size: 1.2rem;
+}
+.paymentDetails {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.5rem;
+  margin: 0;
+  font-size: 0.82rem;
+  overflow-wrap: anywhere;
+}
+.paymentDetails dt {
+  color: var(--ui-text-muted, #64748b);
+  font-size: 0.75rem;
+}
+.paymentDetails dd {
+  margin: 0.15rem 0;
+  font-weight: 650;
+}
+.review {
+  display: grid;
+  gap: 0.65rem;
+}
+.reviewInfo {
+  margin: 0;
+}
+
+.qrEditor {
+  display: grid;
+  gap: 0.5rem;
+  min-width: 0;
+}
+.qrLabel {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  font-size: 0.8rem;
+  font-weight: 650;
+}
+.qrPreview {
+  display: grid;
+  justify-items: center;
+  gap: 0.65rem;
+  padding: 0.75rem;
+  border: 1px solid var(--ui-border, #d6e1ef);
+  border-radius: 0.65rem;
+  background: var(--ui-surface-muted, #edf2f9);
+}
+.qrPreview img {
+  max-width: min(100%, 180px);
+  max-height: 240px;
+  object-fit: contain;
+}
+.qrHint {
+  color: var(--ui-text-muted, #64748b);
+  font-size: 0.75rem;
+}

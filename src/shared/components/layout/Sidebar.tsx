@@ -192,12 +192,7 @@ export function Sidebar({
         navigationPreset === "simpleCash" &&
         (route.segment === routeSegments.simpleCashOpening ||
           route.segment === routeSegments.simpleCashExpense)
-      ) &&
-      (!plan ||
-        !["billing", "quotes", "reports", "deliveries"].includes(
-          route.segment,
-        ) ||
-        plan.modules.some((module) => module === route.segment)),
+      ),
   );
   const contactRoutes = navigationRoutes.filter(
     (route) => route.group === "contacts" && route.isVisible,
@@ -342,7 +337,7 @@ export function Sidebar({
             <span className={styles.labelRow}>
               <span className={styles.label}>{route.label}</span>
               <span className={styles.labelMeta}>
-                {route.featureBadge ? (
+                {plan && (plan.blocked || (["billing", "quotes", "reports", "deliveries"].includes(route.segment) && !plan.modules.some((module) => module === route.segment))) ? <span className={styles.featureBadge}>{plan.blocked ? "PLAN" : "PRO"}</span> : route.featureBadge ? (
                   <span className={styles.featureBadge}>
                     {navigationPreset === "retail"
                       ? dictionary.layout.sidebar.proBadge
@@ -516,7 +511,7 @@ export function Sidebar({
               </div>
 
               {!plan &&
-              import.meta.env.VITE_PUBLIC_REGISTRATION_ENABLED === "true" ? (
+              import.meta.env.VITE_PUBLIC_REGISTRATION_ENABLED !== "false" ? (
                 <button
                   className={styles.addBusinessButton}
                   type="button"

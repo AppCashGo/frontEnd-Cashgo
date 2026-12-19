@@ -34,6 +34,7 @@ import { routePaths } from '@/routes/route-paths'
 import { AppDrawer } from '@/shared/components/ui/AppDrawer'
 import { AppButton } from '@/shared/components/ui/AppButton'
 import { SearchableSelect } from '@/shared/components/ui/SearchableSelect'
+import { getUserRoleLabel } from '@/shared/constants/user-roles'
 import {
   COLLECTED_PAYMENT_METHOD_OPTIONS,
   getSharedPaymentMethodLabel,
@@ -415,7 +416,7 @@ export function SaleDetailDrawer({
               <div>
                 <span className={styles.muted}>Vendedor</span>
                 <strong>{sale.seller?.name ?? 'Sin asignar'}</strong>
-                {sale.seller?.role ? <small>{sale.seller.role}</small> : null}
+                {sale.seller?.role ? <small>{getUserRoleLabel(sale.seller.role)}</small> : null}
               </div>
             </section>
           </div>

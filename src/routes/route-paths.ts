@@ -1,5 +1,6 @@
 export const routeSegments = {
   auth: "auth",
+  plans: "planes",
   platformAdmin: "platform-admin",
   ownerInvitation: "invitacion-propietario",
   productCatalog: "conoce-cashgo",
@@ -36,6 +37,7 @@ export const routeSegments = {
 
 export const routePaths = {
   auth: `/${routeSegments.auth}`,
+  plans: `/${routeSegments.plans}`,
   platformAdmin: `/${routeSegments.platformAdmin}`,
   ownerInvitation: `/${routeSegments.ownerInvitation}`,
   productCatalog: `/${routeSegments.productCatalog}`,

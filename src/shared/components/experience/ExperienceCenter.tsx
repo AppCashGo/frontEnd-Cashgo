@@ -1,8 +1,6 @@
 import { useAuthSessionStore } from '@/modules/auth/hooks/use-auth-session-store'
-import { canManageCustomerRecords, isTeamManagementRole } from '@/shared/constants/user-roles'
+import { isTeamManagementRole } from '@/shared/constants/user-roles'
 import {
-  ArrowRight,
-  Bell,
   Bot,
   Camera,
   Check,
@@ -24,16 +22,13 @@ import {
   ShoppingCart,
   Square,
   Trash2,
-  TriangleAlert,
   Truck,
   UserCog,
-  UserRoundPlus,
   X,
 } from 'lucide-react'
 import { useQueryClient } from '@tanstack/react-query'
-import { type ChangeEvent, type FormEvent, useEffect, useId, useMemo, useRef, useState } from 'react'
+import { type ChangeEvent, type FormEvent, useEffect, useId, useRef, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
-import { useDashboardSummaryQuery } from '@/modules/dashboard/hooks/use-dashboard-summary-query'
 import { resolveProductImageUrl } from '@/modules/products/utils/resolve-product-image-url'
 import { routePaths } from '@/routes/route-paths'
 import { AppDrawer } from '@/shared/components/ui/AppDrawer'
@@ -45,18 +40,8 @@ import { confirmAssistantAction, analyzeProductPhoto, analyzePurchaseInvoice, re
 import styles from './ExperienceCenter.module.css'
 import { assistantRecordingSeconds, useAssistantAudio } from './use-assistant-audio'
 
-type CenterView = 'activity' | 'assistant' | null
+type CenterView = 'assistant' | null
 const maxAssistantMessageLength = 1500
-
-type ActivityItem = {
-  actionLabel: string
-  description: string
-  icon: React.ReactNode
-  id: string
-  path: string
-  title: string
-  tone: 'danger' | 'info' | 'success' | 'warning'
-}
 
 type AssistantMessage = {
   id: string
@@ -155,8 +140,6 @@ export function ExperienceCenter({ assistantEnabled = true }: { assistantEnabled
   const invoiceInputRef = useRef<HTMLInputElement>(null)
   const productPhotoInputRef = useRef<HTMLInputElement>(null)
   const conversationEndRef = useRef<HTMLDivElement>(null)
-  const summaryQuery = useDashboardSummaryQuery()
-  const summary = summaryQuery.data
   const hasAssistantConversation = messages.length > 1
   const audio = useAssistantAudio(assistantEnabled && activeView === 'assistant', (text) => {
     setQuestion((draft) => [draft.trim(), text].filter(Boolean).join(' '))
@@ -180,82 +163,7 @@ export function ExperienceCenter({ assistantEnabled = true }: { assistantEnabled
     })
   }, [activeView, hasAssistantConversation, isAssistantThinking, messages])
 
-  const activityItems = useMemo<ActivityItem[]>(() => {
-    if (!summary) return []
-
-    const items: ActivityItem[] = []
-
-    if (summary.activeProductsCount === 0) {
-      items.push({
-        actionLabel: 'Crear producto',
-        description: 'Necesitas al menos un producto activo para comenzar a vender.',
-        icon: <PackagePlus aria-hidden="true" />,
-        id: 'products-empty',
-        path: `${routePaths.products}?mode=create&tab=basic`,
-        title: 'Configura tu catálogo',
-        tone: 'info',
-      })
-    }
-
-    if (canManageInventory && summary.lowStockAlerts.length > 0) {
-      items.push({
-        actionLabel: 'Revisar stock',
-        description: `${summary.lowStockAlerts.length} producto${summary.lowStockAlerts.length === 1 ? '' : 's'} necesita${summary.lowStockAlerts.length === 1 ? '' : 'n'} reposición o ajuste.`,
-        icon: <TriangleAlert aria-hidden="true" />,
-        id: 'low-stock',
-        path: routePaths.inventory,
-        title: 'Inventario requiere atención',
-        tone: 'warning',
-      })
-    }
-
-    if (canSell && summary.salesToday === 0 && summary.activeProductsCount > 0) {
-      items.push({
-        actionLabel: 'Registrar venta',
-        description: 'Todavía no hay ventas registradas para el día de hoy.',
-        icon: <ShoppingCart aria-hidden="true" />,
-        id: 'sales-today',
-        path: routePaths.salesNew,
-        title: 'Comienza la operación del día',
-        tone: 'info',
-      })
-    }
-
-    if (canManageCustomerRecords(role) && summary.customersCount === 0) {
-      items.push({
-        actionLabel: 'Crear cliente',
-        description: 'Registrar clientes te permitirá llevar cartera e historial de compras.',
-        icon: <UserRoundPlus aria-hidden="true" />,
-        id: 'customers-empty',
-        path: routePaths.customers,
-        title: 'Construye tu base de clientes',
-        tone: 'info',
-      })
-    }
-
-    if (items.length === 0) {
-      items.push({
-        actionLabel: 'Ver resumen',
-        description: 'No encontramos alertas prioritarias en este momento.',
-        icon: <CheckCircle2 aria-hidden="true" />,
-        id: 'all-clear',
-        path: routePaths.dashboard,
-        title: 'Tu operación está al día',
-        tone: 'success',
-      })
-    }
-
-    return items
-  }, [summary, canManageInventory, canSell, role])
-
-  const priorityCount = activityItems.filter((item) => item.tone !== 'success').length
   const isSalesWorkspace = location.pathname === routePaths.salesNew
-
-  function navigateFromCenter(path: string) {
-    setActiveView(null)
-    if (location.pathname === path) return
-    navigate(path)
-  }
 
   async function askAssistant(rawQuestion: string) {
     const trimmedQuestion = rawQuestion.trim()
@@ -574,7 +482,7 @@ export function ExperienceCenter({ assistantEnabled = true }: { assistantEnabled
 
   return (
     <>
-      {!isSalesWorkspace ? (
+      {!isSalesWorkspace && (canSell || assistantEnabled) ? (
         <div
           className={styles.launchers}
           onKeyDown={(event) => {
@@ -594,7 +502,6 @@ export function ExperienceCenter({ assistantEnabled = true }: { assistantEnabled
             onClick={() => setQuickActionsOpen((open) => !open)}
           >
             {quickActionsOpen ? <X aria-hidden="true" /> : <Ellipsis aria-hidden="true" />}
-            {!quickActionsOpen && priorityCount > 0 ? <span aria-hidden="true">{Math.min(priorityCount, 9)}</span> : null}
           </button>
           <div className={styles.launcherOptions} data-open={quickActionsOpen} id={quickActionsId}>
             {canSell ? (<button
@@ -606,17 +513,6 @@ export function ExperienceCenter({ assistantEnabled = true }: { assistantEnabled
             >
               <ShoppingCart aria-hidden="true" />
             </button>) : null}
-            <button
-              aria-expanded={activeView === 'activity'}
-              aria-label="Abrir centro de actividad"
-              data-label="Actividad"
-              className={joinClassNames(styles.launcher, styles.activityLauncher)}
-              type="button"
-              onClick={() => setActiveView('activity')}
-            >
-              <Bell aria-hidden="true" />
-              {priorityCount > 0 ? <span>{Math.min(priorityCount, 9)}</span> : null}
-            </button>
             {assistantEnabled ? <button
               aria-expanded={activeView === 'assistant'}
               aria-label="Abrir asistente de ayuda"
@@ -630,69 +526,6 @@ export function ExperienceCenter({ assistantEnabled = true }: { assistantEnabled
           </div>
         </div>
       ) : null}
-
-      <AppDrawer
-        description="Prioridades calculadas con la información actual de tu negocio."
-        isOpen={activeView === 'activity'}
-        size="md"
-        title="Centro de actividad"
-        titleAccessory={
-          <span className={styles.drawerTitleIcon}>
-            <Bell aria-hidden="true" />
-          </span>
-        }
-        onClose={() => setActiveView(null)}
-      >
-        <div className={styles.activityHeader}>
-          <div>
-            <span>Acciones pendientes</span>
-            <strong>{priorityCount}</strong>
-          </div>
-          <AppButton
-            isLoading={summaryQuery.isFetching}
-            loadingLabel="Actualizando"
-            size="sm"
-            startIcon={<RefreshCw aria-hidden="true" />}
-            type="button"
-            variant="secondary"
-            onClick={() => void summaryQuery.refetch()}
-          >
-            Actualizar
-          </AppButton>
-        </div>
-
-        {summaryQuery.isError ? (
-          <div className={styles.activityError}>
-            <TriangleAlert aria-hidden="true" />
-            <div>
-              <strong>No pudimos actualizar las prioridades</strong>
-              <span>Revisa tu conexión e intenta nuevamente.</span>
-            </div>
-          </div>
-        ) : (
-          <div className={styles.activityList}>
-            {activityItems.map((item) => (
-              <article className={joinClassNames(styles.activityItem, styles[item.tone])} key={item.id}>
-                <span className={styles.activityIcon}>{item.icon}</span>
-                <div>
-                  <strong>{item.title}</strong>
-                  <p>{item.description}</p>
-                  <AppButton
-                    className={styles.activityAction}
-                    endIcon={<ArrowRight aria-hidden="true" size={15} />}
-                    size="sm"
-                    type="button"
-                    variant="link"
-                    onClick={() => navigateFromCenter(item.path)}
-                  >
-                    {item.actionLabel}
-                  </AppButton>
-                </div>
-              </article>
-            ))}
-          </div>
-        )}
-      </AppDrawer>
 
       <AppDrawer
         bodyClassName={styles.assistantBody}

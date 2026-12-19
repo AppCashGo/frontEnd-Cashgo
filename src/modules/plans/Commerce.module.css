@@ -1,0 +1,334 @@
+.checkout {
+  display: grid;
+  gap: 1.3rem;
+}
+.contactForm {
+  display: grid;
+  gap: 1rem;
+}
+.contactForm label {
+  display: grid;
+  gap: 0.4rem;
+  color: var(--ui-text);
+  font-size: 0.9rem;
+  font-weight: 700;
+}
+.contactForm input {
+  width: 100%;
+  min-height: 2.9rem;
+  padding: 0.7rem 0.85rem;
+  border: 1px solid var(--ui-border);
+  border-radius: var(--ui-radius-md);
+  color: var(--ui-text);
+  background: var(--ui-surface);
+  font: inherit;
+  font-weight: 400;
+}
+.contactForm input:focus-visible {
+  outline: 2px solid var(--ui-primary);
+  outline-offset: 2px;
+}
+.contactIntro {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.7rem;
+  color: var(--ui-text-secondary);
+}
+.contactIntro svg {
+  flex-shrink: 0;
+  color: var(--ui-primary);
+}
+.contactIntro p {
+  margin: 0;
+  font-size: 0.9rem;
+  line-height: 1.5;
+}
+.contactSummary {
+  display: grid;
+  gap: 0.45rem;
+  padding: 0.85rem;
+  border: 1px solid var(--ui-border);
+  border-radius: var(--ui-radius-md);
+  background: var(--ui-surface);
+  overflow-wrap: anywhere;
+}
+.contactSummary > div {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  color: #16805a;
+  font-size: 0.9rem;
+}
+.contactSummary > button {
+  justify-self: start;
+}
+.checkout h2,
+.checkout h3,
+.checkout p {
+  margin: 0;
+}
+.checkout h3 {
+  font-size: 1rem;
+  margin-bottom: 0.65rem;
+}
+.checkout p {
+  color: var(--ui-text-muted, #65768b);
+  font-size: 0.9rem;
+  line-height: 1.5;
+}
+.checkoutTotal {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 1.2rem;
+  border-radius: 1rem;
+  background: var(--ui-surface-muted, #edf2f9);
+}
+.checkoutTotal h2 {
+  font-size: 1.15rem;
+  margin-top: 0.3rem;
+}
+.checkoutTotal > strong {
+  font-size: 1.55rem;
+  color: var(--ui-primary, #205aa0);
+}
+.checkoutTotal span,
+.accountDetails small {
+  color: var(--ui-text-muted, #65768b);
+  font-size: 0.8rem;
+}
+.methodOptions {
+  display: grid;
+  gap: 0.55rem;
+}
+.methodOption {
+  display: flex;
+  gap: 0.7rem;
+  align-items: center;
+  padding: 0.75rem;
+  border: 1px solid var(--ui-border, #d6e1ef);
+  border-radius: 0.75rem;
+  cursor: pointer;
+}
+.methodOption[data-selected="true"] {
+  border-color: var(--ui-primary, #205aa0);
+  background: var(--ui-surface-muted, #edf2f9);
+}
+.accountDetails {
+  display: grid;
+  gap: 0.4rem;
+  border: 1px solid var(--ui-border, #d6e1ef);
+  border-radius: 0.75rem;
+  padding: 1rem;
+  margin-top: 0.65rem;
+  overflow-wrap: anywhere;
+}
+.copyRow {
+  display: flex;
+  gap: 0.65rem;
+  align-items: center;
+  justify-content: space-between;
+}
+.upload {
+  display: grid;
+  gap: 0.4rem;
+  justify-items: center;
+  position: relative;
+  text-align: center;
+  padding: 1.35rem 0.7rem;
+  background: var(--ui-surface-muted, #edf2f9);
+  border: 1px dashed var(--ui-primary, #205aa0);
+  border-radius: 0.8rem;
+  cursor: pointer;
+  margin-top: 0.75rem;
+  overflow-wrap: anywhere;
+}
+.upload:focus-within {
+  outline: 2px solid var(--ui-primary, #205aa0);
+}
+.upload input {
+  position: absolute;
+  opacity: 0;
+  inset: 0;
+  width: 100%;
+  cursor: pointer;
+}
+.upload small {
+  color: var(--ui-text-muted, #65768b);
+}
+.secureNote {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.5rem;
+  background: #e4f2ec;
+  color: #195c48;
+  border-radius: 0.65rem;
+  padding: 0.8rem;
+  font-size: 0.82rem;
+}
+.secureNote svg {
+  flex-shrink: 0;
+}
+.confirm {
+  display: flex;
+  align-items: start;
+  gap: 0.5rem;
+  font-size: 0.85rem;
+}
+.error {
+  color: #9d3026 !important;
+  padding: 0.65rem;
+  background: #fff0ee;
+  border-radius: 0.5rem;
+}
+.successState {
+  display: grid;
+  justify-items: center;
+  text-align: center;
+  gap: 1rem;
+  padding: 2rem 1rem;
+}
+.successState > svg {
+  color: #1d805e;
+}
+.successState p {
+  color: var(--ui-text-muted, #65768b);
+}
+.section {
+  max-width: 980px;
+  margin: 1.5rem auto 0;
+}
+.section h2 {
+  font-size: 1.3rem;
+  margin: 0 0 0.35rem;
+}
+.section > p {
+  margin: 0 0 0.9rem;
+  color: var(--ui-text-muted, #65768b);
+}
+.packageGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 225px), 1fr));
+  gap: 0.9rem;
+}
+.package {
+  display: flex;
+  flex-direction: column;
+  gap: 0.7rem;
+  min-width: 0;
+  padding: 1.2rem;
+  border-radius: 1rem;
+  border: 1px solid #cbdcf3;
+  background: linear-gradient(145deg, #edf5ff, #fff);
+  color: #172d4b;
+  box-shadow: 0 6px 22px #1b4c8410;
+}
+.package > svg {
+  padding: 0.45rem;
+  border-radius: 0.6rem;
+  color: #1d559c;
+  background: #dceaff;
+  width: 2.5rem;
+  height: 2.5rem;
+}
+.package h3 {
+  margin: 0;
+  font-size: 1.15rem;
+}
+.package p {
+  margin: 0;
+  color: #51667f;
+  font-size: 0.85rem;
+  line-height: 1.4;
+  flex: 1;
+}
+.packagePrice {
+  font-size: 1.65rem;
+  font-weight: 800;
+}
+.packageQuantity {
+  color: #1d559c;
+  font-weight: 750;
+  font-size: 0.95rem;
+}
+.statusBox {
+  background: var(--ui-surface-muted, #edf2f9);
+  border-radius: 0.65rem;
+  font-size: 0.9rem;
+  padding: 0.8rem;
+  margin-top: 0.75rem;
+}
+.history {
+  display: grid;
+  gap: 0.55rem;
+}
+.purchase {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.7rem;
+  border: 1px solid var(--ui-border, #d6e1ef);
+  background: var(--ui-surface, #fff);
+  padding: 0.85rem;
+  border-radius: 0.65rem;
+}
+.purchase div {
+  display: grid;
+  gap: 0.25rem;
+}
+.purchase small {
+  color: var(--ui-text-muted, #65768b);
+  overflow-wrap: anywhere;
+}
+.status {
+  display: inline-flex;
+  width: fit-content;
+  padding: 0.25rem 0.5rem;
+  font-weight: 700;
+  font-size: 0.75rem;
+  border-radius: 1rem;
+  background: #fff2ce;
+  color: #795015;
+}
+.status[data-status="APPROVED"] {
+  color: #17633e;
+  background: #dff4e7;
+}
+.status[data-status="REJECTED"] {
+  color: #9d3026;
+  background: #fff0ee;
+}
+
+.paymentQr {
+  display: grid;
+  justify-items: center;
+  gap: 0.6rem;
+  padding: 0.8rem;
+  border: 1px solid var(--ui-border, #d6e1ef);
+  border-radius: 0.8rem;
+  background: var(--ui-surface-muted, #edf2f9);
+  text-align: center;
+}
+.paymentQr img {
+  display: block;
+  max-width: min(100%, 245px);
+  max-height: 340px;
+  width: auto;
+  height: auto;
+  object-fit: contain;
+}
+.qrDownload {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  padding: 0.65rem 1rem;
+  border-radius: 0.55rem;
+  border: 1px solid var(--ui-border, #d6e1ef);
+  background: var(--ui-surface, #fff);
+  color: var(--ui-primary, #205aa0);
+  text-decoration: none;
+  font-weight: 700;
+  font-size: 0.85rem;
+}

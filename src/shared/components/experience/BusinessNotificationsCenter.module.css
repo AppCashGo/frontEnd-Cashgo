@@ -1,0 +1,15 @@
+.bell { position:relative; display:grid; place-items:center; flex:0 0 2.65rem; width:2.65rem; height:2.65rem; padding:0; border:1px solid var(--ui-border); border-radius:var(--ui-radius-sm); background:var(--ui-surface); color:var(--ui-primary-strong); cursor:pointer; }
+.bell svg { width:1.2rem; height:1.2rem; }
+.bell:hover { background:var(--ui-primary-soft); border-color:var(--ui-border-strong); }
+.badge { position:absolute; top:-.3rem; right:-.3rem; display:grid; place-items:center; min-width:1.25rem; height:1.25rem; border-radius:999px; padding:0 .2rem; background:#b83e30; color:white; font-size:.68rem; font-weight:800; border:1px solid var(--ui-surface); }
+.toolbar { display:flex; justify-content:space-between; align-items:center; gap:.7rem; flex-wrap:wrap; padding:.8rem; border:1px solid var(--ui-border); border-radius:var(--ui-radius-md); background:var(--ui-surface); }
+.controls { display:flex; align-items:center; gap:.35rem; flex-wrap:wrap; }
+.unread { border-color:#9dbdeb; background:#f4f8ff; }
+.noticeHeading,.noticeActions { display:flex; align-items:center; gap:.55rem; flex-wrap:wrap; }
+.noticeActions { margin-top:.45rem; }
+.unreadDot { width:.55rem; height:.55rem; border-radius:50%; background:#2563eb; }
+.muted { font-size:.78rem; color:var(--ui-text-secondary); }
+.empty { display:flex; align-items:center; gap:.6rem; padding:1rem; color:var(--ui-text-secondary); border:1px dashed var(--ui-border); border-radius:var(--ui-radius-md); }
+.empty svg { color:#218763; }
+.operational { display:grid; gap:.65rem; }
+.operational h3 { font-size:1rem; margin:.4rem 0 0; }

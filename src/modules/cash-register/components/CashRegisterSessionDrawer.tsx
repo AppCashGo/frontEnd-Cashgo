@@ -37,7 +37,7 @@ import {
 } from "@/modules/cash-register/utils/cash-register-summary";
 import { useAuthSessionStore } from "@/modules/auth/hooks/use-auth-session-store";
 import { getActiveBusinessRole } from "@/modules/auth/utils/get-active-business";
-import { isTeamManagementRole } from "@/shared/constants/user-roles";
+import { getUserRoleLabel, isTeamManagementRole } from "@/shared/constants/user-roles";
 import { FormValidationAlert } from "@/shared/components/ui/FormValidationAlert";
 import { ConfirmationArtwork } from "@/shared/components/ui/ConfirmationArtwork";
 import { useToast } from "@/shared/hooks/use-toast";
@@ -1078,7 +1078,7 @@ export function CashRegisterSessionDrawer({
             >
               {assignees.map((assignee) => (
                 <option key={assignee.id} value={assignee.id}>
-                  {assignee.name} · {assignee.role}
+                  {assignee.name} · {getUserRoleLabel(assignee.role)}
                 </option>
               ))}
             </SearchableSelect>
@@ -1147,7 +1147,7 @@ export function CashRegisterSessionDrawer({
             >
               {assignees.map((assignee) => (
                 <option key={assignee.id} value={assignee.id}>
-                  {assignee.name} · {assignee.role}
+                  {assignee.name} · {getUserRoleLabel(assignee.role)}
                 </option>
               ))}
             </SearchableSelect>
