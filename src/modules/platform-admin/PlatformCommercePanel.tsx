@@ -1,7 +1,11 @@
-import { useState, type FormEvent } from "react";
+import { useRef, useState, type FormEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   Banknote,
+  Eye,
+  Pencil,
+  Upload,
+  Trash2,
   CheckCircle,
   FileCheck,
   PackagePlus,
@@ -10,6 +14,7 @@ import {
   RefreshCw,
 } from "lucide-react";
 import { AppButton } from "@/shared/components/ui/AppButton";
+import { ModalShell } from "@/shared/components/ui/ModalShell";
 import { useConfirmDialog } from "@/shared/hooks/use-confirm-dialog";
 import { getErrorMessage } from "@/shared/utils/get-error-message";
 import {
@@ -49,6 +54,144 @@ const blankPackage: Omit<InvoicePackage, "id"> = {
   enabled: true,
 };
 
+function QrImageField({
+  image,
+  title,
+  disabled,
+  onChange,
+  onReadingChange,
+  onRemove,
+}: {
+  image?: string | null;
+  title: string;
+  disabled: boolean;
+  onChange: (image: string) => void;
+  onReadingChange: (reading: boolean) => void;
+  onRemove?: () => void;
+}) {
+  const input = useRef<HTMLInputElement>(null);
+  const [previewOpen, setPreviewOpen] = useState(false);
+  const [error, setError] = useState("");
+  return (
+    <div className={styles.qrField}>
+      <input
+        ref={input}
+        className={styles.hiddenFile}
+        type="file"
+        accept="image/png,image/jpeg,image/webp"
+        aria-label={`Imagen del QR de ${title}`}
+        disabled={disabled}
+        onChange={(event) => {
+          const file = event.target.files?.[0];
+          event.target.value = "";
+          if (!file) return;
+          if (
+            !["image/png", "image/jpeg", "image/webp"].includes(file.type) ||
+            file.size > 2 * 1024 * 1024
+          ) {
+            setError("Selecciona una imagen PNG, JPG o WEBP de máximo 2 MB.");
+            return;
+          }
+          setError("");
+          onReadingChange(true);
+          const reader = new FileReader();
+          reader.onload = () => {
+            onChange(String(reader.result));
+            onReadingChange(false);
+          };
+          reader.onerror = () => {
+            setError("No pudimos leer la imagen.");
+            onReadingChange(false);
+          };
+          reader.readAsDataURL(file);
+        }}
+      />
+      {image ? (
+        <>
+          <button
+            type="button"
+            className={styles.qrPreview}
+            aria-label={`Ver QR de ${title}`}
+            onClick={() => setPreviewOpen(true)}
+          >
+            <img src={image} alt={`Código QR de ${title}`} />
+          </button>
+          <div className={styles.qrToolbar}>
+            <AppButton
+              variant="secondary"
+              size="sm"
+              startIcon={<Eye size={17} />}
+              onClick={() => setPreviewOpen(true)}
+            >
+              Ver imagen
+            </AppButton>
+            <AppButton
+              variant="secondary"
+              size="sm"
+              startIcon={<Pencil size={16} />}
+              disabled={disabled}
+              onClick={() => input.current?.click()}
+            >
+              Editar
+            </AppButton>
+            {onRemove && (
+              <AppButton
+                variant="ghost"
+                size="sm"
+                startIcon={<Trash2 size={16} />}
+                disabled={disabled}
+                onClick={() => {
+                  setError("");
+                  onRemove();
+                }}
+              >
+                Quitar
+              </AppButton>
+            )}
+          </div>
+          <ModalShell
+            isOpen={previewOpen}
+            ariaLabel={`Vista previa del QR de ${title}`}
+            closeLabel="Cerrar vista previa"
+            className={styles.qrModalBackdrop}
+            panelClassName={styles.qrModal}
+            onClose={() => setPreviewOpen(false)}
+          >
+            <div className={styles.qrModalHeading}>
+              <h3>Código QR</h3>
+              <p>{title}</p>
+            </div>
+            <div className={styles.qrModalImage}>
+              <img src={image} alt={`QR de ${title} ampliado`} />
+            </div>
+          </ModalShell>
+        </>
+      ) : (
+        <button
+          type="button"
+          className={styles.qrDropzone}
+          disabled={disabled}
+          onClick={() => input.current?.click()}
+        >
+          <span className={styles.qrEmptyIcon}>
+            <QrCode size={30} />
+          </span>
+          <strong>Cargar imagen del QR</strong>
+          <small>PNG, JPG o WEBP · máximo 2 MB</small>
+          <span className={styles.qrUploadAction}>
+            <Upload size={15} /> Seleccionar archivo
+          </span>
+        </button>
+      )}
+      {error && (
+        <p role="alert" className={shared.error}>
+          {error}
+        </p>
+      )}
+    </div>
+  );
+}
+
 function MethodEditor({
   method,
   onSaved,
@@ -70,7 +213,6 @@ function MethodEditor({
         }
       : blankMethod,
   );
-  const [qrError, setQrError] = useState("");
   const [readingQr, setReadingQr] = useState(false);
   const save = useMutation({
     mutationFn: () => saveMethod(draft, method?.id),
@@ -84,131 +226,96 @@ function MethodEditor({
         save.mutate();
       }}
     >
-      <h3>{method ? method.name : "Nuevo método de pago"}</h3>
-      <label>
-        Nombre
-        <input
-          required
-          maxLength={100}
-          placeholder="Nequi Negocios / Bre-B"
-          value={draft.name}
-          onChange={(e) => setDraft({ ...draft, name: e.target.value })}
-        />
-      </label>
-      <label>
-        Titular o nombre comercial
-        <input
-          required
-          maxLength={150}
-          value={draft.holder}
-          onChange={(e) => setDraft({ ...draft, holder: e.target.value })}
-        />
-      </label>
-      <label>
-        Llave Bre-B para copiar
-        <input
-          required={draft.enabled}
-          placeholder="Escribe la llave completa, incluidos los ceros iniciales"
-          maxLength={150}
-          value={draft.account}
-          onChange={(e) => setDraft({ ...draft, account: e.target.value })}
-        />
-      </label>
-      <div className={styles.qrEditor}>
-        <span className={styles.qrLabel}>
-          <QrCode size={19} /> QR de importe libre (opcional)
-        </span>
-        {draft.qrImageDataUrl && (
-          <div className={styles.qrPreview}>
-            <img
-              src={draft.qrImageDataUrl}
-              alt="Vista previa del QR del negocio"
-            />
-            <AppButton
-              size="sm"
-              variant="secondary"
-              onClick={() => {
-                setDraft((current) => ({ ...current, qrImageDataUrl: null }));
-              }}
-            >
-              Quitar QR
-            </AppButton>
+      <div className={styles.methodHeading}>
+        <div className={styles.methodIdentity}>
+          <span className={styles.methodIcon}>
+            <Banknote size={22} />
+          </span>
+          <div>
+            <h3>{method ? method.name : "Nuevo método de pago"}</h3>
+            <small>Datos de recaudo</small>
           </div>
-        )}
-        <label className={shared.upload}>
-          <QrCode size={24} />
-          <strong>
-            {draft.qrImageDataUrl
-              ? "Cambiar imagen del QR"
-              : "Cargar imagen del QR"}
-          </strong>
-          <small>PNG, JPG o WEBP · máximo 2 MB</small>
-          <input
-            type="file"
-            accept="image/png,image/jpeg,image/webp"
-            aria-label="Imagen del QR del negocio"
-            disabled={readingQr || save.isPending}
-            onChange={(event) => {
-              const file = event.target.files?.[0];
-              event.target.value = "";
-              if (!file) return;
-              if (
-                !["image/png", "image/jpeg", "image/webp"].includes(
-                  file.type,
-                ) ||
-                file.size > 2 * 1024 * 1024
-              ) {
-                setQrError(
-                  "Selecciona una imagen PNG, JPG o WEBP de máximo 2 MB.",
-                );
-                return;
-              }
-              setQrError("");
-              setReadingQr(true);
-              const reader = new FileReader();
-              reader.onload = () => {
-                setDraft((current) => ({
-                  ...current,
-                  qrImageDataUrl: String(reader.result),
-                }));
-                setReadingQr(false);
-              };
-              reader.onerror = () => {
-                setQrError("No pudimos leer la imagen.");
-                setReadingQr(false);
-              };
-              reader.readAsDataURL(file);
-            }}
-          />
-        </label>
-        <small className={styles.qrHint}>
-          Usa aquí únicamente un QR que permita escribir cualquier valor. La
-          llave y el QR solo se mostrarán dentro del pago autenticado.
-        </small>
-        {qrError && (
-          <p role="alert" className={shared.error}>
-            {qrError}
-          </p>
-        )}
+        </div>
+        <span className={styles.methodStatus} data-enabled={draft.enabled}>
+          {draft.enabled ? "Activo" : "Desactivado"}
+        </span>
       </div>
-      <label>
-        Instrucciones
-        <textarea
-          maxLength={500}
-          rows={3}
-          placeholder="Instrucciones para pagar con QR o llave Bre-B"
-          value={draft.instructions}
-          onChange={(e) => setDraft({ ...draft, instructions: e.target.value })}
-        />
-      </label>
-      <label className={styles.check}>
-        <input
-          type="checkbox"
-          checked={draft.enabled}
-          onChange={(e) => setDraft({ ...draft, enabled: e.target.checked })}
-        />{" "}
-        Disponible para los negocios
-      </label>
+      <div className={styles.methodContent}>
+        <div className={styles.methodFields}>
+          <label>
+            Nombre
+            <input
+              required
+              maxLength={100}
+              placeholder="Nequi Negocios / Bre-B"
+              value={draft.name}
+              onChange={(e) => setDraft({ ...draft, name: e.target.value })}
+            />
+          </label>
+          <label>
+            Titular o nombre comercial
+            <input
+              required
+              maxLength={150}
+              value={draft.holder}
+              onChange={(e) => setDraft({ ...draft, holder: e.target.value })}
+            />
+          </label>
+          <label>
+            Llave Bre-B para copiar
+            <input
+              required={draft.enabled}
+              placeholder="Escribe la llave completa, incluidos los ceros iniciales"
+              maxLength={150}
+              value={draft.account}
+              onChange={(e) => setDraft({ ...draft, account: e.target.value })}
+            />
+          </label>
+          <label>
+            Instrucciones
+            <textarea
+              maxLength={500}
+              rows={3}
+              placeholder="Instrucciones para pagar con QR o llave Bre-B"
+              value={draft.instructions}
+              onChange={(e) =>
+                setDraft({ ...draft, instructions: e.target.value })
+              }
+            />
+          </label>
+          <label className={styles.check}>
+            <input
+              type="checkbox"
+              checked={draft.enabled}
+              onChange={(e) =>
+                setDraft({ ...draft, enabled: e.target.checked })
+              }
+            />
+            Disponible para los negocios
+          </label>
+        </div>
+        <div className={styles.qrEditor}>
+          <span className={styles.qrLabel}>
+            <QrCode size={19} /> QR de importe libre (opcional)
+          </span>
+          <QrImageField
+            image={draft.qrImageDataUrl}
+            title={draft.name || "método de pago"}
+            disabled={readingQr || save.isPending}
+            onChange={(image) =>
+              setDraft((current) => ({ ...current, qrImageDataUrl: image }))
+            }
+            onReadingChange={setReadingQr}
+            onRemove={() =>
+              setDraft((current) => ({ ...current, qrImageDataUrl: null }))
+            }
+          />
+          <small className={styles.qrHint}>
+            Usa un QR que permita escribir cualquier valor. Se mostrará dentro
+            del pago autenticado.
+          </small>
+        </div>
+      </div>
       {save.isError && (
         <p role="alert" className={shared.error}>
           {getErrorMessage(save.error, "No pudimos guardar el método.")}
@@ -249,7 +356,6 @@ function PriceQrEditor({
   onSaved: () => void;
 }) {
   const [image, setImage] = useState<string>();
-  const [error, setError] = useState("");
   const [reading, setReading] = useState(false);
   const save = useMutation({
     mutationFn: () =>
@@ -262,61 +368,30 @@ function PriceQrEditor({
   const obsolete = current && current.amount !== amount;
   const preview = image ?? current?.imageDataUrl;
   return (
-    <div className={styles.editor}>
-      <h3>{title}</h3>
-      <strong>{formatMoney(amount)} COP</strong>
-      <small>
-        {obsolete
-          ? `QR anterior: ${formatMoney(current.amount)}. Carga uno nuevo.`
-          : current
-            ? "QR configurado"
-            : "Pendiente de configurar"}
-      </small>
-      {preview && (
-        <div className={styles.qrPreview}>
-          <img src={preview} alt={`QR de ${title}`} />
-        </div>
-      )}
-      <label className={shared.upload}>
-        <QrCode size={24} />
-        <strong>{preview ? "Cambiar QR" : "Cargar QR"}</strong>
-        <small>PNG, JPG o WEBP · máximo 2 MB</small>
-        <input
-          type="file"
-          accept="image/png,image/jpeg,image/webp"
-          aria-label={`Cargar QR de ${title}`}
-          disabled={reading || save.isPending}
-          onChange={(event) => {
-            const file = event.target.files?.[0];
-            event.target.value = "";
-            if (!file) return;
-            if (
-              !["image/png", "image/jpeg", "image/webp"].includes(file.type) ||
-              file.size > 2 * 1024 * 1024
-            ) {
-              setError("Selecciona una imagen PNG, JPG o WEBP de máximo 2 MB.");
-              return;
-            }
-            setError("");
-            setReading(true);
-            const reader = new FileReader();
-            reader.onload = () => {
-              setImage(String(reader.result));
-              setReading(false);
-            };
-            reader.onerror = () => {
-              setError("No pudimos leer el archivo.");
-              setReading(false);
-            };
-            reader.readAsDataURL(file);
-          }}
-        />
-      </label>
-      {error && (
-        <p role="alert" className={shared.error}>
-          {error}
-        </p>
-      )}
+    <div className={styles.priceQrCard}>
+      <div className={styles.priceQrHeading}>
+        <h3>{title}</h3>
+        <strong>
+          {formatMoney(amount)} <small>COP</small>
+        </strong>
+        <span
+          className={styles.qrStatus}
+          data-status={obsolete ? "outdated" : current ? "ready" : "empty"}
+        >
+          {obsolete
+            ? `Actualizar · anterior ${formatMoney(current.amount)}`
+            : current
+              ? "QR configurado"
+              : "Pendiente de configurar"}
+        </span>
+      </div>
+      <QrImageField
+        image={preview}
+        title={title}
+        disabled={reading || save.isPending}
+        onChange={setImage}
+        onReadingChange={setReading}
+      />
       {save.isError && (
         <p role="alert" className={shared.error}>
           {getErrorMessage(save.error, "No pudimos guardar el QR.")}
@@ -327,13 +402,25 @@ function PriceQrEditor({
           QR actualizado.
         </p>
       )}
-      <AppButton
-        disabled={!image || reading}
-        isLoading={save.isPending}
-        onClick={() => save.mutate()}
-      >
-        Guardar QR
-      </AppButton>
+      {image && (
+        <div className={styles.qrToolbar}>
+          <AppButton
+            variant="secondary"
+            size="sm"
+            disabled={save.isPending}
+            onClick={() => setImage(undefined)}
+          >
+            Cancelar cambio
+          </AppButton>
+          <AppButton
+            disabled={reading}
+            isLoading={save.isPending}
+            onClick={() => save.mutate()}
+          >
+            Guardar QR
+          </AppButton>
+        </div>
+      )}
     </div>
   );
 }
@@ -694,7 +781,7 @@ export function PlatformCommercePanel({
             No pudimos consultar la configuración.
           </p>
         )}
-        <div className={styles.grid}>
+        <div className={styles.methodGrid}>
           {newMethod && (
             <MethodEditor
               onSaved={() => {
@@ -757,9 +844,9 @@ export function PlatformCommercePanel({
             })),
           ];
           return (
-            <div key={method.id}>
+            <div className={styles.qrGroup} key={method.id}>
               <h3>{method.name}</h3>
-              <div className={styles.grid}>
+              <div className={styles.priceQrGrid}>
                 {targets.map(({ target, title, amount }) =>
                   amount === null ? null : (
                     <PriceQrEditor

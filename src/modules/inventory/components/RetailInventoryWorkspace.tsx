@@ -109,7 +109,7 @@ import { getErrorMessage } from '@/shared/utils/get-error-message'
 import { BarcodeScannerModal } from '@/shared/barcode/BarcodeScannerModal'
 import { normalizeBarcode } from '@/shared/barcode/normalize-barcode'
 import { useHardwareBarcodeScanner } from '@/shared/barcode/use-hardware-barcode-scanner'
-import { invoiceDate, matchInvoiceSupplier, parseEditableDecimal, roundMonetaryAmount } from '@/modules/inventory/utils/purchase-invoice-review'
+import { invoiceDate, matchInvoiceSupplier, parseEditableDecimal, purchaseCurrency, roundMonetaryAmount } from '@/modules/inventory/utils/purchase-invoice-review'
 import { COLLECTED_PAYMENT_METHOD_OPTIONS, getSharedPaymentMethodLabel } from '@/shared/payments/payment-methods'
 import { PurchaseInvoiceWizard, type InvoicePurchaseDraft } from './PurchaseInvoiceWizard'
 import styles from './RetailInventoryWorkspace.module.css'
@@ -188,6 +188,7 @@ type PurchaseLineState = {
   productId: string
   quantity: string
   unitCost: string
+  lineTotal?: number
   isGift: boolean
   salePrice?: string
 }
@@ -309,6 +310,13 @@ function getPurchaseUnitCost(item: PurchaseLineState) {
   return item.isGift ? 0 : roundMonetaryAmount(parseEditableDecimal(item.unitCost))
 }
 
+function getPurchaseLineTotal(item: PurchaseLineState) {
+  const unitCost = getPurchaseUnitCost(item)
+  const quantity = parsePositiveNumber(item.quantity)
+  if (!Number.isFinite(unitCost)) return 0
+  return item.lineTotal ?? roundMonetaryAmount(unitCost * quantity)
+}
+
 function parsePurchaseSalePrice(value?: string) {
   if (!value?.trim()) return undefined
 
@@ -325,11 +333,12 @@ function getProjectedPurchaseCost(
   quantity: number,
   unitCost: number,
   useWeightedAverageCost: boolean,
+  incomingSubtotal = quantity * unitCost,
 ) {
   if (!useWeightedAverageCost || product.stock <= 0) return unitCost
 
   return roundMonetaryAmount(
-    (product.stock * product.cost + quantity * unitCost) / (product.stock + quantity),
+    (product.stock * product.cost + incomingSubtotal) / (product.stock + quantity),
   )
 }
 
@@ -708,6 +717,7 @@ export function RetailInventoryWorkspace() {
                 ? {
                     ...item,
                     quantity: String(parsePositiveNumber(item.quantity) + 1),
+                    lineTotal: undefined,
                   }
                 : item,
             ),
@@ -741,10 +751,7 @@ export function RetailInventoryWorkspace() {
     (product) => product.id === adjustmentFormState.productId,
   )
   const grossPurchaseTotal = roundMonetaryAmount(
-    purchaseFormState.items.reduce((total, item) => {
-      const unitCost = getPurchaseUnitCost(item)
-      return total + parsePositiveNumber(item.quantity) * (Number.isFinite(unitCost) ? unitCost : 0)
-    }, 0),
+    purchaseFormState.items.reduce((total, item) => total + getPurchaseLineTotal(item), 0),
   )
   const returnItems = purchaseFormState.returnItems.map((item) => {
     const product = purchasableById.get(item.productId)
@@ -776,6 +783,7 @@ export function RetailInventoryWorkspace() {
         quantity,
         unitCost,
         businessSettings?.useWeightedAverageCost ?? true,
+        getPurchaseLineTotal(item),
       )
       : null
     const currentMargin = product ? getPurchaseMargin(product.price, product.cost) : null
@@ -1145,7 +1153,7 @@ export function RetailInventoryWorkspace() {
     setPurchaseFormState((state) => ({
       ...state,
       items: state.items.map((item) =>
-        item.id === id ? { ...item, ...change } : item,
+        item.id === id ? { ...item, ...change, ...((change.quantity !== undefined || change.unitCost !== undefined || change.isGift !== undefined) ? { lineTotal: undefined } : {}) } : item,
       ),
     }))
   }
@@ -1188,11 +1196,12 @@ export function RetailInventoryWorkspace() {
           purchaseDate,
           dueDate: status !== 'PAID' && dueDate >= purchaseDate ? dueDate : '',
         }),
-        items: items.map(({ productId, quantity, unitCost }) => ({
+        items: items.map(({ productId, quantity, unitCost, lineTotal }) => ({
           id: ++purchaseLineSequence,
           productId,
           quantity: String(quantity),
           unitCost: String(unitCost),
+          lineTotal,
           isGift: unitCost === 0,
         })),
       }
@@ -1569,6 +1578,7 @@ export function RetailInventoryWorkspace() {
         productId: item.productId,
         quantity: parsePositiveNumber(item.quantity),
         unitCost: getPurchaseUnitCost(item),
+        ...(item.lineTotal !== undefined ? { lineTotal: item.lineTotal } : {}),
         ...(product && salePrice !== undefined && salePrice !== product.price
           ? { salePrice, expectedProductUpdatedAt: product.updatedAt }
           : {}),
@@ -3073,23 +3083,23 @@ export function RetailInventoryWorkspace() {
               <dl className={styles.purchaseFooterSummary}>
                 <div>
                   <dt>{copy.estimatedTotal}</dt>
-                  <dd>{formatCurrency(grossPurchaseTotal)}</dd>
+                  <dd>{purchaseCurrency.format(grossPurchaseTotal)}</dd>
                 </div>
                 {returnItems.length > 0 ? (
                   <>
                     <div>
                       <dt>{languageCode === 'en' ? 'Return applied' : 'Devolución aplicada'}</dt>
-                      <dd>−{formatCurrency(returnTotal)}</dd>
+                      <dd>−{purchaseCurrency.format(returnTotal)}</dd>
                     </div>
                     <div>
                       <dt>{languageCode === 'en' ? 'Total to pay' : 'Total a pagar'}</dt>
-                      <dd>{formatCurrency(estimatedPurchaseTotal)}</dd>
+                      <dd>{purchaseCurrency.format(estimatedPurchaseTotal)}</dd>
                     </div>
                   </>
                 ) : null}
                 <div>
                   <dt>{copy.purchaseBalance}</dt>
-                  <dd>{formatCurrency(Math.max(estimatedPurchaseTotal - purchasePaymentAmount, 0))}</dd>
+                  <dd>{purchaseCurrency.format(Math.max(estimatedPurchaseTotal - purchasePaymentAmount, 0))}</dd>
                 </div>
               </dl>
               <DrawerActionFooter>
@@ -3300,9 +3310,7 @@ export function RetailInventoryWorkspace() {
                   product?.name ?? copy.purchaseLine.replace('{number}', String(index + 1))
                 const isInvalid =
                   Boolean(purchaseFormError) && index === invalidPurchaseItemIndex
-                const quantity = parsePositiveNumber(item.quantity)
-                const unitCost = getPurchaseUnitCost(item)
-                const lineTotal = quantity * (Number.isFinite(unitCost) ? unitCost : 0)
+                const lineTotal = getPurchaseLineTotal(item)
                 const isEditingPrice = item.salePrice !== undefined
                 const adjustedPrice = parsePurchaseSalePrice(item.salePrice)
                 const isInvalidPrice = Number.isNaN(adjustedPrice)
@@ -3335,7 +3343,7 @@ export function RetailInventoryWorkspace() {
                       </div>
                       <div className={styles.purchaseLineAmount}>
                         <span>{copy.purchaseSubtotal}</span>
-                        <strong>{formatCurrency(lineTotal)}</strong>
+                        <strong>{purchaseCurrency.format(lineTotal)}</strong>
                       </div>
                       <button
                         aria-label={`${copy.remove}: ${name}`}

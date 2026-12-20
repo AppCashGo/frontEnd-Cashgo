@@ -2,13 +2,14 @@ import type { InvoiceProduct, PurchaseInvoiceReview } from '@/modules/inventory/
 import type { Product } from '@/modules/products/types/product'
 import type { SupplierSummary } from '@/modules/suppliers/types/supplier'
 
-export type ReviewedPurchaseItem = { productId: string; quantity: number; unitCost: number }
+export type ReviewedPurchaseItem = { productId: string; quantity: number; unitCost: number; lineTotal: number }
 export type InvoiceRow = {
   id: number
   description: string
   quantity: string
   baseCost: string
   taxRate: string
+  icoAmount?: string
   productId: string
   candidateIds: string[]
   sourceKey?: string
@@ -16,6 +17,10 @@ export type InvoiceRow = {
   rememberedProductId?: string
   unitsPerPackage?: string
 }
+
+export const purchaseCurrency = new Intl.NumberFormat('es-CO', {
+  style: 'currency', currency: 'COP', minimumFractionDigits: 0, maximumFractionDigits: 2,
+})
 
 export function roundMonetaryAmount(value: number) {
   return Math.round((value + Number.EPSILON) * 100) / 100
@@ -132,14 +137,19 @@ export function parseInvoiceRow(row: InvoiceRow) {
   const quantity = sourceQuantity * packSize
   const baseCost = parseEditableDecimal(row.baseCost)
   const taxRate = row.taxRate.trim() ? parseEditableDecimal(row.taxRate) : 0
-  const unitCost = roundMonetaryAmount((baseCost / packSize) * (1 + taxRate / 100))
+  const icoAmount = row.icoAmount?.trim() ? parseEditableDecimal(row.icoAmount) : 0
+  const baseTotal = roundMonetaryAmount(baseCost * sourceQuantity)
+  const vatAmount = roundMonetaryAmount(baseTotal * taxRate / 100)
+  const lineTotal = roundMonetaryAmount(baseTotal + vatAmount + icoAmount)
+  const unitCost = roundMonetaryAmount(lineTotal / quantity)
   const quantityValid = Number.isFinite(sourceQuantity)
   const conversionValid = Number.isSafeInteger(quantity) && quantity > 0 && quantity <= 2_147_483_647
   const valid = conversionValid &&
     Number.isFinite(unitCost) && unitCost >= 0 && unitCost <= 99_999_999.99 &&
-    taxRate >= 0 && taxRate <= 100
+    taxRate >= 0 && taxRate <= 100 && Number.isFinite(icoAmount) && icoAmount >= 0 &&
+    Number.isFinite(lineTotal) && lineTotal <= 99_999_999.99
 
-  return { valid, quantityValid, conversionValid, sourceQuantity, packSize, quantity, unitCost }
+  return { valid, quantityValid, conversionValid, sourceQuantity, packSize, quantity, unitCost, lineTotal, icoAmount, vatAmount }
 }
 
 function parseWholeQuantity(value: string) {
@@ -169,16 +179,20 @@ export function getReviewedPurchase(rows: InvoiceRow[]) {
   let valid = rows.length > 0
   let quantity = 0
   let total = 0
+  let icoTotal = 0
+  let vatTotal = 0
   for (const row of rows) {
     const line = parseInvoiceRow(row)
     if (!line.valid || !row.productId) valid = false
     if (!line.valid) continue
     quantity += line.quantity
-    total += line.unitCost * line.quantity
+    total += line.lineTotal
+    icoTotal += line.icoAmount
+    vatTotal += line.vatAmount
     if (!row.productId) continue
     const group = grouped.get(row.productId) ?? { quantity: 0, total: 0 }
     group.quantity += line.quantity
-    group.total += line.quantity * line.unitCost
+    group.total += line.lineTotal
     grouped.set(row.productId, group)
   }
 
@@ -186,17 +200,17 @@ export function getReviewedPurchase(rows: InvoiceRow[]) {
     productId,
     quantity: item.quantity,
     unitCost: roundMonetaryAmount(item.total / item.quantity),
+    lineTotal: roundMonetaryAmount(item.total),
   }))
   const hasDuplicates = grouped.size < rows.filter(row => row.productId).length
-  const finalTotal = valid
-    ? items.reduce((sum, item) => sum + item.quantity * item.unitCost, 0)
-    : total
 
   return {
     valid: valid && items.every(item => item.quantity <= 2_147_483_647),
     items,
     quantity,
-    total: roundMonetaryAmount(finalTotal),
+    total: roundMonetaryAmount(total),
+    icoTotal: roundMonetaryAmount(icoTotal),
+    vatTotal: roundMonetaryAmount(vatTotal),
     hasDuplicates,
   }
 }

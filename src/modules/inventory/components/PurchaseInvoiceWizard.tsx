@@ -4,7 +4,7 @@ import { useQueryClient } from '@tanstack/react-query'
 import { ArrowLeft, ArrowRight, Check, FileText, Link2, PackagePlus, Pencil, Plus, Sparkles, TriangleAlert, Trash2, Upload } from 'lucide-react'
 import { reviewPurchaseInvoice, type PurchaseInvoiceReview } from '@/modules/inventory/services/purchase-invoice-api'
 import { RetailProductCreateWorkspace } from '@/modules/inventory/components/RetailProductCreateWorkspace'
-import { getInvoiceProductLinks, getReviewedPurchase, matchInvoiceProduct, matchesInvoiceProductSearch, parseInvoiceRow, roundMonetaryAmount, type InvoiceRow, type ReviewedPurchaseItem } from '@/modules/inventory/utils/purchase-invoice-review'
+import { getInvoiceProductLinks, getReviewedPurchase, matchInvoiceProduct, matchesInvoiceProductSearch, parseInvoiceRow, purchaseCurrency, roundMonetaryAmount, type InvoiceRow, type ReviewedPurchaseItem } from '@/modules/inventory/utils/purchase-invoice-review'
 import { productsQueryKey } from '@/modules/products/hooks/use-products-query'
 import type { Product } from '@/modules/products/types/product'
 import { resolveProductImageUrl } from '@/modules/products/utils/resolve-product-image-url'
@@ -33,10 +33,7 @@ type Props = {
 
 const imageTypes = ['image/jpeg', 'image/png', 'image/webp']
 const oneMegabyte = 1024 * 1024
-const emptyRow = { description: '', quantity: '1', baseCost: '', taxRate: '', productId: '', candidateIds: [] }
-const purchaseCurrency = new Intl.NumberFormat('es-CO', {
-  style: 'currency', currency: 'COP', minimumFractionDigits: 0, maximumFractionDigits: 2,
-})
+const emptyRow = { description: '', quantity: '1', baseCost: '', taxRate: '', icoAmount: '', productId: '', candidateIds: [] }
 
 function isLinkableProduct(product: Product) {
   return product.isActive && product.inventoryBehavior === 'PURCHASED' && product.productType !== 'VARIANT_PARENT'
@@ -68,6 +65,8 @@ export function PurchaseInvoiceWizard({ isOpen, isEnglish, products, isLoadingPr
   const linkedCount = rows.length - unmatchedCount
   const reviewCount = rows.filter(row => !parseInvoiceRow(row).valid).length
   const declaredTotal = invoice?.invoiceTotal
+  const declaredIco = invoice?.icoTotal
+  const icoDiffers = typeof declaredIco === 'number' && Math.abs(declaredIco - reviewed.icoTotal) > 0.01
   const totalDiffers = typeof declaredTotal === 'number' && Math.abs(declaredTotal - reviewed.total) > 0.01
 
   useLayoutEffect(() => {
@@ -109,7 +108,8 @@ export function PurchaseInvoiceWizard({ isOpen, isEnglish, products, isLoadingPr
           description: line.description,
           quantity: line.quantity?.toString() ?? '',
           baseCost: line.unitCost === null ? '' : String(line.unitCost).replace('.', ','),
-          taxRate: line.taxRate === null ? '' : String(roundMonetaryAmount(line.taxRate)),
+          taxRate: line.taxRate == null ? '' : String(roundMonetaryAmount(line.taxRate)),
+          icoAmount: line.icoAmount == null ? '' : String(roundMonetaryAmount(line.icoAmount)).replace('.', ','),
           productId: remembered ? rememberedProductId : match.id,
           candidateIds: match.candidateIds,
           sourceKey: line.sourceKey,
@@ -294,8 +294,8 @@ export function PurchaseInvoiceWizard({ isOpen, isEnglish, products, isLoadingPr
             </div>
           )}
           <p className={styles.instructions}>{t(
-            'Revisa cantidades, costos e IVA. El IVA indicado se suma al costo de compra. Un campo de IVA vacío se calcula como 0 %.',
-            'Review quantities, costs and tax. The tax shown is included in the purchase cost. A blank tax field is calculated as 0%.',
+            'Revisa cantidades, costos, IVA e ICO. El ICO es el importe total de la línea y se suma por separado al IVA. Los impuestos vacíos se calculan como cero.',
+            'Review quantities, costs, VAT and consumption tax. The consumption tax is the total amount for the line and is added separately from VAT. Blank tax fields are treated as zero.',
           )}</p>
           {foundCount === 100 && (
             <p className={styles.instructions}>{t(
@@ -311,12 +311,12 @@ export function PurchaseInvoiceWizard({ isOpen, isEnglish, products, isLoadingPr
           <div className={styles.table}>
             <div className={styles.tableHead} aria-hidden="true">
               <span>{t('Línea de la factura', 'Invoice line')}</span><span>{t('Costo unitario', 'Unit cost')}</span>
-              <span>{t('IVA %', 'Tax %')}</span><span>{t('Cantidad', 'Quantity')}</span>
+              <span>{t('IVA %', 'VAT %')}</span><span>{t('ICO total', 'Consumption tax')}</span><span>{t('Cantidad', 'Quantity')}</span>
               <span>{t('Producto relacionado', 'Linked product')}</span><span />
             </div>
             {rows.map((row, index) => {
               const product = byId.get(row.productId)
-              const { quantityValid, conversionValid, sourceQuantity, packSize, quantity, unitCost } = parseInvoiceRow(row)
+              const { quantityValid, conversionValid, sourceQuantity, packSize, quantity, unitCost, lineTotal } = parseInvoiceRow(row)
               const isPackage = row.unitsPerPackage !== undefined
               const hasSuggestions = row.candidateIds.some(id => byId.has(id))
               const status = product ? 'linked' : hasSuggestions ? 'review' : 'new'
@@ -334,6 +334,9 @@ export function PurchaseInvoiceWizard({ isOpen, isEnglish, products, isLoadingPr
                   </label>
                   <label><span>{t('IVA %', 'Tax %')}</span>
                     <input aria-label={`${t('IVA %', 'Tax %')} · ${lineName}`} inputMode="decimal" placeholder="0" value={row.taxRate} onChange={event => patchRow(row.id, { taxRate: event.target.value })} />
+                  </label>
+                  <label><span>{t('ICO total', 'Consumption tax')}</span>
+                    <input aria-label={`${t('ICO total', 'Consumption tax')} · ${lineName}`} inputMode="decimal" placeholder="0" value={row.icoAmount ?? ''} onChange={event => patchRow(row.id, { icoAmount: event.target.value })} />
                   </label>
                   <label><span>{isPackage ? t('Empaques', 'Packages') : t('Cantidad', 'Quantity')}</span>
                     <input aria-invalid={!quantityValid} aria-describedby={!quantityValid ? `${rowPrefix}-quantity-${row.id}` : undefined} aria-label={`${isPackage ? t('Empaques', 'Packages') : t('Cantidad', 'Quantity')} · ${lineName}`} inputMode="numeric" value={row.quantity} onChange={event => patchRow(row.id, { quantity: event.target.value })} />
@@ -391,7 +394,7 @@ export function PurchaseInvoiceWizard({ isOpen, isEnglish, products, isLoadingPr
                             : t('Revisa las cantidades para calcular las unidades.', 'Review the quantities to calculate the units.')}
                         </strong>
                         {conversionValid && Number.isFinite(unitCost) && (
-                          <small>{purchaseCurrency.format(unitCost)} {t('por unidad para inventario', 'per inventory unit')}</small>
+                          <small>{purchaseCurrency.format(unitCost)} {t('por unidad para inventario', 'per inventory unit')} · {t('Total línea', 'Line total')} {purchaseCurrency.format(lineTotal)}</small>
                         )}
                       </div>
                     </div>
@@ -407,7 +410,9 @@ export function PurchaseInvoiceWizard({ isOpen, isEnglish, products, isLoadingPr
               openProductPicker(row)
             }}>{t('Agregar producto manual', 'Add a product manually')}</AppButton>
             {reviewed.hasDuplicates && <p>{t('Las líneas relacionadas con el mismo producto se agrupan con costo promedio por cantidad.', 'Lines linked to the same product are grouped using a quantity-weighted cost.')}</p>}
-            {totalDiffers && <p>{t('El total estimado difiere de la factura', 'The estimated total differs from the invoice')} ({purchaseCurrency.format(declaredTotal)}). {t('Revisa costos, descuentos e IVA.', 'Check costs, discounts and tax.')}</p>}
+            {(reviewed.icoTotal > 0 || typeof declaredIco === 'number' && declaredIco > 0) && <p className={styles.invoiceTaxSummary}>{t('IVA', 'VAT')}: <strong>{purchaseCurrency.format(reviewed.vatTotal)}</strong> · {t('ICO incluido en la compra', 'Consumption tax included')}: <strong>{purchaseCurrency.format(reviewed.icoTotal)}</strong></p>}
+            {icoDiffers && <p role="status">{t('El ICO de las líneas difiere del ICO de la factura', 'Line consumption tax differs from the invoice')} ({purchaseCurrency.format(declaredIco)}). {t('Revisa los importes por producto.', 'Review the amounts per product.')}</p>}
+            {totalDiffers && <p>{t('El total estimado difiere de la factura', 'The estimated total differs from the invoice')} ({purchaseCurrency.format(declaredTotal)}). {t('Revisa costos, descuentos, IVA e ICO.', 'Check costs, discounts and tax.')}</p>}
             {!reviewed.valid && <p>{t('Relaciona los productos y corrige las cantidades o costos antes de continuar.', 'Link the products and correct quantities or costs before continuing.')}</p>}
           </div>
         </>

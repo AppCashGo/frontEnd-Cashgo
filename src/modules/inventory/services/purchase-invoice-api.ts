@@ -9,6 +9,7 @@ export type InvoiceProduct = {
   quantity: number | null
   unitCost: number | null
   taxRate: number | null
+  icoAmount?: number | null
   lineTotal: number | null
   isPackage?: boolean
   unitsPerPackage?: number | null
@@ -25,6 +26,7 @@ export type PurchaseInvoiceReview = {
   paymentStatus: 'PAID' | 'PENDING' | 'UNKNOWN'
   paymentMethod: ExpensePaymentMethod | 'UNKNOWN'
   invoiceTotal: number | null
+  icoTotal?: number | null
   warnings: string[]
   items: InvoiceProduct[]
 }

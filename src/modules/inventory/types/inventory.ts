@@ -259,6 +259,7 @@ export type InventoryPurchaseInput = {
     productId: string;
     quantity: number;
     unitCost: number;
+    lineTotal?: number;
     salePrice?: number;
     expectedProductUpdatedAt?: string;
   }>;
