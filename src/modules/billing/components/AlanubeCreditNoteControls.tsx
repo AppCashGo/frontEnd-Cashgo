@@ -138,9 +138,20 @@ export function AlanubeCreditNoteControls({
         <p className={styles.emptyText}>Consultando ajustes…</p>
       )}
       {overview.isError && (
-        <AppButton variant="secondary" onClick={() => void overview.refetch()}>
-          Reintentar consulta
-        </AppButton>
+        <>
+          <FormValidationAlert
+            message={getErrorMessage(
+              overview.error,
+              "No pudimos consultar las notas crédito de esta factura.",
+            )}
+          />
+          <AppButton
+            variant="secondary"
+            onClick={() => void overview.refetch()}
+          >
+            Reintentar consulta
+          </AppButton>
+        </>
       )}
       {data && (
         <>
