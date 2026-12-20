@@ -1,5 +1,5 @@
 import { BusinessLocationFields } from "./BusinessLocationFields";
-import { Mail } from "lucide-react";
+import { Eye, EyeOff, Mail } from "lucide-react";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useEffect, useMemo, useRef, useState, type ClipboardEvent, type KeyboardEvent } from "react";
 import { useForm } from "react-hook-form";
@@ -19,6 +19,7 @@ import { useAppTranslation } from "@/shared/i18n/use-app-translation";
 import type { TranslationRecord } from "@/shared/types/translation";
 import { getErrorMessage } from "@/shared/utils/get-error-message";
 import styles from "./RegistrationWizard.module.css";
+import loginStyles from "./LoginForm.module.css";
 
 type RegistrationWizardProps = {
   selectedTranslationId: string | null;
@@ -103,6 +104,8 @@ export function RegistrationWizard({
 }: RegistrationWizardProps) {
   const { dictionary, languageCode } = useAppTranslation();
   const [currentStep, setCurrentStep] = useState(0);
+  const [showPassword, setShowPassword] = useState(false);
+  const [showConfirmation, setShowConfirmation] = useState(false);
   const [registrationSession, setRegistrationSession] =
     useState<RegistrationSession | null>(null);
   const [otpValues, setOtpValues] = useState(["", "", "", "", "", ""]);
@@ -131,6 +134,13 @@ export function RegistrationWizard({
           sellerCodePlaceholder: "Escribe aquí",
           emailPlaceholder: "correo@negocio.com",
           passwordPlaceholder: "Mínimo 8 caracteres",
+          confirmPasswordLabel: "Confirma tu contraseña",
+          confirmPasswordPlaceholder: "Repite tu contraseña",
+          showPassword: "Mostrar contraseña",
+          hidePassword: "Ocultar contraseña",
+          showConfirmation: "Mostrar confirmación de contraseña",
+          hideConfirmation: "Ocultar confirmación de contraseña",
+          passwordsMatch: "Las contraseñas coinciden.",
           completeFallback:
             "No pudimos terminar tu registro. Inténtalo nuevamente.",
           verifyFallback:
@@ -149,6 +159,8 @@ export function RegistrationWizard({
             emailInvalid: "Ingresa un correo válido.",
             passwordMinLength:
               "La contraseña debe tener al menos 8 caracteres.",
+            passwordConfirmationRequired: "Confirma tu contraseña.",
+            passwordsMismatch: "Las contraseñas no coinciden.",
           },
         }
       : {
@@ -165,6 +177,13 @@ export function RegistrationWizard({
           sellerCodePlaceholder: "Type it here",
           emailPlaceholder: "owner@business.com",
           passwordPlaceholder: "At least 8 characters",
+          confirmPasswordLabel: "Confirm your password",
+          confirmPasswordPlaceholder: "Repeat your password",
+          showPassword: "Show password",
+          hidePassword: "Hide password",
+          showConfirmation: "Show password confirmation",
+          hideConfirmation: "Hide password confirmation",
+          passwordsMatch: "Passwords match.",
           completeFallback:
             "We could not complete your registration right now. Please try again.",
           verifyFallback:
@@ -182,6 +201,8 @@ export function RegistrationWizard({
             emailInvalid: "Enter a valid email address.",
             passwordMinLength:
               "Password must contain at least 8 characters.",
+            passwordConfirmationRequired: "Confirm your password.",
+            passwordsMismatch: "Passwords do not match.",
           },
         };
 
@@ -211,6 +232,8 @@ export function RegistrationWizard({
         locationRequired: languageCode === "en" ? "Select a department and municipality." : "Selecciona el departamento y municipio.",
         phoneInvalid: wizardCopy.validation.phoneInvalid,
         passwordMinLength: wizardCopy.validation.passwordMinLength,
+        passwordConfirmationRequired: wizardCopy.validation.passwordConfirmationRequired,
+        passwordsMismatch: wizardCopy.validation.passwordsMismatch,
       }),
     [wizardCopy.validation, languageCode],
   );
@@ -234,11 +257,16 @@ export function RegistrationWizard({
       businessPhone: "",
       city: "",
       password: "",
+      confirmPassword: "",
     },
   });
 
   const selectedBusinessCategory = completeForm.watch("businessCategory");
   const otpCode = otpValues.join("");
+  const password = completeForm.watch("password");
+  const confirmPassword = completeForm.watch("confirmPassword");
+  const passwordsMatch = password === confirmPassword;
+  const confirmationError = completeForm.formState.errors.confirmPassword?.message;
 
   useEffect(() => {
     onStepChange(currentStep);
@@ -647,21 +675,72 @@ export function RegistrationWizard({
                 <p className={styles.errorMessage}>{completeForm.formState.errors.businessPhone.message}</p>
               ) : null}
 
-              <label className={styles.field}>
-                <span className={styles.label}>
+              <div className={styles.field}>
+                <label className={styles.label} htmlFor="registration-password">
                   {dictionary.auth.register.business.passwordLabel}
-                </span>
-                <input
-                  autoComplete="new-password"
-                  className={styles.input}
-                  placeholder={wizardCopy.passwordPlaceholder}
-                  type="password"
-                  {...completeForm.register("password")}
-                />
-              </label>
+                </label>
+                <div className={loginStyles.passwordField}>
+                  <input
+                    id="registration-password"
+                    autoComplete="new-password"
+                    className={styles.input}
+                    placeholder={wizardCopy.passwordPlaceholder}
+                    type={showPassword ? "text" : "password"}
+                    aria-invalid={Boolean(completeForm.formState.errors.password)}
+                    aria-describedby={completeForm.formState.errors.password ? "registration-password-error" : undefined}
+                    {...completeForm.register("password", { deps: ["confirmPassword"] })}
+                  />
+                  <button
+                    type="button"
+                    aria-controls="registration-password"
+                    aria-label={showPassword ? wizardCopy.hidePassword : wizardCopy.showPassword}
+                    onClick={() => setShowPassword((visible) => !visible)}
+                  >
+                    {showPassword ? <EyeOff aria-hidden="true" /> : <Eye aria-hidden="true" />}
+                  </button>
+                </div>
+              </div>
               {completeForm.formState.errors.password?.message ? (
-                <p className={styles.errorMessage}>
+                <p className={styles.errorMessage} id="registration-password-error">
                   {completeForm.formState.errors.password.message}
+                </p>
+              ) : null}
+              <div className={styles.field}>
+                <label className={styles.label} htmlFor="registration-confirm-password">
+                  {wizardCopy.confirmPasswordLabel}
+                </label>
+                <div className={loginStyles.passwordField}>
+                  <input
+                    id="registration-confirm-password"
+                    autoComplete="new-password"
+                    className={styles.input}
+                    placeholder={wizardCopy.confirmPasswordPlaceholder}
+                    type={showConfirmation ? "text" : "password"}
+                    aria-invalid={Boolean(confirmationError || (confirmPassword && !passwordsMatch))}
+                    aria-describedby={confirmationError || confirmPassword ? "registration-confirm-password-status" : undefined}
+                    {...completeForm.register("confirmPassword")}
+                  />
+                  <button
+                    type="button"
+                    aria-controls="registration-confirm-password"
+                    aria-label={showConfirmation ? wizardCopy.hideConfirmation : wizardCopy.showConfirmation}
+                    onClick={() => setShowConfirmation((visible) => !visible)}
+                  >
+                    {showConfirmation ? <EyeOff aria-hidden="true" /> : <Eye aria-hidden="true" />}
+                  </button>
+                </div>
+              </div>
+              {confirmationError || confirmPassword ? (
+                <p
+                  id="registration-confirm-password-status"
+                  className={passwordsMatch && confirmPassword ? styles.passwordMatch : styles.errorMessage}
+                  aria-live="polite"
+                >
+                  {confirmPassword
+                    ? passwordsMatch
+                      ? wizardCopy.passwordsMatch
+                      : wizardCopy.validation.passwordsMismatch
+                    : confirmationError}
                 </p>
               ) : null}
             </div>

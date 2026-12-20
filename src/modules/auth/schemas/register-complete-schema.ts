@@ -8,6 +8,8 @@ type RegisterCompleteSchemaMessages = {
   locationRequired: string;
   phoneInvalid: string;
   passwordMinLength: string;
+  passwordConfirmationRequired: string;
+  passwordsMismatch: string;
 };
 
 export function createRegisterCompleteSchema(
@@ -23,6 +25,10 @@ export function createRegisterCompleteSchema(
     sellerCode: z.string().trim().max(80).optional().or(z.literal("")),
     businessPhone: z.string().trim().regex(/^\+?[0-9 ()-]{7,25}$/, messages.phoneInvalid).or(z.literal("")),
     password: z.string().min(8, messages.passwordMinLength),
+    confirmPassword: z.string().min(1, messages.passwordConfirmationRequired),
+  }).refine((values) => values.password === values.confirmPassword, {
+    message: messages.passwordsMismatch,
+    path: ["confirmPassword"],
   });
 }
 

@@ -435,3 +435,24 @@
   font-size: 0.82rem;
   overflow-wrap: anywhere;
 }
+
+.creditForm {
+  display: grid;
+  gap: 0.8rem;
+  padding-top: 0.8rem;
+  border-top: 1px solid var(--app-border, #dbe3ef);
+}
+.creditForm h4 { margin: 0; }
+.creditForm label { display: grid; gap: 0.35rem; font-weight: 600; }
+.creditForm textarea, .creditLineList input {
+  width: 100%;
+  padding: 0.6rem;
+  border: 1px solid var(--app-border, #dbe3ef);
+  border-radius: 0.6rem;
+  background: var(--app-surface, #fff);
+  color: inherit;
+  font: inherit;
+}
+.creditLineList { display: grid; gap: 0.6rem; }
+.creditLineList label { grid-template-columns: 1fr 5rem; align-items: center; font-weight: normal; }
+.creditLineList label span { display: grid; gap: 0.15rem; }

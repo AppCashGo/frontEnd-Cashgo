@@ -25,6 +25,7 @@ import {
 import type { AppLanguageCode } from "@/shared/i18n/app-dictionary";
 import { AppButton } from "@/shared/components/ui/AppButton";
 import { resolveApiAssetUrl } from "@/shared/services/api-client";
+import { AlanubeCreditNoteControls } from "./AlanubeCreditNoteControls";
 import { AlanubeProductionInvoiceControls } from "./AlanubeProductionInvoiceControls";
 import { AlegraInvoiceControls } from "./AlegraInvoiceControls";
 import styles from "./BillingDocumentDrawer.module.css";
@@ -241,7 +242,10 @@ export function BillingDocumentDrawer({
               </div>
             )}
 
-            {document.creditNotes.length > 0 ? (
+            {document.alanube && document.invoiceStatus === "APPROVED" && document.cufe && (
+              <AlanubeCreditNoteControls key={`credit-${document.id}`} invoice={document} languageCode={languageCode} />
+            )}
+            {!document.alanube && document.creditNotes.length > 0 ? (
               <section className={styles.section}>
                 <div>
                   <h4 className={styles.sectionTitle}>{copy.creditNotesTitle}</h4>
