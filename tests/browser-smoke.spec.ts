@@ -2894,10 +2894,10 @@ test("renders core retail routes across desktop, tablet and mobile widths", asyn
   expect(browserErrors).toEqual([]);
 });
 
-test("uses the full workspace in restaurants and businesses with generic navigation", async ({ page, request }) => {
+test("uses the same settings workspace across business categories", async ({ page, request }) => {
   const session = await loginWithDevelopmentAccount(page, request);
   const user = session.user as { businessId: string; businesses: { id: string }[] };
-  for (const businessCategory of ["restaurant_fast_food", "marketing_advertising"]) {
+  for (const businessCategory of ["corner_store", "restaurant_fast_food", "marketing_advertising", "simple_cash"]) {
     await page.unroute("**/api/auth/me");
     await page.route("**/api/auth/me", (route) => route.fulfill({ json: {
       ...user,
@@ -2909,8 +2909,16 @@ test("uses the full workspace in restaurants and businesses with generic navigat
       await page.setViewportSize({ width, height: 950 });
       await page.goto("/settings");
       await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
-      // General and restaurant navigation use the settings page without retail tabs.
-      await expect(page.getByRole("tablist", { name: "Secciones de configuración" })).toHaveCount(0);
+      const tabs = page.getByRole("tablist", { name: "Secciones de configuración" });
+      await expect(tabs).toBeVisible();
+      for (const name of ["General", "Facturación electrónica", "Impresión", "Sitio web"]) {
+        await expect(tabs.getByRole("tab", { name, exact: true })).toBeVisible();
+      }
+      const general = page.getByRole("tabpanel", { name: "General" });
+      await expect(general).toBeVisible();
+      for (const title of ["Negocio", "Operación", "Preferencias"]) {
+        await expect(general.getByRole("heading", { name: title, exact: true })).toBeVisible();
+      }
       const main = page.locator('main[tabindex="-1"]').first();
       const inset = await main.evaluate((element) => {
         const workspace = element.firstElementChild!;

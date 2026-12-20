@@ -42,6 +42,7 @@ import { FormValidationAlert } from "@/shared/components/ui/FormValidationAlert"
 import { ConfirmationArtwork } from "@/shared/components/ui/ConfirmationArtwork";
 import { useToast } from "@/shared/hooks/use-toast";
 import { downloadBlobFile } from "@/shared/utils/download-blob-file";
+import { CashDenominationButton } from "./CashDenominationDialog";
 import { CashRegisterRetailDrawer } from "./CashRegisterRetailDrawer";
 import { CashRegisterReserveBreakdown } from "./CashRegisterReserveBreakdown";
 import styles from "./CashRegisterSessionDrawer.module.css";
@@ -64,6 +65,7 @@ type CashRegisterSessionDrawerProps = {
   businessLogoUrl?: string | null;
   businessName?: string | null;
   initialMode?: CashRegisterDrawerMode;
+  initialClosingCash?: number;
   initialManagementSection?: CashRegisterManagementSection;
   isSubmitting: boolean;
   onClose: () => void;
@@ -352,6 +354,7 @@ export function CashRegisterSessionDrawer({
   businessLogoUrl,
   businessName,
   initialMode = "manage",
+  initialClosingCash,
   initialManagementSection = "movement",
   isSubmitting,
   onClose,
@@ -426,7 +429,7 @@ export function CashRegisterSessionDrawer({
     setExpandedPaymentMethod("CASH");
     setErrorMessage(null);
     setSuccessMessage("");
-    setClosingBalanceEdits({});
+    setClosingBalanceEdits(initialMode === "close" && initialClosingCash !== undefined ? { CASH: String(initialClosingCash) } : {});
     setClosingNote("");
     setEntryAmount("");
     setEntryReason("");
@@ -435,7 +438,7 @@ export function CashRegisterSessionDrawer({
     setReserveTransferAmount("");
     setReserveTransferNotes("");
     setReserveAdjustmentAmount("");
-  }, [initialMode, initialManagementSection, isOpen]);
+  }, [initialMode, initialClosingCash, initialManagementSection, isOpen]);
 
   useEffect(() => {
     if (isOpen) setAssigneeId(getInitialAssigneeId(assignees, currentSession));
@@ -1096,6 +1099,7 @@ export function CashRegisterSessionDrawer({
                 <em>Sugerido desde el último cierre</em>
               ) : null}
             </div>
+            <CashDenominationButton disabled={isSubmitting} onApply={amount => setOpeningBalances(current => ({ ...current, CASH: String(amount) }))} />
             <div className={styles.balanceGrid}>
               {paymentMethodsOrder.map(({ method, label }) => (
                 <label className={styles.field} key={method}>
@@ -1163,6 +1167,11 @@ export function CashRegisterSessionDrawer({
                 </small>
               </span>
             </div>
+            <CashDenominationButton
+              expectedAmount={currentSession.cashExpectedTotal}
+              disabled={isSubmitting}
+              onApply={amount => setClosingBalanceEdits(current => ({ ...current, CASH: String(amount) }))}
+            />
             <div className={styles.balanceGrid}>
               {closingDifferences.map(({ method, label, expected, difference }) => (
                 <label className={styles.field} key={method}>

@@ -2711,3 +2711,41 @@
 .stockNavigation a:hover { background: var(--ui-primary-soft); }
 .stockNavigation svg { width: .95rem; height: .95rem; }
 .stockHeading h2 { scroll-margin-top: 4.5rem; }
+
+.purchaseDraftList {
+  display: grid;
+  gap: 12px;
+}
+
+.purchaseDraftList p {
+  margin: 0;
+}
+
+.purchaseDraftCard {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 14px;
+  border: 1px solid var(--border-color, #cbd5e1);
+  border-radius: 12px;
+}
+
+.purchaseDraftCard p,
+.purchaseDraftCard small {
+  font-size: 0.85rem;
+  margin-top: 5px;
+}
+
+.purchaseDraftActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+@media (max-width: 540px) {
+  .purchaseDraftCard {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+}

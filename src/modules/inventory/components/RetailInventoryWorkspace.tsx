@@ -1,3 +1,4 @@
+import { useQuery } from '@tanstack/react-query'
 import { SearchableSelect } from '@/shared/components/ui/SearchableSelect'
 import { ConfirmationArtwork } from '@/shared/components/ui/ConfirmationArtwork'
 import {
@@ -18,6 +19,8 @@ import {
   CircleDollarSign,
   ClipboardCheck,
   FileUp,
+  FileText,
+  Save,
   Layers3,
   Pencil,
   Plus,
@@ -111,8 +114,38 @@ import { normalizeBarcode } from '@/shared/barcode/normalize-barcode'
 import { useHardwareBarcodeScanner } from '@/shared/barcode/use-hardware-barcode-scanner'
 import { invoiceDate, matchInvoiceSupplier, parseEditableDecimal, purchaseCurrency, roundMonetaryAmount } from '@/modules/inventory/utils/purchase-invoice-review'
 import { COLLECTED_PAYMENT_METHOD_OPTIONS, getSharedPaymentMethodLabel } from '@/shared/payments/payment-methods'
-import { PurchaseInvoiceWizard, type InvoicePurchaseDraft } from './PurchaseInvoiceWizard'
+import { PurchaseInvoiceWizard, type InvoicePurchaseDraft, type InvoiceReviewDraft } from './PurchaseInvoiceWizard'
+import { getJson, postFormData, deleteJson, getBlob } from '@/shared/services/api-client'
+import { AppModal } from '@/shared/components/ui/AppModal'
 import styles from './RetailInventoryWorkspace.module.css'
+
+type PurchaseDraftSnapshot = {
+  stage: 'form' | 'review'
+  form: PurchaseFormState
+  invoice: InvoicePurchaseDraft['invoice'] | null
+  productLinks: InvoicePurchaseDraft['productLinks']
+  review?: InvoiceReviewDraft
+}
+
+type PurchaseDraftRecord = {
+  id: string
+  revision: number
+  updatedAt: string
+  snapshot: PurchaseDraftSnapshot
+  invoiceImageUrl: string | null
+  invoiceImageName: string | null
+}
+
+type PurchaseDraftSummary = {
+  id: string
+  revision: number
+  updatedAt: string
+  reference: string
+  supplierId: string
+  supplierName: string | null
+  itemCount: number
+}
+
 
 type InventoryFilter = 'ALL' | 'LOW'
 type InventorySort = 'STOCK_ASC' | 'STOCK_DESC'
@@ -600,6 +633,20 @@ export function RetailInventoryWorkspace() {
   const [isTaxesDrawerOpen, setTaxesDrawerOpen] = useState(false)
   const [isTaxPickerOpen, setTaxPickerOpen] = useState(false)
   const [isTaxOptionsOpen, setTaxOptionsOpen] = useState(false)
+  const [isDraftsOpen, setDraftsOpen] = useState(false)
+  const [activeDraft, setActiveDraft] = useState<PurchaseDraftRecord | null>(null)
+  const [reviewDraft, setReviewDraft] = useState<InvoiceReviewDraft | undefined>()
+  const [savingDraft, setSavingDraft] = useState(false)
+  const [draftListError, setDraftListError] = useState('')
+  const [loadingDraftId, setLoadingDraftId] = useState<string | null>(null)
+  const savedAttachment = useRef<File | null>(null)
+  const draftSaveLock = useRef(false)
+  const preparedDraft = useRef<{ record: PurchaseDraftRecord; signature: string; file: File | null } | null>(null)
+  const draftsQuery = useQuery({
+    queryKey: ['inventory-purchase-drafts', authUser?.businessId],
+    queryFn: () => getJson<PurchaseDraftSummary[]>('/inventory/purchase-drafts'),
+    enabled: canManageInventory && Boolean(authUser?.businessId),
+  })
   const [isPurchaseDrawerOpen, setPurchaseDrawerOpen] = useState(false)
   const [isPurchaseSourceOpen, setPurchaseSourceOpen] = useState(false)
   const [invoicePurchaseData, setInvoicePurchaseData] = useState<InvoicePurchaseDraft['invoice'] | null>(null)
@@ -1158,7 +1205,94 @@ export function RetailInventoryWorkspace() {
     }))
   }
 
+  async function persistPurchaseDraft(snapshot: PurchaseDraftSnapshot, file: File | null) {
+    const previous = activeDraft
+    const id = previous?.id ?? crypto.randomUUID()
+    const body = new FormData()
+    body.set('revision', String(previous?.revision ?? 0))
+    body.set('snapshot', JSON.stringify(snapshot))
+    if (file && file !== savedAttachment.current) body.set('file', file)
+    if (!file && previous?.invoiceImageUrl) body.set('removeAttachment', 'true')
+    const record = await postFormData<PurchaseDraftRecord>(`/inventory/purchase-drafts/${id}`, body)
+    setActiveDraft(record)
+    savedAttachment.current = file
+    void draftsQuery.refetch()
+    return record
+  }
+
+  function makeDraftSnapshot(stage: 'form' | 'review', review = reviewDraft): PurchaseDraftSnapshot {
+    return { stage, form: purchaseFormState, invoice: invoicePurchaseData, productLinks: invoiceProductLinks, review }
+  }
+
+  async function saveAndCloseDraft(stage: 'form' | 'review', review = reviewDraft, file = purchaseInvoiceFile) {
+    if (draftSaveLock.current || purchaseSubmissionRef.current) return
+    draftSaveLock.current = true
+    setSavingDraft(true)
+    setPurchaseFormError(null)
+    try {
+      await persistPurchaseDraft(makeDraftSnapshot(stage, review), file)
+      handleClosePurchaseDrawer()
+      setFeedbackMessage({ tone: 'success', text: languageCode === 'en' ? 'Purchase draft saved.' : 'Borrador de compra guardado. Puedes retomarlo cuando quieras.' })
+    } finally {
+      draftSaveLock.current = false
+      setSavingDraft(false)
+    }
+  }
+
+  async function resumePurchaseDraft(id: string) {
+    setLoadingDraftId(id)
+    setDraftListError('')
+    try {
+      const draft = await getJson<PurchaseDraftRecord>(`/inventory/purchase-drafts/${id}`)
+      let photo: File | null = null
+      if (draft.invoiceImageUrl) {
+        const filename = draft.invoiceImageUrl.split('/').pop()!
+        const { blob } = await getBlob(`/private-media/staff/supplier-invoices/${encodeURIComponent(filename)}`, { accept: 'image/*' })
+        photo = new File([blob], draft.invoiceImageName ?? filename, { type: blob.type })
+      }
+      const { snapshot } = draft
+      purchaseLineSequence = Math.max(purchaseLineSequence, ...snapshot.form.items.map(item => item.id))
+      setActiveDraft(draft)
+      savedAttachment.current = photo
+      setPurchaseFormState(snapshot.form)
+      setInvoicePurchaseData(snapshot.invoice)
+      setInvoiceProductLinks(snapshot.productLinks)
+      setPurchaseInvoiceFile(photo)
+      setReviewDraft(snapshot.review)
+      setDraftsOpen(false)
+      setPurchaseDrawerOpen(snapshot.stage === 'form')
+      setPurchaseSourceOpen(snapshot.stage === 'review')
+    } catch (error) {
+      setDraftListError(getErrorMessage(error, 'No fue posible abrir el borrador.'))
+    } finally {
+      setLoadingDraftId(null)
+    }
+  }
+
+  async function discardPurchaseDraft(draft: PurchaseDraftSummary) {
+    if (!await confirm({
+      title: 'Eliminar borrador de compra',
+      description: 'Se perderán los datos que guardaste en este borrador.',
+      confirmLabel: 'Eliminar borrador',
+      tone: 'danger',
+    })) return
+    setLoadingDraftId(draft.id)
+    setDraftListError('')
+    try {
+      await deleteJson(`/inventory/purchase-drafts/${draft.id}?revision=${draft.revision}`)
+      await draftsQuery.refetch()
+    } catch (error) {
+      setDraftListError(getErrorMessage(error, 'No fue posible eliminar el borrador.'))
+    } finally {
+      setLoadingDraftId(null)
+    }
+  }
+
   function handleClosePurchaseDrawer() {
+    setActiveDraft(null)
+    setReviewDraft(undefined)
+    savedAttachment.current = null
+    preparedDraft.current = null
     setPurchaseReturnPickerOpen(false)
     setPurchasePickerOpen(false)
     setQuickSupplierOpen(false)
@@ -1180,7 +1314,8 @@ export function RetailInventoryWorkspace() {
     setPurchaseDrawerOpen(true)
   }
 
-  function applyInvoicePurchase({ invoice, items, productLinks, attachment }: InvoicePurchaseDraft) {
+  function applyInvoicePurchase({ invoice, items, productLinks, attachment, review }: InvoicePurchaseDraft) {
+    setReviewDraft(review)
     setPurchaseFormState((current) => {
       const paymentMethod = invoice.paymentMethod === 'UNKNOWN' ? 'CREDIT' : invoice.paymentMethod
       const status = invoice.paymentStatus === 'PAID' && paymentMethod !== 'CREDIT' ? 'PAID' : 'PENDING'
@@ -1566,7 +1701,7 @@ export function RetailInventoryWorkspace() {
   }
 
   async function handleRegisterPurchase() {
-    if (purchaseSubmissionRef.current) return
+    if (purchaseSubmissionRef.current || draftSaveLock.current) return
     if (purchaseCashError) return
     resetFeedback()
 
@@ -1649,7 +1784,25 @@ export function RetailInventoryWorkspace() {
     try {
       const purchasedProductIds = new Set(purchaseItems.map(({ productId }) => productId))
       const productLinks = invoiceProductLinks.filter(({ productId }) => purchasedProductIds.has(productId))
+      let finalDraft = activeDraft
+      if (finalDraft) {
+        const snapshot = makeDraftSnapshot('form')
+        const signature = JSON.stringify(snapshot)
+        const prepared = preparedDraft.current
+        if (prepared?.record.id === finalDraft.id && prepared.signature === signature && prepared.file === purchaseInvoiceFile) {
+          finalDraft = prepared.record
+        } else {
+          setSavingDraft(true)
+          try {
+            finalDraft = await persistPurchaseDraft(snapshot, purchaseInvoiceFile)
+            preparedDraft.current = { record: finalDraft, signature, file: purchaseInvoiceFile }
+          } finally {
+            setSavingDraft(false)
+          }
+        }
+      }
       const purchase = await registerPurchaseMutation.mutateAsync({
+        ...(finalDraft ? { draftId: finalDraft.id, draftRevision: finalDraft.revision } : {}),
         supplierId: purchaseFormState.supplierId,
         items: purchaseItems,
         ...(isInvoicePurchase && productLinks.length ? { invoiceProductLinks: productLinks } : {}),
@@ -1673,7 +1826,8 @@ export function RetailInventoryWorkspace() {
       })
       playWorkspaceSound('purchase')
 
-      if (purchaseInvoiceFile) {
+      if (finalDraft) void draftsQuery.refetch()
+      if (purchaseInvoiceFile && !finalDraft) {
         try {
           await uploadPurchaseInvoiceMutation.mutateAsync({
             supplierId: purchase.supplierId,
@@ -2231,6 +2385,12 @@ export function RetailInventoryWorkspace() {
                   onClick={() => setPurchaseSourceOpen(true)}
                 >
                   <BoxIcon />
+                </InventoryAction> : null}
+                {canManageInventory ? <InventoryAction
+                  label={`${languageCode === 'en' ? 'Purchase drafts' : 'Borradores de compra'}${draftsQuery.data?.length ? ` (${draftsQuery.data.length})` : ''}`}
+                  onClick={() => { setDraftListError(''); setDraftsOpen(true); void draftsQuery.refetch() }}
+                >
+                  <FileText aria-hidden="true" />
                 </InventoryAction> : null}
                 {canManageInventory ? <InventoryAction
                   label={copy.adjustInventory}
@@ -3057,12 +3217,37 @@ export function RetailInventoryWorkspace() {
         </DrawerShell>
       ) : null}
 
+      {isDraftsOpen && createPortal(
+        <AppModal isOpen title={languageCode === 'en' ? 'Purchase drafts' : 'Borradores de compra'} onClose={() => setDraftsOpen(false)} isCloseDisabled={Boolean(loadingDraftId)}>
+          <div className={styles.purchaseDraftList}>
+            <p>Continúa registrando tus compras pendientes. Los borradores todavía no afectan el inventario ni la caja.</p>
+            {draftListError && <FormValidationAlert message={draftListError} />}
+            {draftsQuery.isLoading ? <p>Cargando borradores…</p> : draftsQuery.isError ? <p>No fue posible consultar los borradores. <button type="button" className={retailStyles.buttonOutline} onClick={() => void draftsQuery.refetch()}>Reintentar</button></p> : !draftsQuery.data?.length ? <p>No tienes borradores guardados.</p> : draftsQuery.data.map(draft => (
+              <article key={draft.id} className={styles.purchaseDraftCard}>
+                <div>
+                  <strong>{draft.reference || 'Compra sin referencia'}</strong>
+                  <p>{suppliers.find(supplier => supplier.id === draft.supplierId)?.name ?? draft.supplierName ?? 'Sin proveedor'} · {draft.itemCount} productos</p>
+                  <small>{new Date(draft.updatedAt).toLocaleString(languageCode === 'en' ? 'en-US' : 'es-CO')}</small>
+                </div>
+                <div className={styles.purchaseDraftActions}>
+                  <button className={retailStyles.buttonOutline} type="button" disabled={Boolean(loadingDraftId)} onClick={() => void discardPurchaseDraft(draft)} aria-label="Eliminar borrador"><Trash2 size={16} /></button>
+                  <button className={retailStyles.buttonDark} type="button" disabled={Boolean(loadingDraftId)} onClick={() => void resumePurchaseDraft(draft.id)}>Continuar <ArrowRight size={16} /></button>
+                </div>
+              </article>
+            ))}
+          </div>
+        </AppModal>, document.body
+      )}
+
       {(isPurchaseSourceOpen || isInvoicePurchase) && (
         <PurchaseInvoiceWizard
           isOpen={isPurchaseSourceOpen}
           isEnglish={languageCode === 'en'}
           products={purchasableProducts}
           isLoadingProducts={productsQuery.isLoading}
+          initialReview={reviewDraft}
+          initialAttachment={purchaseInvoiceFile}
+          onSaveDraft={(review, photo) => saveAndCloseDraft('review', review, photo)}
           onManual={openManualPurchase}
           onReady={applyInvoicePurchase}
           onClose={handleClosePurchaseDrawer}
@@ -3102,11 +3287,11 @@ export function RetailInventoryWorkspace() {
                   <dd>{purchaseCurrency.format(Math.max(estimatedPurchaseTotal - purchasePaymentAmount, 0))}</dd>
                 </div>
               </dl>
-              <DrawerActionFooter>
+              <DrawerActionFooter layout="inline">
                 <button
                   className={retailStyles.buttonOutline}
                   disabled={
-                    registerPurchaseMutation.isPending ||
+                    savingDraft || registerPurchaseMutation.isPending ||
                     uploadPurchaseInvoiceMutation.isPending
                   }
                   type="button"
@@ -3115,8 +3300,18 @@ export function RetailInventoryWorkspace() {
                   {copy.cancel}
                 </button>
                 <button
+                  className={retailStyles.buttonOutline}
+                  disabled={savingDraft || registerPurchaseMutation.isPending || uploadPurchaseInvoiceMutation.isPending}
+                  type="button"
+                  onClick={() => void saveAndCloseDraft('form').catch(error => setPurchaseFormError(getErrorMessage(error, 'No fue posible guardar el borrador.')))}
+                >
+                  <Save size={16} aria-hidden="true" />
+                  {savingDraft ? 'Guardando…' : languageCode === 'en' ? 'Save draft' : 'Guardar borrador'}
+                </button>
+                <button
                   className={retailStyles.buttonDark}
                   disabled={
+                    savingDraft ||
                     Boolean(purchaseCashError) ||
                     isPurchasePickerOpen ||
                     productsQuery.isFetching ||
@@ -3142,10 +3337,10 @@ export function RetailInventoryWorkspace() {
             </div>
           }
           isBusy={
-            registerPurchaseMutation.isPending ||
+            savingDraft || registerPurchaseMutation.isPending ||
             uploadPurchaseInvoiceMutation.isPending
           }
-          title={copy.purchaseTitle}
+          title={activeDraft ? (languageCode === "en" ? "Continue purchase draft" : "Continuar borrador de compra") : copy.purchaseTitle}
           onClose={handleClosePurchaseDrawer}
         >
           <div className={styles.drawerStack}>

@@ -250,6 +250,8 @@ export type InventoryProductTaxesResult = {
 };
 
 export type InventoryPurchaseInput = {
+  draftId?: string;
+  draftRevision?: number;
   purchaseOrderId?: string;
   productId?: string;
   supplierId: string;

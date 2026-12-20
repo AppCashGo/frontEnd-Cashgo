@@ -44,6 +44,7 @@ import type {
   CashRegisterSession,
   SimpleCashConfig,
 } from "@/modules/cash-register/types/cash-register";
+import { CashDenominationButton } from "@/modules/cash-register/components/CashDenominationDialog";
 import { getErrorMessage } from "@/shared/utils/get-error-message";
 import { useAuthSessionStore } from "@/modules/auth/hooks/use-auth-session-store";
 import { getActiveBusinessRole } from "@/modules/auth/utils/get-active-business";
@@ -621,6 +622,7 @@ function OpeningPanel({
           placeholder="$ 0"
         />
       </label>
+      <CashDenominationButton disabled={pending} onApply={value => setAmount(String(value))} />
       <label>
         Observaciones (opcional)
         <textarea
@@ -1274,6 +1276,11 @@ function ReconciliationPanel({
                 />
               </span>
             </label>
+            <CashDenominationButton
+              expectedAmount={session.cashExpectedTotal}
+              disabled={pending}
+              onApply={value => setCount(String(value))}
+            />
             <div
               className={styles.countResult}
               data-result={result}

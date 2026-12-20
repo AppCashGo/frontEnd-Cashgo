@@ -1268,3 +1268,13 @@
   text-decoration: none;
 }
 .cashHeaderLinks a:hover { background: #ffffff19; }
+
+.shiftOperationGrid button[data-operation="count"] {
+  --operation-bg: #fff6e6;
+  --operation-border: #eedfc1;
+  --operation-hover-border: #cfb174;
+}
+.shiftOperationIcon[data-operation="count"] {
+  background: #fff0cf;
+  color: #8a631c;
+}

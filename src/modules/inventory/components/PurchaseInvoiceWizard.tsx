@@ -14,7 +14,10 @@ import { AppModal } from '@/shared/components/ui/AppModal'
 import { getErrorMessage } from '@/shared/utils/get-error-message'
 import styles from './PurchaseInvoiceWizard.module.css'
 
+export type InvoiceReviewDraft = { invoice: PurchaseInvoiceReview; rows: InvoiceRow[] }
+
 export type InvoicePurchaseDraft = {
+  review: InvoiceReviewDraft
   invoice: PurchaseInvoiceReview
   items: ReviewedPurchaseItem[]
   productLinks: ReturnType<typeof getInvoiceProductLinks>
@@ -26,6 +29,9 @@ type Props = {
   isEnglish: boolean
   products: Product[]
   isLoadingProducts: boolean
+  initialReview?: InvoiceReviewDraft
+  initialAttachment?: File | null
+  onSaveDraft: (review: InvoiceReviewDraft, photo: File | null) => Promise<void>
   onManual: (photo: File | null) => void
   onReady: (draft: InvoicePurchaseDraft) => void
   onClose: () => void
@@ -39,17 +45,18 @@ function isLinkableProduct(product: Product) {
   return product.isActive && product.inventoryBehavior === 'PURCHASED' && product.productType !== 'VARIANT_PARENT'
 }
 
-export function PurchaseInvoiceWizard({ isOpen, isEnglish, products, isLoadingProducts, onManual, onReady, onClose }: Props) {
+export function PurchaseInvoiceWizard({ isOpen, isEnglish, products, isLoadingProducts, onManual, onReady, onClose, initialReview, initialAttachment, onSaveDraft }: Props) {
   const t = (es: string, en: string) => isEnglish ? en : es
   const queryClient = useQueryClient()
   const fileRef = useRef<HTMLInputElement>(null)
   const readingLock = useRef(false)
-  const nextRow = useRef(0)
+  const nextRow = useRef(Math.max(0, ...initialReview?.rows.map(row => row.id) ?? []))
   const rowPrefix = useId()
   const returnRow = useRef<number | null>(null)
-  const [file, setFile] = useState<File | null>(null)
-  const [invoice, setInvoice] = useState<PurchaseInvoiceReview | null>(null)
-  const [rows, setRows] = useState<InvoiceRow[]>([])
+  const [file, setFile] = useState<File | null>(initialAttachment ?? null)
+  const [invoice, setInvoice] = useState<PurchaseInvoiceReview | null>(initialReview?.invoice ?? null)
+  const [rows, setRows] = useState<InvoiceRow[]>(initialReview?.rows ?? [])
+  const [savingDraft, setSavingDraft] = useState(false)
   const [reading, setReading] = useState(false)
   const [dragging, setDragging] = useState(false)
   const [error, setError] = useState('')
@@ -189,7 +196,7 @@ export function PurchaseInvoiceWizard({ isOpen, isEnglish, products, isLoadingPr
     : invoice ? t('Revisar productos de la factura', 'Review invoice products') : t('Registrar compra', 'Register purchase')
 
   function goBack() {
-    if (readingLock.current) return
+    if (readingLock.current || savingDraft) return
     if (isChoosing) {
       setLinkingRow(null)
       setError('')
@@ -201,7 +208,7 @@ export function PurchaseInvoiceWizard({ isOpen, isEnglish, products, isLoadingPr
   return createPortal(
     <AppModal
       isOpen
-      isCloseDisabled={reading}
+      isCloseDisabled={reading || savingDraft}
       closeLabel={t('Cerrar', 'Close')}
       panelClassName={invoice && !isChoosing ? styles.reviewPanel : styles.panel}
       bodyClassName={invoice && !isChoosing ? styles.reviewBody : styles.body}
@@ -221,10 +228,26 @@ export function PurchaseInvoiceWizard({ isOpen, isEnglish, products, isLoadingPr
             <div><dt>{t('Total estimado', 'Estimated total')}</dt><dd>{purchaseCurrency.format(reviewed.total)}</dd></div>
           </dl>
           <AppButton
-            disabled={!reviewed.valid}
+            variant="secondary"
+            disabled={savingDraft}
+            onClick={async () => {
+              setSavingDraft(true)
+              setError('')
+              try {
+                await onSaveDraft({ invoice, rows }, photo)
+              } catch (error) {
+                setError(getErrorMessage(error, t('No fue posible guardar el borrador.', 'Could not save the draft.')))
+              } finally {
+                setSavingDraft(false)
+              }
+            }}
+          >{savingDraft ? t('Guardando…', 'Saving…') : t('Guardar borrador', 'Save draft')}</AppButton>
+          <AppButton
+            disabled={!reviewed.valid || savingDraft}
             endIcon={<ArrowRight aria-hidden="true" />}
             onClick={() => onReady({
               invoice,
+              review: { invoice, rows },
               items: reviewed.items,
               productLinks: getInvoiceProductLinks(rows),
               attachment: photo,

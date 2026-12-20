@@ -6,10 +6,8 @@ import { BusinessSettingsPanel } from "@/modules/settings/components/BusinessSet
 import { CatalogWebsiteEditor } from "@/modules/settings/components/CatalogWebsiteEditor";
 import { ElectronicBillingSettingsPanel } from "@/modules/settings/components/ElectronicBillingSettingsPanel";
 import { InventorySettingsPanel } from "@/modules/settings/components/InventorySettingsPanel";
-import { OperationalSettingsPanel } from "@/modules/settings/components/OperationalSettingsPanel";
 import { PrintSettingsPanel } from "@/modules/settings/components/PrintSettingsPanel";
 import { ReminderSettingsPanel } from "@/modules/settings/components/ReminderSettingsPanel";
-import { SettingsMetricCard } from "@/modules/settings/components/SettingsMetricCard";
 import { TaxSettingsPanel } from "@/modules/settings/components/TaxSettingsPanel";
 import { VirtualCatalogSettingsPanel } from "@/modules/settings/components/VirtualCatalogSettingsPanel";
 import {
@@ -30,8 +28,7 @@ import {
   type BusinessVirtualCatalogSettingsInput,
 } from "@/modules/settings/types/settings";
 import { useAuthSessionStore } from "@/modules/auth/hooks/use-auth-session-store";
-import { useBusinessNavigationPreset } from "@/shared/hooks/use-business-navigation-preset";
-import { getUserRoleLabel, isAdminWorkspaceRole } from "@/shared/constants/user-roles";
+import { isAdminWorkspaceRole } from "@/shared/constants/user-roles";
 import { SurfaceCard } from "@/shared/components/ui/SurfaceCard";
 import { RetailPageLayout } from "@/shared/components/retail/RetailPageLayout";
 import { WorkspaceBusinessTitle } from "@/shared/components/retail/WorkspaceBusinessTitle";
@@ -78,8 +75,6 @@ function SettingsGroup({
 
 export function SettingsPage() {
   const navigate = useNavigate();
-  const navigationPreset = useBusinessNavigationPreset();
-  const isRetailPreset = navigationPreset === "retail";
   const [searchParams, setSearchParams] = useSearchParams();
   const retailTab = settingsTabs.find(({ id }) => id === searchParams.get("tab"))?.id ?? "general";
 
@@ -137,11 +132,6 @@ export function SettingsPage() {
         "No pudimos cargar la configuracion del negocio en este momento.",
       )
     : null;
-  const isRefreshing = businessSettingsQuery.isFetching;
-
-  async function handleRefresh() {
-    await businessSettingsQuery.refetch();
-  }
 
   function syncBusinessSession(settings: BusinessSettings) {
     updateActiveBusiness({
@@ -207,319 +197,185 @@ export function SettingsPage() {
     navigate(routePaths.auth, { replace: true });
   }
 
-  if (isRetailPreset || retailTab === "website") {
-    return (
-      <RetailPageLayout
-        headerClassName={`${workspaceVisual.hero} ${retailStyles.header}`}
-        title={<WorkspaceBusinessTitle>Configuraciones</WorkspaceBusinessTitle>}
-        meta="Ajusta los datos, la operación y los comprobantes de tu negocio."
-        actions={
-          <div aria-label="Secciones de configuración" className={retailStyles.tabs} role="tablist">
-            {settingsTabs.map(({ id, label, icon: Icon }, index) => (
-              <button
-                aria-controls={`settings-panel-${id}`}
-                aria-selected={retailTab === id}
-                className={retailStyles.tab}
-                id={`settings-tab-${id}`}
-                key={id}
-                role="tab"
-                tabIndex={retailTab === id ? 0 : -1}
-                type="button"
-                onClick={() => setRetailTab(id)}
-                onKeyDown={(event) => {
-                  const nextIndex = {
-                    ArrowLeft: (index + settingsTabs.length - 1) % settingsTabs.length,
-                    ArrowRight: (index + 1) % settingsTabs.length,
-                    Home: 0,
-                    End: settingsTabs.length - 1,
-                  }[event.key];
-                  if (nextIndex === undefined) return;
-
-                  event.preventDefault();
-                  const nextTab = settingsTabs[nextIndex].id;
-                  setRetailTab(nextTab);
-                  document.getElementById(`settings-tab-${nextTab}`)?.focus();
-                }}
-              >
-                <Icon aria-hidden="true" />
-                {label}
-              </button>
-            ))}
-          </div>
-        }
-      >
-        <div
-          aria-labelledby="settings-tab-general"
-          className={retailStyles.stack}
-          hidden={retailTab !== "general"}
-          id="settings-panel-general"
-          role="tabpanel"
-        >
-          {retailTab === "general" ? (
-            <>
-              <nav className={workspaceVisual.sectionLinks} aria-label="Configuración general">
-                <a href="#settings-business">Negocio</a>
-                <a href="#settings-operation">Operación</a>
-                <a href="#settings-preferences">Preferencias</a>
-              </nav>
-              <SettingsGroup id="settings-business" title="Negocio" icon={<Building2 />}>
-                <BusinessSettingsPanel
-                  businessSettings={businessSettings}
-                  errorMessage={businessSettingsError}
-                  initialOpen={false}
-                  isLoading={businessSettingsQuery.isLoading}
-                  isSubmitting={
-                    createBusinessSettingsMutation.isPending ||
-                    updateBusinessProfileMutation.isPending
-                  }
-                  isLogoUploading={uploadBusinessLogoMutation.isPending}
-                  variant="retail"
-                  onLogoUpload={async (file) => {
-                    const settings = await uploadBusinessLogoMutation.mutateAsync(file);
-                    syncBusinessSession(settings);
-                  }}
-                  onRetry={() => {
-                    void businessSettingsQuery.refetch();
-                  }}
-                  onSubmit={handleBusinessProfileSubmit}
-                />
-
-                <TaxSettingsPanel
-                  businessSettings={businessSettings}
-                  errorMessage={businessSettingsError}
-                  isLoading={businessSettingsQuery.isLoading}
-                  isSubmitting={updateTaxSettingsMutation.isPending}
-                  variant="retail"
-                  onRetry={() => {
-                    void businessSettingsQuery.refetch();
-                  }}
-                  onSubmit={handleBusinessTaxSubmit}
-                />
-              </SettingsGroup>
-
-              <SettingsGroup id="settings-operation" title="Operación" icon={<Package />}>
-                <VirtualCatalogSettingsPanel
-                  businessSettings={businessSettings}
-                  errorMessage={businessSettingsError}
-                  isLoading={businessSettingsQuery.isLoading}
-                  isSubmitting={updateVirtualCatalogSettingsMutation.isPending}
-                  isPaymentQrUploading={uploadBusinessManualPaymentQrMutation.isPending}
-                  onPaymentQrUpload={async (file) => {
-                    await uploadBusinessManualPaymentQrMutation.mutateAsync(file);
-                  }}
-                  onRetry={() => {
-                    void businessSettingsQuery.refetch();
-                  }}
-                  onSubmit={handleVirtualCatalogSettingsSubmit}
-                />
-
-                <InventorySettingsPanel
-                  businessSettings={businessSettings}
-                  errorMessage={businessSettingsError}
-                  isLoading={businessSettingsQuery.isLoading}
-                  isSubmitting={updateOperationalSettingsMutation.isPending}
-                  onRetry={() => {
-                    void businessSettingsQuery.refetch();
-                  }}
-                  onSubmit={handleOperationalSettingsSubmit}
-                />
-              </SettingsGroup>
-
-              <SettingsGroup id="settings-preferences" title="Preferencias" icon={<Bell />}>
-                <ReminderSettingsPanel
-                  businessSettings={businessSettings}
-                  errorMessage={businessSettingsError}
-                  isLoading={businessSettingsQuery.isLoading}
-                  isSubmitting={updateReminderSettingsMutation.isPending}
-                  onRetry={() => {
-                    void businessSettingsQuery.refetch();
-                  }}
-                  onSubmit={handleReminderSettingsSubmit}
-                />
-
-                <AdditionalSettingsPanel
-                  businessSettings={businessSettings}
-                  canDeleteBusiness={currentUser.role === "OWNER"}
-                  errorMessage={businessSettingsError}
-                  isDeleting={deleteBusinessSettingsMutation.isPending}
-                  isLoading={businessSettingsQuery.isLoading}
-                  isSubmitting={updateAdditionalSettingsMutation.isPending}
-                  onDeleteBusiness={handleDeleteBusinessSettings}
-                  onRetry={() => {
-                    void businessSettingsQuery.refetch();
-                  }}
-                  onSubmit={handleAdditionalSettingsSubmit}
-                />
-              </SettingsGroup>
-            </>
-          ) : null}
-        </div>
-
-        <div
-          aria-labelledby="settings-tab-billing"
-          hidden={retailTab !== "billing"}
-          id="settings-panel-billing"
-          role="tabpanel"
-        >
-          {retailTab === "billing" && (
-            <ElectronicBillingSettingsPanel key={currentUser.businessId} businessId={currentUser.businessId} />
-          )}
-        </div>
-
-        <div
-          aria-labelledby="settings-tab-print"
-          hidden={retailTab !== "print"}
-          id="settings-panel-print"
-          role="tabpanel"
-        >
-          {retailTab === "print" ? (
-            <PrintSettingsPanel
-              businessSettings={businessSettings}
-              isSubmitting={updatePrintSettingsMutation.isPending}
-              onSubmit={handlePrintSettingsSubmit}
-            />
-          ) : null}
-        </div>
-        <div aria-labelledby="settings-tab-website" hidden={retailTab !== "website"}
-          id="settings-panel-website" role="tabpanel">
-          {retailTab === "website" ? (
-            <CatalogWebsiteEditor key={currentUser.businessId} businessId={currentUser.businessId}
-              businessName={currentUser.businessName} businessSettings={businessSettings} />
-          ) : null}
-        </div>
-      </RetailPageLayout>
-    );
-  }
-
   return (
-    <div className={styles.page}>
-      <section className={styles.hero}>
-        <div className={styles.heroCopy}>
-          <p className={styles.eyebrow}>Centro administrativo</p>
-          <h1 className={styles.title}>
-            <WorkspaceBusinessTitle>Configuraciones</WorkspaceBusinessTitle>
-          </h1>
-          <p className={styles.description}>
-            Administra los datos, los impuestos y el inventario de tu negocio.
-          </p>
+    <RetailPageLayout
+      headerClassName={`${workspaceVisual.hero} ${retailStyles.header}`}
+      title={<WorkspaceBusinessTitle>Configuraciones</WorkspaceBusinessTitle>}
+      meta="Ajusta los datos, la operación y los comprobantes de tu negocio."
+      actions={
+        <div aria-label="Secciones de configuración" className={retailStyles.tabs} role="tablist">
+          {settingsTabs.map(({ id, label, icon: Icon }, index) => (
+            <button
+              aria-controls={`settings-panel-${id}`}
+              aria-selected={retailTab === id}
+              className={retailStyles.tab}
+              id={`settings-tab-${id}`}
+              key={id}
+              role="tab"
+              tabIndex={retailTab === id ? 0 : -1}
+              type="button"
+              onClick={() => setRetailTab(id)}
+              onKeyDown={(event) => {
+                const nextIndex = {
+                  ArrowLeft: (index + settingsTabs.length - 1) % settingsTabs.length,
+                  ArrowRight: (index + 1) % settingsTabs.length,
+                  Home: 0,
+                  End: settingsTabs.length - 1,
+                }[event.key];
+                if (nextIndex === undefined) return;
+
+                event.preventDefault();
+                const nextTab = settingsTabs[nextIndex].id;
+                setRetailTab(nextTab);
+                document.getElementById(`settings-tab-${nextTab}`)?.focus();
+              }}
+            >
+              <Icon aria-hidden="true" />
+              {label}
+            </button>
+          ))}
         </div>
+      }
+    >
+      <div
+        aria-labelledby="settings-tab-general"
+        className={retailStyles.stack}
+        hidden={retailTab !== "general"}
+        id="settings-panel-general"
+        role="tabpanel"
+      >
+        {retailTab === "general" ? (
+          <>
+            <nav className={workspaceVisual.sectionLinks} aria-label="Configuración general">
+              <a href="#settings-business">Negocio</a>
+              <a href="#settings-operation">Operación</a>
+              <a href="#settings-preferences">Preferencias</a>
+            </nav>
+            <SettingsGroup id="settings-business" title="Negocio" icon={<Building2 />}>
+              <BusinessSettingsPanel
+                businessSettings={businessSettings}
+                errorMessage={businessSettingsError}
+                initialOpen={false}
+                isLoading={businessSettingsQuery.isLoading}
+                isSubmitting={
+                  createBusinessSettingsMutation.isPending ||
+                  updateBusinessProfileMutation.isPending
+                }
+                isLogoUploading={uploadBusinessLogoMutation.isPending}
+                variant="retail"
+                onLogoUpload={async (file) => {
+                  const settings = await uploadBusinessLogoMutation.mutateAsync(file);
+                  syncBusinessSession(settings);
+                }}
+                onRetry={() => {
+                  void businessSettingsQuery.refetch();
+                }}
+                onSubmit={handleBusinessProfileSubmit}
+              />
 
-        <div className={styles.heroActions}>
-          <div className={styles.heroStatusCard}>
-            <p className={styles.heroStatusLabel}>Sesión iniciada como</p>
-            <p className={styles.heroStatusValue}>{currentUser.name}</p>
-            <p className={styles.heroStatusHint}>
-              {currentUser.email} • {getUserRoleLabel(currentUser.role)}
-            </p>
-          </div>
+              <TaxSettingsPanel
+                businessSettings={businessSettings}
+                errorMessage={businessSettingsError}
+                isLoading={businessSettingsQuery.isLoading}
+                isSubmitting={updateTaxSettingsMutation.isPending}
+                variant="retail"
+                onRetry={() => {
+                  void businessSettingsQuery.refetch();
+                }}
+                onSubmit={handleBusinessTaxSubmit}
+              />
+            </SettingsGroup>
 
-          <button
-            className={styles.heroButton}
-            type="button"
-            onClick={() => setRetailTab("website")}
-          >
-            Editar sitio web
-          </button>
-          <button
-            className={styles.heroButton}
-            type="button"
-            onClick={() => {
-              void handleRefresh();
-            }}
-          >
-            {isRefreshing ? "Actualizando panel..." : "Actualizar configuraciones"}
-          </button>
-        </div>
-      </section>
+            <SettingsGroup id="settings-operation" title="Operación" icon={<Package />}>
+              <VirtualCatalogSettingsPanel
+                businessSettings={businessSettings}
+                errorMessage={businessSettingsError}
+                isLoading={businessSettingsQuery.isLoading}
+                isSubmitting={updateVirtualCatalogSettingsMutation.isPending}
+                isPaymentQrUploading={uploadBusinessManualPaymentQrMutation.isPending}
+                onPaymentQrUpload={async (file) => {
+                  await uploadBusinessManualPaymentQrMutation.mutateAsync(file);
+                }}
+                onRetry={() => {
+                  void businessSettingsQuery.refetch();
+                }}
+                onSubmit={handleVirtualCatalogSettingsSubmit}
+              />
 
-      <div className={styles.metricsGrid}>
-        <SettingsMetricCard
-          hint="Muestra si el perfil general del negocio ya fue creado."
-          label="Perfil del negocio"
-          tone={businessSettings ? "success" : "alert"}
-          value={businessSettings ? "Listo" : "Pendiente"}
-        />
-        <SettingsMetricCard
-          hint={
-            businessSettings
-              ? `La moneda actual es ${businessSettings.currency}.`
-              : "Los impuestos se activan cuando exista el perfil del negocio."
-          }
-          label="Configuracion fiscal"
-          tone={businessSettings ? "accent" : "default"}
-          value={
-            businessSettings
-              ? `${businessSettings.taxLabel ?? "Impuesto"} ${businessSettings.taxRate.toFixed(2)}%`
-              : "Sin configurar"
-          }
-        />
-        <SettingsMetricCard
-          hint="Define si una venta puede dejar existencias negativas."
-          label="Política de inventario"
-          tone="accent"
-          value={
-            businessSettings?.allowSaleWithoutStock ? "Flexible" : "Controlado"
-          }
-        />
-        <SettingsMetricCard
-          hint="Avisos cuando un producto alcanza su mínimo configurado."
-          label="Alertas de inventario"
-          tone={businessSettings?.lowStockAlertsEnabled ? "success" : "alert"}
-          value={
-            businessSettings?.lowStockAlertsEnabled
-              ? "Activadas"
-              : "Desactivadas"
-          }
-        />
+              <InventorySettingsPanel
+                businessSettings={businessSettings}
+                errorMessage={businessSettingsError}
+                isLoading={businessSettingsQuery.isLoading}
+                isSubmitting={updateOperationalSettingsMutation.isPending}
+                onRetry={() => {
+                  void businessSettingsQuery.refetch();
+                }}
+                onSubmit={handleOperationalSettingsSubmit}
+              />
+            </SettingsGroup>
+
+            <SettingsGroup id="settings-preferences" title="Preferencias" icon={<Bell />}>
+              <ReminderSettingsPanel
+                businessSettings={businessSettings}
+                errorMessage={businessSettingsError}
+                isLoading={businessSettingsQuery.isLoading}
+                isSubmitting={updateReminderSettingsMutation.isPending}
+                onRetry={() => {
+                  void businessSettingsQuery.refetch();
+                }}
+                onSubmit={handleReminderSettingsSubmit}
+              />
+
+              <AdditionalSettingsPanel
+                businessSettings={businessSettings}
+                canDeleteBusiness={currentUser.role === "OWNER"}
+                errorMessage={businessSettingsError}
+                isDeleting={deleteBusinessSettingsMutation.isPending}
+                isLoading={businessSettingsQuery.isLoading}
+                isSubmitting={updateAdditionalSettingsMutation.isPending}
+                onDeleteBusiness={handleDeleteBusinessSettings}
+                onRetry={() => {
+                  void businessSettingsQuery.refetch();
+                }}
+                onSubmit={handleAdditionalSettingsSubmit}
+              />
+            </SettingsGroup>
+          </>
+        ) : null}
       </div>
 
-      <div className={styles.workspace}>
-        <div className={styles.primaryColumn}>
-          <BusinessSettingsPanel
-            businessSettings={businessSettings}
-            errorMessage={businessSettingsError}
-            isLoading={businessSettingsQuery.isLoading}
-            isSubmitting={
-              createBusinessSettingsMutation.isPending ||
-              updateBusinessProfileMutation.isPending
-            }
-            isLogoUploading={uploadBusinessLogoMutation.isPending}
-            onLogoUpload={async (file) => {
-              const settings = await uploadBusinessLogoMutation.mutateAsync(file)
-              syncBusinessSession(settings)
-            }}
-            onRetry={() => {
-              void businessSettingsQuery.refetch();
-            }}
-            onSubmit={handleBusinessProfileSubmit}
-          />
-
-          <TaxSettingsPanel
-            businessSettings={businessSettings}
-            errorMessage={businessSettingsError}
-            isLoading={businessSettingsQuery.isLoading}
-            isSubmitting={updateTaxSettingsMutation.isPending}
-            onRetry={() => {
-              void businessSettingsQuery.refetch();
-            }}
-            onSubmit={handleBusinessTaxSubmit}
-          />
-
+      <div
+        aria-labelledby="settings-tab-billing"
+        hidden={retailTab !== "billing"}
+        id="settings-panel-billing"
+        role="tabpanel"
+      >
+        {retailTab === "billing" && (
           <ElectronicBillingSettingsPanel key={currentUser.businessId} businessId={currentUser.businessId} />
-
-          <OperationalSettingsPanel
-            businessSettings={businessSettings}
-            errorMessage={businessSettingsError}
-            isLoading={businessSettingsQuery.isLoading}
-            isSubmitting={updateOperationalSettingsMutation.isPending}
-            onRetry={() => {
-              void businessSettingsQuery.refetch();
-            }}
-            onSubmit={handleOperationalSettingsSubmit}
-          />
-        </div>
-
+        )}
       </div>
-    </div>
+
+      <div
+        aria-labelledby="settings-tab-print"
+        hidden={retailTab !== "print"}
+        id="settings-panel-print"
+        role="tabpanel"
+      >
+        {retailTab === "print" ? (
+          <PrintSettingsPanel
+            businessSettings={businessSettings}
+            isSubmitting={updatePrintSettingsMutation.isPending}
+            onSubmit={handlePrintSettingsSubmit}
+          />
+        ) : null}
+      </div>
+      <div aria-labelledby="settings-tab-website" hidden={retailTab !== "website"}
+        id="settings-panel-website" role="tabpanel">
+        {retailTab === "website" ? (
+          <CatalogWebsiteEditor key={currentUser.businessId} businessId={currentUser.businessId}
+            businessName={currentUser.businessName} businessSettings={businessSettings} />
+        ) : null}
+      </div>
+    </RetailPageLayout>
   );
 }

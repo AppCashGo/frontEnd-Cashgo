@@ -10,6 +10,7 @@ import {
   ArrowLeftRight,
   ArrowRight,
   Banknote,
+  Calculator,
   BarChart3,
   Calendar,
   Clock3,
@@ -34,6 +35,7 @@ import {
   Plus,
   X,
 } from "lucide-react";
+import { CashDenominationDialog } from "@/modules/cash-register/components/CashDenominationDialog";
 import { CashRegisterSummaryPanel } from "@/modules/cash-register/components/CashRegisterSummaryPanel";
 import { CashRegisterHistoryList } from "@/modules/cash-register/components/CashRegisterHistoryList";
 import { CashRegisterOperatorAvatar } from "@/modules/cash-register/components/CashRegisterOperatorAvatar";
@@ -781,6 +783,8 @@ export function CashRegisterPage({
 
   const [searchValue, setSearchValue] = useState("");
   const [isSessionDrawerOpen, setSessionDrawerOpen] = useState(false);
+  const [isCashCountOpen, setCashCountOpen] = useState(false);
+  const [initialClosingCash, setInitialClosingCash] = useState<number>();
   const [sessionDrawerMode, setSessionDrawerMode] =
     useState<CashRegisterDrawerMode>("manage");
   const [managementSection, setManagementSection] =
@@ -1137,7 +1141,9 @@ export function CashRegisterPage({
   function openSessionDrawer(
     mode: CashRegisterDrawerMode,
     section: CashRegisterManagementSection = "movement",
+    countedCash?: number,
   ) {
+    setInitialClosingCash(countedCash);
     setSessionDrawerMode(mode);
     setManagementSection(section);
     setSessionDrawerOpen(true);
@@ -1445,6 +1451,11 @@ export function CashRegisterPage({
                           <ArrowRight aria-hidden="true" className={styles.shiftOperationArrow} />
                         </button>
                       ))}
+                      <button data-operation="count" type="button" onClick={() => setCashCountOpen(true)}>
+                        <span className={styles.shiftOperationIcon} data-operation="count"><Calculator aria-hidden="true" /></span>
+                        <span className={styles.shiftOperationText}><strong>Contar efectivo</strong><small>Billetes, monedas y diferencia del turno.</small></span>
+                        <ArrowRight aria-hidden="true" className={styles.shiftOperationArrow} />
+                      </button>
                     </div>
                   </section>
                 ) : null}
@@ -1664,6 +1675,18 @@ export function CashRegisterPage({
       </section>
       </RetailPageLayout>
 
+      {isCashCountOpen && currentSession && canManageShift && (
+        <CashDenominationDialog
+          key={currentSession.id}
+          expectedAmount={currentSession.cashExpectedTotal}
+          applyLabel="Usar en cierre"
+          onClose={() => setCashCountOpen(false)}
+          onApply={(amount) => {
+            setCashCountOpen(false);
+            openSessionDrawer("close", "movement", amount);
+          }}
+        />
+      )}
       <CashRegisterSessionDrawer
         assignees={assigneesQuery.data ?? []}
         businessLogoUrl={resolveApiAssetUrl(businessSettingsQuery.data?.logoUrl)}
@@ -1672,10 +1695,11 @@ export function CashRegisterPage({
         latestClosedSession={latestClosedSession}
         reserveSummary={reserveSummaryQuery.data ?? null}
         initialMode={sessionDrawerMode}
+        initialClosingCash={initialClosingCash}
         initialManagementSection={managementSection}
         isOpen={isSessionDrawerOpen}
         isSubmitting={isSubmitting}
-        onClose={() => setSessionDrawerOpen(false)}
+        onClose={() => { setSessionDrawerOpen(false); setInitialClosingCash(undefined); }}
         onCloseSession={handleClose}
         onManualEntry={async (input) => {
           await manualEntryMutation.mutateAsync(input);
