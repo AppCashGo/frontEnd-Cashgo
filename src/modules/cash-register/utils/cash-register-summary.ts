@@ -13,6 +13,7 @@ type SummaryRow = {
   label: string;
   value: number;
   tone?: "danger";
+  kind?: "sent-transfers";
 };
 
 export const cashRegisterPaymentMethods: PaymentMethodSummary[] = [
@@ -63,6 +64,7 @@ export function getPaymentMethodRows(
       },
       {
         label: "Transferencias enviadas",
+        kind: "sent-transfers",
         value: paymentMethod?.transfersOutAmount ?? 0,
         tone: "danger",
       },

@@ -31,6 +31,7 @@ import {
   formatCashRegisterCurrency,
   getPaymentMethodLabel,
 } from "@/modules/cash-register/utils/format-cash-register";
+import { CashRegisterSentTransfers } from "./CashRegisterSentTransfers";
 import { CashRegisterReserveBreakdown } from "./CashRegisterReserveBreakdown";
 import styles from "./CashRegisterSummaryPanel.module.css";
 
@@ -218,6 +219,7 @@ export function CashRegisterSummaryPanel({
             label="Efectivo"
             method="CASH"
             session={session}
+            reserveSummary={reserveSummary}
           />
           <div className={styles.otherMethods}>
             {cashRegisterPaymentMethods
@@ -228,6 +230,7 @@ export function CashRegisterSummaryPanel({
                   label={label}
                   method={method}
                   session={session}
+                  reserveSummary={reserveSummary}
                 />
               ))}
           </div>
@@ -554,10 +557,12 @@ function PaymentMethodDetails({
   label,
   method,
   session,
+  reserveSummary,
 }: {
   label: string;
   method: CashRegisterPaymentMethod;
   session: CashRegisterSession;
+  reserveSummary?: ReserveSummary;
 }) {
   const Icon = methodIcons[method];
   const isCash = method === "CASH";
@@ -574,20 +579,28 @@ function PaymentMethodDetails({
         </strong>
         <ChevronDown aria-hidden="true" className={styles.chevron} />
       </summary>
-      <dl className={styles.methodRows}>
+      <div className={styles.methodRows}>
         {getPaymentMethodRows(session, method).map(
-          ({ label: rowLabel, value, tone }) => (
+          ({ label: rowLabel, value, tone, kind }) => kind === "sent-transfers" ? (
+            <CashRegisterSentTransfers
+              key={rowLabel}
+              session={session}
+              method={method}
+              total={value}
+              reserveSummary={reserveSummary}
+            />
+          ) : (
             <div key={rowLabel}>
-              <dt>{rowLabel}</dt>
-              <dd data-tone={tone}>
+              <span>{rowLabel}</span>
+              <strong data-tone={tone}>
                 {tone === "danger"
                   ? getSignedCurrency(value)
                   : formatCashRegisterCurrency(value)}
-              </dd>
+              </strong>
             </div>
           ),
         )}
-      </dl>
+      </div>
     </details>
   );
 }

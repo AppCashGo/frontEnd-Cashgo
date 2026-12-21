@@ -42,6 +42,7 @@ import { FormValidationAlert } from "@/shared/components/ui/FormValidationAlert"
 import { ConfirmationArtwork } from "@/shared/components/ui/ConfirmationArtwork";
 import { useToast } from "@/shared/hooks/use-toast";
 import { downloadBlobFile } from "@/shared/utils/download-blob-file";
+import { CashRegisterSentTransfers } from "./CashRegisterSentTransfers";
 import { CashDenominationButton } from "./CashDenominationDialog";
 import { CashRegisterRetailDrawer } from "./CashRegisterRetailDrawer";
 import { CashRegisterReserveBreakdown } from "./CashRegisterReserveBreakdown";
@@ -783,7 +784,15 @@ export function CashRegisterSessionDrawer({
                 {isExpanded ? (
                   <div className={styles.methodRows}>
                     {getPaymentMethodRows(session, paymentMethod.method).map(
-                      (row) => (
+                      (row) => row.kind === "sent-transfers" ? (
+                        <CashRegisterSentTransfers
+                          key={row.label}
+                          session={session}
+                          method={paymentMethod.method}
+                          total={row.value}
+                          reserveSummary={reserveSummary}
+                        />
+                      ) : (
                         <div className={styles.methodRow} key={row.label}>
                           <span>{row.label}</span>
                           <strong
@@ -1169,6 +1178,7 @@ export function CashRegisterSessionDrawer({
             </div>
             <CashDenominationButton
               expectedAmount={currentSession.cashExpectedTotal}
+              draftScope={`shift:${currentSession.id}`}
               disabled={isSubmitting}
               onApply={amount => setClosingBalanceEdits(current => ({ ...current, CASH: String(amount) }))}
             />

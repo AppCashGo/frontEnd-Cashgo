@@ -319,3 +319,14 @@
     justify-content: flex-start;
   }
 }
+
+.header .draftStatus {
+  color: var(--ui-primary, #25558f);
+  font-weight: 650;
+}
+
+.draftHint {
+  margin: 0;
+  font-size: 0.8rem;
+  color: var(--ui-text-muted, #64748b);
+}

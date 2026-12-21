@@ -59,7 +59,7 @@
 .balance dd,
 .metric dd,
 .adjustments dd,
-.methodRows dd {
+.methodRows > div > strong {
   margin: 0;
   font-weight: 800;
   font-variant-numeric: tabular-nums;
@@ -155,7 +155,7 @@
   height: 1rem;
 }
 
-.methodRows dd[data-tone="danger"] {
+.methodRows > div > strong[data-tone="danger"] {
   color: #a63737;
 }
 

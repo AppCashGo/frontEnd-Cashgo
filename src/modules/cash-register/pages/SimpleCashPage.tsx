@@ -1278,6 +1278,7 @@ function ReconciliationPanel({
             </label>
             <CashDenominationButton
               expectedAmount={session.cashExpectedTotal}
+              draftScope={`shift:${session.id}:count:${next}`}
               disabled={pending}
               onApply={value => setCount(String(value))}
             />

@@ -1,4 +1,5 @@
-import { useState } from "react";
+import { useState, useSyncExternalStore } from "react";
+import { useAuthSessionStore } from "@/modules/auth/hooks/use-auth-session-store";
 import { createPortal } from "react-dom";
 import {
   Banknote,
@@ -7,6 +8,7 @@ import {
   Minus,
   Plus,
   RotateCcw,
+  Save,
 } from "lucide-react";
 import { AppButton } from "@/shared/components/ui/AppButton";
 import { ModalShell } from "@/shared/components/ui/ModalShell";
@@ -40,8 +42,78 @@ const money = new Intl.NumberFormat("es-CO", {
 type DenominationId = (typeof denominations)[number]["id"];
 type Counts = Partial<Record<DenominationId, string>>;
 
+const draftEvent = "cashgo:cash-count-draft";
+
+function subscribeToDrafts(onChange: () => void) {
+  window.addEventListener(draftEvent, onChange);
+  window.addEventListener("storage", onChange);
+  return () => {
+    window.removeEventListener(draftEvent, onChange);
+    window.removeEventListener("storage", onChange);
+  };
+}
+
+export function useCashCountDraft(scope?: string) {
+  const userId = useAuthSessionStore((state) => state.user?.id);
+  const businessId = useAuthSessionStore((state) => state.user?.businessId);
+  const key = scope && userId && businessId
+    ? `cashgo:cash-count:v1:${businessId}:${userId}:${scope}`
+    : null;
+
+  const raw = useSyncExternalStore(
+    subscribeToDrafts,
+    () => {
+      try {
+        return key ? localStorage.getItem(key) : null;
+      } catch {
+        return null;
+      }
+    },
+    () => null,
+  );
+
+  let draft: { counts: Counts; savedAt: string } | null = null;
+  if (raw) {
+    try {
+      const stored = JSON.parse(raw);
+      if (stored && typeof stored.counts === "object" && stored.counts && typeof stored.savedAt === "string") {
+        const counts: Counts = {};
+        for (const { id, value } of denominations) {
+          const quantity = stored.counts[id];
+          if (
+            typeof quantity === "string" &&
+            /^\d*$/.test(quantity) &&
+            Number.isSafeInteger(Number(quantity)) &&
+            Number(quantity) <= Math.floor(maxCash / value)
+          ) {
+            counts[id] = quantity;
+          }
+        }
+        draft = { counts, savedAt: stored.savedAt };
+      }
+    } catch {
+      // An unreadable draft cannot be resumed.
+    }
+  }
+
+  function save(counts: Counts) {
+    if (!key) return;
+    localStorage.setItem(key, JSON.stringify({ counts, savedAt: new Date().toISOString() }));
+    window.dispatchEvent(new Event(draftEvent));
+  }
+
+  function clear() {
+    if (!key || !raw) return;
+    localStorage.removeItem(key);
+    window.dispatchEvent(new Event(draftEvent));
+  }
+
+  return { draft, save, clear, enabled: Boolean(key) };
+}
+
 type CashDenominationDialogProps = {
   expectedAmount?: number;
+  draftScope?: string;
   applyLabel?: string;
   onApply: (amount: number) => void;
   onClose: () => void;
@@ -49,11 +121,16 @@ type CashDenominationDialogProps = {
 
 export function CashDenominationDialog({
   expectedAmount,
+  draftScope,
   applyLabel = "Usar total",
   onApply,
   onClose,
 }: CashDenominationDialogProps) {
-  const [counts, setCounts] = useState<Counts>({});
+  const { draft, save, clear, enabled } = useCashCountDraft(draftScope);
+  const [counts, setCounts] = useState<Counts>(() => draft?.counts ?? {});
+  const [draftError, setDraftError] = useState("");
+  const hasCount = Object.values(counts).some(value => value !== "");
+  const changed = JSON.stringify(counts) !== JSON.stringify(draft?.counts ?? {});
   const total = denominations.reduce(
     (sum, { id, value }) => sum + Number(counts[id] || "0") * value,
     0,
@@ -63,6 +140,42 @@ export function CashDenominationDialog({
       ? undefined
       : Math.round((total - expectedAmount) * 100) / 100;
   const valid = Number.isSafeInteger(total) && total <= maxCash;
+
+  function saveAndPause() {
+    try {
+      save(counts);
+      onClose();
+    } catch {
+      setDraftError("No se pudo guardar el conteo en este navegador. Intenta nuevamente.");
+    }
+  }
+
+  function closeDialog() {
+    if (enabled && changed && (hasCount || draft)) {
+      saveAndPause();
+    } else {
+      onClose();
+    }
+  }
+
+  function clearCount() {
+    try {
+      clear();
+      setCounts({});
+      setDraftError("");
+    } catch {
+      setDraftError("No se pudo eliminar el borrador.");
+    }
+  }
+
+  function applyCount() {
+    try {
+      clear();
+      onApply(total);
+    } catch {
+      setDraftError("No se pudo actualizar el borrador. Intenta nuevamente.");
+    }
+  }
 
   function changeCount(id: DenominationId, value: number, raw: string) {
     if (!/^\d*$/.test(raw)) return;
@@ -158,7 +271,7 @@ export function CashDenominationDialog({
       closeLabel="Cerrar contador"
       className={styles.backdrop}
       panelClassName={styles.dialog}
-      onClose={onClose}
+      onClose={closeDialog}
     >
       <div className={styles.header}>
         <span className={styles.headerIcon}>
@@ -167,6 +280,11 @@ export function CashDenominationDialog({
         <div>
           <h2>Contar efectivo</h2>
           <p>Ingresa la cantidad de billetes y monedas que tienes en caja.</p>
+          {draft && (
+            <p className={styles.draftStatus} role="status">
+              Borrador guardado · {new Date(draft.savedAt).toLocaleString("es-CO", { dateStyle: "short", timeStyle: "short" })}
+            </p>
+          )}
         </div>
       </div>
       <div className={styles.body}>
@@ -208,15 +326,27 @@ export function CashDenominationDialog({
             El total supera el importe máximo admitido para una caja.
           </p>
         )}
+        {draftError && <p role="alert" className={styles.error}>{draftError}</p>}
+        {enabled && <p className={styles.draftHint}>Puedes continuar este conteo más tarde en este dispositivo. Guardarlo no registra un arqueo ni cierra caja.</p>}
         <div className={styles.actions}>
           <AppButton
             variant="secondary"
             startIcon={<RotateCcw size={17} />}
-            onClick={() => setCounts({})}
+            onClick={clearCount}
           >
             Limpiar conteo
           </AppButton>
-          <AppButton disabled={!valid} onClick={() => onApply(total)}>
+          {enabled && (
+            <AppButton
+              variant="secondary"
+              disabled={!valid || (!hasCount && !draft)}
+              startIcon={<Save size={17} />}
+              onClick={saveAndPause}
+            >
+              Guardar borrador
+            </AppButton>
+          )}
+          <AppButton disabled={!valid} onClick={applyCount}>
             {applyLabel}
           </AppButton>
         </div>
@@ -228,14 +358,17 @@ export function CashDenominationDialog({
 
 export function CashDenominationButton({
   expectedAmount,
+  draftScope,
   disabled,
   onApply,
 }: {
   expectedAmount?: number;
+  draftScope?: string;
   disabled?: boolean;
   onApply: (amount: number) => void;
 }) {
   const [open, setOpen] = useState(false);
+  const { draft } = useCashCountDraft(draftScope);
   return (
     <>
       <AppButton
@@ -245,11 +378,12 @@ export function CashDenominationButton({
         disabled={disabled}
         onClick={() => setOpen(true)}
       >
-        Contar billetes y monedas
+        {draft ? "Continuar conteo guardado" : "Contar billetes y monedas"}
       </AppButton>
       {open && (
         <CashDenominationDialog
           expectedAmount={expectedAmount}
+          draftScope={draftScope}
           onClose={() => setOpen(false)}
           onApply={(amount) => {
             onApply(amount);

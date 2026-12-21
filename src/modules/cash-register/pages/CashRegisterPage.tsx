@@ -35,7 +35,7 @@ import {
   Plus,
   X,
 } from "lucide-react";
-import { CashDenominationDialog } from "@/modules/cash-register/components/CashDenominationDialog";
+import { CashDenominationDialog, useCashCountDraft } from "@/modules/cash-register/components/CashDenominationDialog";
 import { CashRegisterSummaryPanel } from "@/modules/cash-register/components/CashRegisterSummaryPanel";
 import { CashRegisterHistoryList } from "@/modules/cash-register/components/CashRegisterHistoryList";
 import { CashRegisterOperatorAvatar } from "@/modules/cash-register/components/CashRegisterOperatorAvatar";
@@ -845,6 +845,8 @@ export function CashRegisterPage({
   const downloadMovementsReportMutation = useDownloadMovementsReportMutation();
   const [isPreparingReport, setIsPreparingReport] = useState(false);
   const currentSession = currentSessionQuery.data ?? null;
+  const countDraftScope = currentSession ? `shift:${currentSession.id}` : undefined;
+  const { draft: countDraft } = useCashCountDraft(countDraftScope);
   const history = historyQuery.data;
   const movementsOverview = movementsOverviewQuery.data ?? null;
   const closedSessions = useMemo(
@@ -1453,7 +1455,7 @@ export function CashRegisterPage({
                       ))}
                       <button data-operation="count" type="button" onClick={() => setCashCountOpen(true)}>
                         <span className={styles.shiftOperationIcon} data-operation="count"><Calculator aria-hidden="true" /></span>
-                        <span className={styles.shiftOperationText}><strong>Contar efectivo</strong><small>Billetes, monedas y diferencia del turno.</small></span>
+                        <span className={styles.shiftOperationText}><strong>{countDraft ? "Continuar conteo" : "Contar efectivo"}</strong><small>{countDraft ? "Borrador guardado · retoma las cantidades." : "Billetes, monedas y diferencia del turno."}</small></span>
                         <ArrowRight aria-hidden="true" className={styles.shiftOperationArrow} />
                       </button>
                     </div>
@@ -1679,6 +1681,7 @@ export function CashRegisterPage({
         <CashDenominationDialog
           key={currentSession.id}
           expectedAmount={currentSession.cashExpectedTotal}
+          draftScope={countDraftScope}
           applyLabel="Usar en cierre"
           onClose={() => setCashCountOpen(false)}
           onApply={(amount) => {
