@@ -3,11 +3,16 @@ import { useEffect, useState } from 'react'
 import { Navigate, Outlet, useLocation } from 'react-router-dom'
 import { useAuthSessionStore } from '@/modules/auth/hooks/use-auth-session-store'
 import { AppearanceProvider } from '@/shared/appearance/AppearanceProvider'
+import { getAuthWorkspaceVersion } from '@/shared/services/auth-session'
 import { routePaths } from '@/routes/route-paths'
 import { createAppQueryClient } from '@/shared/services/query-client'
 
-function BusinessWorkspace() {
-  const [queryClient] = useState(createAppQueryClient)
+function BusinessWorkspace({ userId, businessId, role }: {
+  userId: string
+  businessId: string
+  role: string
+}) {
+  const [queryClient] = useState(() => createAppQueryClient({ userId, businessId, role }))
 
   useEffect(() => () => queryClient.clear(), [queryClient])
 
@@ -35,7 +40,12 @@ export function ProtectedRoute() {
 
   return (
     <AppearanceProvider key={user.id} userId={String(user.id)}>
-      <BusinessWorkspace key={`${user.id}:${user.businessId}:${user.role}`} />
+      <BusinessWorkspace
+        key={`${user.id}:${user.businessId}:${user.role}:${getAuthWorkspaceVersion()}`}
+        userId={user.id}
+        businessId={user.businessId}
+        role={user.role}
+      />
     </AppearanceProvider>
   )
 }

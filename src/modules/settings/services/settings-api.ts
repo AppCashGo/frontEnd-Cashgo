@@ -13,18 +13,20 @@ import {
 } from '@/shared/services/api-client'
 import { getAuthAccessToken } from '@/shared/services/auth-session'
 
-export function getBusinessSettings() {
+export function getBusinessSettings(businessId?: string) {
   return getJson<BusinessSettings | null>('/settings/business', {
     accessToken: getAuthAccessToken(),
+    businessId,
   })
 }
 
-export function createBusinessSettings(input: BusinessSettingsCreateInput) {
+export function createBusinessSettings(input: BusinessSettingsCreateInput, businessId?: string) {
   return postJson<BusinessSettings, BusinessSettingsCreateInput>(
     '/settings/business',
     input,
     {
       accessToken: getAuthAccessToken(),
+      businessId,
     },
   )
 }
@@ -39,38 +41,41 @@ export function createManagedBusiness(input: BusinessSettingsCreateInput) {
   )
 }
 
-export function updateBusinessSettings(input: BusinessSettingsUpdateInput) {
+export function updateBusinessSettings(input: BusinessSettingsUpdateInput, businessId?: string) {
   return patchJson<BusinessSettings, BusinessSettingsUpdateInput>(
     '/settings/business',
     input,
     {
       accessToken: getAuthAccessToken(),
+      businessId,
     },
   )
 }
 
-export function uploadBusinessLogo(file: File) {
+export function uploadBusinessLogo(file: File, businessId?: string) {
   const formData = new FormData()
 
   formData.append('file', file)
 
   return patchFormData<BusinessSettings>('/settings/business/logo', formData, {
     accessToken: getAuthAccessToken(),
+    businessId,
   })
 }
 
-export function uploadBusinessManualPaymentQr(file: File) {
+export function uploadBusinessManualPaymentQr(file: File, businessId?: string) {
   const formData = new FormData()
   formData.append('file', file)
   return patchFormData<BusinessSettings>(
     '/settings/business/manual-payment-qr',
     formData,
-    { accessToken: getAuthAccessToken() },
+    { accessToken: getAuthAccessToken(), businessId },
   )
 }
 
-export function deleteBusinessSettings() {
+export function deleteBusinessSettings(businessId?: string) {
   return deleteJson<void>('/settings/business', {
     accessToken: getAuthAccessToken(),
+    businessId,
   })
 }

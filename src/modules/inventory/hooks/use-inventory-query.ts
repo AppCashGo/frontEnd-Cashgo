@@ -62,10 +62,11 @@ export function useInventoryLowStockQuery() {
   })
 }
 
-export function useInventoryCategoriesQuery() {
+export function useInventoryCategoriesQuery(enabled = true) {
   return useQuery({
     queryKey: inventoryCategoriesQueryKey,
     queryFn: getInventoryCategories,
+    enabled,
   })
 }
 

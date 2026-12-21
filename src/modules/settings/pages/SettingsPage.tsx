@@ -28,6 +28,7 @@ import {
   type BusinessVirtualCatalogSettingsInput,
 } from "@/modules/settings/types/settings";
 import { useAuthSessionStore } from "@/modules/auth/hooks/use-auth-session-store";
+import { useBusinessPlan } from "@/modules/auth/hooks/use-business-plan";
 import { isAdminWorkspaceRole } from "@/shared/constants/user-roles";
 import { SurfaceCard } from "@/shared/components/ui/SurfaceCard";
 import { RetailPageLayout } from "@/shared/components/retail/RetailPageLayout";
@@ -88,6 +89,7 @@ export function SettingsPage() {
   }
 
   const currentUser = useAuthSessionStore((state) => state.user);
+  const businessPlan = useBusinessPlan();
   const updateActiveBusiness = useAuthSessionStore(
     (state) => state.updateActiveBusiness,
   );
@@ -126,6 +128,9 @@ export function SettingsPage() {
   }
 
   const businessSettings = businessSettingsQuery.data ?? null;
+  const isSimpleCash = currentUser.businessCategory === "simple_cash";
+  const plan = businessPlan.data?.plan;
+  const billingUnavailable = isSimpleCash || Boolean(plan && (plan.blocked || !plan.modules.includes("billing")));
   const businessSettingsError = businessSettingsQuery.isError
     ? getErrorMessage(
         businessSettingsQuery.error,
@@ -134,6 +139,8 @@ export function SettingsPage() {
     : null;
 
   function syncBusinessSession(settings: BusinessSettings) {
+    const activeUser = useAuthSessionStore.getState().user;
+    if (String(activeUser?.businessId) !== String(settings.id)) return;
     updateActiveBusiness({
       businessName: settings.businessName,
       businessCategory: settings.businessCategory,
@@ -193,6 +200,7 @@ export function SettingsPage() {
 
   async function handleDeleteBusinessSettings() {
     await deleteBusinessSettingsMutation.mutateAsync();
+    if (useAuthSessionStore.getState().user?.businessId !== currentUser?.businessId) return;
     clearSession();
     navigate(routePaths.auth, { replace: true });
   }
@@ -278,6 +286,7 @@ export function SettingsPage() {
                 errorMessage={businessSettingsError}
                 isLoading={businessSettingsQuery.isLoading}
                 isSubmitting={updateTaxSettingsMutation.isPending}
+                  productTaxesEnabled={!isSimpleCash}
                 variant="retail"
                 onRetry={() => {
                   void businessSettingsQuery.refetch();
@@ -350,9 +359,14 @@ export function SettingsPage() {
         id="settings-panel-billing"
         role="tabpanel"
       >
-        {retailTab === "billing" && (
+        {retailTab === "billing" && (billingUnavailable ? (
+          <SurfaceCard className={styles.restrictedCard}>
+            <h2>Facturación electrónica</h2>
+            <p>{isSimpleCash ? "Esta función no está disponible para negocios de caja sencilla." : "La facturación electrónica requiere un plan activo que incluya esta función."}</p>
+          </SurfaceCard>
+        ) : (
           <ElectronicBillingSettingsPanel key={currentUser.businessId} businessId={currentUser.businessId} />
-        )}
+        ))}
       </div>
 
       <div
@@ -361,12 +375,19 @@ export function SettingsPage() {
         id="settings-panel-print"
         role="tabpanel"
       >
-        {retailTab === "print" ? (
+        {retailTab === "print" && businessSettings ? (
           <PrintSettingsPanel
             businessSettings={businessSettings}
             isSubmitting={updatePrintSettingsMutation.isPending}
             onSubmit={handlePrintSettingsSubmit}
           />
+        ) : retailTab === "print" ? (
+          <SurfaceCard className={styles.restrictedCard}>
+            <p role="status">{businessSettingsQuery.isLoading ? "Cargando configuración de impresión…" : businessSettingsError ?? "Completa los datos del negocio para configurar la impresión."}</p>
+            {!businessSettingsQuery.isLoading && businessSettingsError ? (
+              <button type="button" onClick={() => void businessSettingsQuery.refetch()}>Reintentar</button>
+            ) : null}
+          </SurfaceCard>
         ) : null}
       </div>
       <div aria-labelledby="settings-tab-website" hidden={retailTab !== "website"}

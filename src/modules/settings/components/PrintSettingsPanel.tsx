@@ -77,7 +77,6 @@ export function PrintSettingsPanel({
 
   useEffect(() => {
     setSettings(buildPrintSettings(businessSettings))
-    setFeedback(null)
   }, [businessSettings])
 
   function updateSetting<TField extends keyof PrintSettings>(

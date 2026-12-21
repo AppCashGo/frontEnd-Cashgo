@@ -35,6 +35,7 @@ import {
 import { PurchaseProductPicker } from '@/modules/inventory/components/PurchaseProductPicker'
 import { InventoryCountDrawer } from '@/modules/inventory/components/InventoryCountDrawer'
 import { useAuthSessionStore } from '@/modules/auth/hooks/use-auth-session-store'
+import { getAuthWorkspaceVersion } from '@/shared/services/auth-session'
 import {
   getActiveBusinessCategory,
   getActiveBusinessRole,
@@ -547,6 +548,7 @@ export function RetailInventoryWorkspace() {
   const [searchParams, setSearchParams] = useSearchParams()
   const productsQuery = useProductsQuery()
   const authUser = useAuthSessionStore((state) => state.user)
+  const workspaceVersion = getAuthWorkspaceVersion()
   const businessCategory = getActiveBusinessCategory(authUser)
   const isBakery = businessCategory === 'bakery_pastry'
   const activeBusinessRole = getActiveBusinessRole(authUser)
@@ -1206,6 +1208,7 @@ export function RetailInventoryWorkspace() {
   }
 
   async function persistPurchaseDraft(snapshot: PurchaseDraftSnapshot, file: File | null) {
+    if (getAuthWorkspaceVersion() !== workspaceVersion) throw new Error('El negocio activo cambió. Abre nuevamente el borrador.')
     const previous = activeDraft
     const id = previous?.id ?? crypto.randomUUID()
     const body = new FormData()
@@ -1213,7 +1216,7 @@ export function RetailInventoryWorkspace() {
     body.set('snapshot', JSON.stringify(snapshot))
     if (file && file !== savedAttachment.current) body.set('file', file)
     if (!file && previous?.invoiceImageUrl) body.set('removeAttachment', 'true')
-    const record = await postFormData<PurchaseDraftRecord>(`/inventory/purchase-drafts/${id}`, body)
+    const record = await postFormData<PurchaseDraftRecord>(`/inventory/purchase-drafts/${id}`, body, { businessId: authUser?.businessId })
     setActiveDraft(record)
     savedAttachment.current = file
     void draftsQuery.refetch()
@@ -1276,10 +1279,11 @@ export function RetailInventoryWorkspace() {
       confirmLabel: 'Eliminar borrador',
       tone: 'danger',
     })) return
+    if (getAuthWorkspaceVersion() !== workspaceVersion) return
     setLoadingDraftId(draft.id)
     setDraftListError('')
     try {
-      await deleteJson(`/inventory/purchase-drafts/${draft.id}?revision=${draft.revision}`)
+      await deleteJson(`/inventory/purchase-drafts/${draft.id}?revision=${draft.revision}`, { businessId: authUser?.businessId })
       await draftsQuery.refetch()
     } catch (error) {
       setDraftListError(getErrorMessage(error, 'No fue posible eliminar el borrador.'))

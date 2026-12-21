@@ -48,14 +48,14 @@ async function invalidateProductDependencies(
   ])
 }
 
-export function useProductsQuery() {
+export function useProductsQuery(enabled = true) {
   const snapshotScope = useOfflineSnapshotScope()
   const role = useAuthSessionStore((state) => state.user?.role)
   const operational = !isTeamManagementRole(role)
   const query = useQuery({
     queryKey: productsQueryKey,
     queryFn: () => getProducts(operational),
-    enabled: Boolean(role && role !== 'ACCOUNTANT'),
+    enabled: enabled && Boolean(role && role !== 'ACCOUNTANT'),
     initialData: () => readOfflineSnapshot<Product[]>(snapshotScope, 'products'),
     initialDataUpdatedAt: 0,
     refetchOnMount: 'always',

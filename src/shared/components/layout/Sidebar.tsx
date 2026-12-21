@@ -14,6 +14,7 @@ import {
 import { useCreateManagedBusinessMutation } from "@/modules/settings/hooks/use-settings-query";
 import { CreateBusinessModal } from "@/shared/components/business/CreateBusinessModal";
 import { getBusinessNavigationPreset } from "@/shared/constants/business-categories";
+import { isAdminWorkspaceRole } from "@/shared/constants/user-roles";
 import { BrandLogo } from "@/shared/components/brand/BrandLogo";
 import { AppIcon, type AppIconName } from "@/shared/components/icons/AppIcon";
 import { LanguageSelect } from "@/shared/components/ui/LanguageSelect";
@@ -27,7 +28,9 @@ import { useDialogFocus } from "@/shared/hooks/use-dialog-focus";
 import { useBusinessNavigationPreset } from "@/shared/hooks/use-business-navigation-preset";
 import { useTranslationsQuery } from "@/shared/hooks/use-translations-query";
 import { useAppTranslation } from "@/shared/i18n/use-app-translation";
-import { resolveApiAssetUrl } from "@/shared/services/api-client";
+import { hasPendingBusinessWrites, resolveApiAssetUrl } from "@/shared/services/api-client";
+import { getAuthWorkspaceVersion } from "@/shared/services/auth-session";
+import { useToast } from "@/shared/hooks/use-toast";
 import { joinClassNames } from "@/shared/utils/join-class-names";
 import styles from "./Sidebar.module.css";
 
@@ -166,6 +169,7 @@ export function Sidebar({
   const addBusiness = useAuthSessionStore((state) => state.addBusiness);
   const clearSession = useAuthSessionStore((state) => state.clearSession);
   const queryClient = useQueryClient();
+  const toast = useToast();
   const navigate = useNavigate();
   const createManagedBusinessMutation = useCreateManagedBusinessMutation();
   const { dictionary, languageCode, translationId, setLanguagePreference } =
@@ -213,6 +217,7 @@ export function Sidebar({
 
     let isActive = true;
     const requestedBusinessId = useAuthSessionStore.getState().user?.businessId;
+    const requestedWorkspaceVersion = getAuthWorkspaceVersion();
 
     const refreshAccess = () =>
       void getCurrentAuthUser()
@@ -220,6 +225,7 @@ export function Sidebar({
           const session = useAuthSessionStore.getState();
           if (
             isActive &&
+            getAuthWorkspaceVersion() === requestedWorkspaceVersion &&
             session.accessToken === accessToken &&
             session.user?.businessId === requestedBusinessId
           ) {
@@ -273,9 +279,17 @@ export function Sidebar({
 
     setBusinessMenuOpen(false);
 
-    if (!nextBusiness) {
+    if (!nextBusiness || nextBusinessId === user?.businessId) {
       return;
     }
+
+    if (queryClient.isMutating() || (user && hasPendingBusinessWrites(user.businessId))) {
+      toast.showWarning("Espera a que se termine de guardar la operación antes de cambiar de negocio.");
+      return;
+    }
+
+    void queryClient.cancelQueries();
+    toast.clear();
 
     setActiveBusiness(nextBusinessId);
     const currentPreset = getBusinessNavigationPreset(activeBusinessCategory);
@@ -284,7 +298,8 @@ export function Sidebar({
     );
     const shouldRedirect =
       location.pathname === routePaths.dashboard ||
-      currentPreset !== nextPreset;
+      (currentPreset !== nextPreset &&
+        !(location.pathname === routePaths.settings && isAdminWorkspaceRole(nextBusiness.role)));
 
     if (shouldRedirect) {
       navigate(
@@ -709,6 +724,7 @@ export function Sidebar({
         isSubmitting={createManagedBusinessMutation.isPending}
         onClose={() => setCreateBusinessOpen(false)}
         onSubmit={async (values) => {
+          const workspaceVersion = getAuthWorkspaceVersion();
           const normalizedAddress = [values.address.trim(), values.city.trim()]
             .filter((value) => value.length > 0)
             .join(", ");
@@ -726,8 +742,9 @@ export function Sidebar({
               taxLabel: "IVA",
             });
 
+          if (getAuthWorkspaceVersion() !== workspaceVersion) return;
+          void queryClient.cancelQueries();
           addBusiness(createdBusiness, true);
-          await queryClient.invalidateQueries();
           navigate(
             getModuleLandingPath(
               languageCode,

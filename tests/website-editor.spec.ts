@@ -11,7 +11,7 @@ async function grantWebsiteAi(request: APIRequestContext, token: string, busines
 
 test('previews, saves and publishes a business website independently of its public catalog', async ({ page, request, context }) => {
   const response = await request.post(`${api}/auth/login`, {
-    data: { identifier: 'admin@cashgo.test', password: 'admin12345' },
+    data: { identifier: 'admin@cashgo.test', password: 'admin12345', businessId: 1 },
   })
   expect(response.ok()).toBe(true)
   const session = await response.json()
@@ -135,7 +135,7 @@ test('previews, saves and publishes a business website independently of its publ
   await expect(page.getByText('Borrador guardado.', { exact: false })).toBeVisible()
   await page.reload()
   await expect(page.getByLabel('Título de portada')).toHaveValue(heroTitle)
-  const authHeaders = { Authorization: `Bearer ${session.accessToken}` }
+  const authHeaders = { Authorization: `Bearer ${session.accessToken}`, 'X-Business-Id': String(session.user.businessId) }
   const versionsResponse = await request.get(`${api}/settings/business/website`, { headers: authHeaders })
   const { draft, published } = await versionsResponse.json()
   expect(draft.heroTitle).toBe(heroTitle)

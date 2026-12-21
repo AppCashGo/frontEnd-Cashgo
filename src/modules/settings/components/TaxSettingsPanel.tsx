@@ -51,6 +51,7 @@ type TaxSettingsPanelProps = {
   isLoading: boolean
   isSubmitting: boolean
   variant?: 'default' | 'retail'
+  productTaxesEnabled?: boolean
   onRetry: () => void
   onSubmit: (input: BusinessTaxSettingsInput) => Promise<void>
 }
@@ -157,11 +158,12 @@ function RetailTaxSettingsPanel({
   errorMessage,
   isLoading,
   isSubmitting,
+  productTaxesEnabled = true,
   onRetry,
   onSubmit,
 }: Omit<TaxSettingsPanelProps, 'variant'>) {
-  const productsQuery = useProductsQuery()
-  const categoriesQuery = useInventoryCategoriesQuery()
+  const productsQuery = useProductsQuery(productTaxesEnabled)
+  const categoriesQuery = useInventoryCategoriesQuery(productTaxesEnabled)
   const updateProductTaxesMutation = useUpdateInventoryProductTaxesMutation()
   const products = useMemo(() => productsQuery.data ?? [], [productsQuery.data])
   const categories = useMemo(
@@ -176,6 +178,7 @@ function RetailTaxSettingsPanel({
   )
   const [selectedProductIds, setSelectedProductIds] = useState<string[]>([])
   const [baseTaxOptionId, setBaseTaxOptionId] = useState<TaxOptionId | ''>('')
+  const [currency, setCurrency] = useState<BusinessTaxSettingsInput['currency']>(businessSettings?.currency ?? 'COP')
   const [searchTerm, setSearchTerm] = useState('')
   const [categoryId, setCategoryId] = useState<string | null>(null)
   const [sortDirection, setSortDirection] = useState<'asc' | 'desc'>('asc')
@@ -189,6 +192,7 @@ function RetailTaxSettingsPanel({
 
   useEffect(() => {
     setBaseTaxOptionId(findTaxOptionBySettings(businessSettings)?.id ?? '')
+    setCurrency(businessSettings?.currency ?? 'COP')
   }, [businessSettings])
 
   const filteredProducts = useMemo(() => {
@@ -247,6 +251,19 @@ function RetailTaxSettingsPanel({
         tone: 'error',
         text: getErrorMessage(error, 'No fue posible guardar el impuesto base.'),
       })
+    }
+  }
+
+  async function handleCurrencyChange(nextCurrency: BusinessTaxSettingsInput['currency']) {
+    if (!businessSettings) return
+    setCurrency(nextCurrency)
+    setFeedbackMessage(null)
+    try {
+      await onSubmit({ currency: nextCurrency, taxLabel: businessSettings.taxLabel, taxRate: businessSettings.taxRate })
+      setFeedbackMessage({ tone: 'success', text: 'Moneda actualizada.' })
+    } catch (error) {
+      setCurrency(businessSettings.currency)
+      setFeedbackMessage({ tone: 'error', text: getErrorMessage(error, 'No fue posible guardar la moneda.') })
     }
   }
 
@@ -385,6 +402,15 @@ function RetailTaxSettingsPanel({
 
           <div className={styles.retailTaxGrid}>
             <div className={styles.retailTaxField}>
+              <label className={styles.retailLabel} htmlFor="settings-business-currency">Moneda del negocio</label>
+              <p>Define la moneda de tus operaciones.</p>
+              <SearchableSelect className={styles.retailSelect} id="settings-business-currency"
+                disabled={isLoading || isSubmitting || !businessSettings} value={currency}
+                onChange={(event) => void handleCurrencyChange(event.target.value as BusinessTaxSettingsInput['currency'])}>
+                {supportedCurrencies.map((option) => <option key={option} value={option}>{option}</option>)}
+              </SearchableSelect>
+            </div>
+            <div className={styles.retailTaxField}>
               <label className={styles.retailLabel} htmlFor="settings-base-tax">
                 Impuesto base
               </label>
@@ -409,10 +435,10 @@ function RetailTaxSettingsPanel({
 
             <div className={styles.retailTaxField}>
               <strong className={styles.retailLabel}>Impuesto por producto</strong>
-              <p>Configura un impuesto específico para los artículos que elijas.</p>
+              <p>{productTaxesEnabled ? 'Configura un impuesto específico para los artículos que elijas.' : 'Los negocios de caja sencilla no manejan impuestos por producto.'}</p>
               <AppButton
                 className={styles.selectProductsButton}
-                disabled={isLoading || businessSettings === null}
+                disabled={!productTaxesEnabled || isLoading || businessSettings === null}
                 startIcon={<PackageCheck aria-hidden="true" size={18} />}
                 type="button"
                 variant="secondary"
@@ -655,6 +681,7 @@ export function TaxSettingsPanel({
   isLoading,
   isSubmitting,
   variant = 'default',
+  productTaxesEnabled,
   onRetry,
   onSubmit,
 }: TaxSettingsPanelProps) {
@@ -680,6 +707,7 @@ export function TaxSettingsPanel({
         errorMessage={errorMessage}
         isLoading={isLoading}
         isSubmitting={isSubmitting}
+        productTaxesEnabled={productTaxesEnabled}
         onRetry={onRetry}
         onSubmit={onSubmit}
       />

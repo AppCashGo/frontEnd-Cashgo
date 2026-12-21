@@ -1,4 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useAuthSessionStore } from '@/modules/auth/hooks/use-auth-session-store'
 import {
   createBusinessSettings,
   createManagedBusiness,
@@ -18,22 +19,24 @@ export const settingsBusinessQueryKey = ['settings', 'business'] as const
 export const settingsBusinessesQueryKey = ['settings', 'businesses'] as const
 
 export function useBusinessSettingsQuery(enabled = true) {
+  const businessId = useAuthSessionStore((state) => state.user?.businessId)
   return useQuery({
-    queryKey: settingsBusinessQueryKey,
-    queryFn: getBusinessSettings,
-    enabled,
+    queryKey: [...settingsBusinessQueryKey, businessId],
+    queryFn: () => getBusinessSettings(businessId),
+    enabled: enabled && Boolean(businessId),
   })
 }
 
 export function useCreateBusinessSettingsMutation() {
   const queryClient = useQueryClient()
+  const businessId = useAuthSessionStore((state) => state.user?.businessId)
 
   return useMutation({
     mutationFn: (input: BusinessSettingsCreateInput) =>
-      createBusinessSettings(input),
+      createBusinessSettings(input, businessId),
     onSuccess: async (settings) => {
       queryClient.setQueryData<BusinessSettings>(
-        settingsBusinessQueryKey,
+        [...settingsBusinessQueryKey, businessId],
         settings,
       )
 
@@ -62,13 +65,14 @@ export function useCreateManagedBusinessMutation() {
 
 export function useUpdateBusinessSettingsMutation() {
   const queryClient = useQueryClient()
+  const businessId = useAuthSessionStore((state) => state.user?.businessId)
 
   return useMutation({
     mutationFn: (input: BusinessSettingsUpdateInput) =>
-      updateBusinessSettings(input),
+      updateBusinessSettings(input, businessId),
     onSuccess: async (settings) => {
       queryClient.setQueryData<BusinessSettings>(
-        settingsBusinessQueryKey,
+        [...settingsBusinessQueryKey, businessId],
         settings,
       )
 
@@ -81,12 +85,13 @@ export function useUpdateBusinessSettingsMutation() {
 
 export function useUploadBusinessLogoMutation() {
   const queryClient = useQueryClient()
+  const businessId = useAuthSessionStore((state) => state.user?.businessId)
 
   return useMutation({
-    mutationFn: (file: File) => uploadBusinessLogo(file),
+    mutationFn: (file: File) => uploadBusinessLogo(file, businessId),
     onSuccess: async (settings) => {
       queryClient.setQueryData<BusinessSettings>(
-        settingsBusinessQueryKey,
+        [...settingsBusinessQueryKey, businessId],
         settings,
       )
 
@@ -99,12 +104,13 @@ export function useUploadBusinessLogoMutation() {
 
 export function useUploadBusinessManualPaymentQrMutation() {
   const queryClient = useQueryClient()
+  const businessId = useAuthSessionStore((state) => state.user?.businessId)
 
   return useMutation({
-    mutationFn: (file: File) => uploadBusinessManualPaymentQr(file),
+    mutationFn: (file: File) => uploadBusinessManualPaymentQr(file, businessId),
     onSuccess: async (settings) => {
       queryClient.setQueryData<BusinessSettings>(
-        settingsBusinessQueryKey,
+        [...settingsBusinessQueryKey, businessId],
         settings,
       )
 
@@ -117,9 +123,10 @@ export function useUploadBusinessManualPaymentQrMutation() {
 
 export function useDeleteBusinessSettingsMutation() {
   const queryClient = useQueryClient()
+  const businessId = useAuthSessionStore((state) => state.user?.businessId)
 
   return useMutation({
-    mutationFn: deleteBusinessSettings,
+    mutationFn: () => deleteBusinessSettings(businessId),
     onSuccess: async () => {
       await queryClient.invalidateQueries({
         queryKey: settingsBusinessQueryKey,

@@ -3,6 +3,7 @@ import {
   clearAuthSession,
   getAuthAccessToken,
   getAuthBusinessId,
+  getAuthWorkspaceVersion,
   notifyAuthSessionExpired,
 } from "@/shared/services/auth-session";
 import { notifyApiWriteError } from "@/shared/services/api-write-error-notifications";
@@ -147,7 +148,11 @@ async function parseBlobErrorPayload(payload: unknown) {
   return text;
 }
 
-async function toApiError(error: unknown, handleGlobalAuthFailure = true) {
+async function toApiError(
+  error: unknown,
+  handleGlobalAuthFailure = true,
+  isCurrentRequest = () => true,
+) {
   if (error instanceof ApiError) {
     return error;
   }
@@ -161,7 +166,7 @@ async function toApiError(error: unknown, handleGlobalAuthFailure = true) {
   const payload = await parseBlobErrorPayload(axiosError.response?.data);
   const kind = getApiErrorKindFromStatus(status, !axiosError.response);
 
-  if (status === 401 && handleGlobalAuthFailure) {
+  if (status === 401 && handleGlobalAuthFailure && isCurrentRequest()) {
     clearAuthSession();
     notifyAuthSessionExpired();
   }
@@ -479,31 +484,78 @@ function buildHeaders(
   return headers;
 }
 
+const pendingBusinessWrites = new Map<string, number>();
+
+export function hasPendingBusinessWrites(businessId: string) {
+  return (pendingBusinessWrites.get(businessId) ?? 0) > 0;
+}
+
+function getRequestContext(headers: Record<string, string>) {
+  const token = getAuthAccessToken();
+  const businessId = getAuthBusinessId();
+  const workspaceVersion = getAuthWorkspaceVersion();
+  const isWorkspaceRequest = Boolean(
+    token && businessId && headers.Authorization === `Bearer ${token}` &&
+    headers["X-Business-Id"] === businessId,
+  );
+  const isCurrentSession = () => getAuthWorkspaceVersion() === workspaceVersion;
+  const isCurrent = () => isWorkspaceRequest && isCurrentSession();
+
+  return {
+    isCurrent,
+    isCurrentSession,
+    assertCurrentRead() {
+      if (isWorkspaceRequest && !isCurrent()) {
+        throw new ApiError("El negocio activo cambió.", 0, undefined, {
+          code: "BUSINESS_CONTEXT_CHANGED",
+          kind: "unknown",
+          isNetworkError: false,
+        });
+      }
+    },
+    beginWrite() {
+      if (!isWorkspaceRequest || !businessId) return () => {};
+      pendingBusinessWrites.set(businessId, (pendingBusinessWrites.get(businessId) ?? 0) + 1);
+      return () => {
+        const remaining = (pendingBusinessWrites.get(businessId) ?? 1) - 1;
+        if (remaining > 0) pendingBusinessWrites.set(businessId, remaining);
+        else pendingBusinessWrites.delete(businessId);
+      };
+    },
+  };
+}
+
 async function requestJson<TResponse, TBody = undefined>(
   method: "GET" | "POST" | "PUT" | "PATCH" | "DELETE",
   path: string,
   body?: TBody,
   options?: JsonRequestOptions,
 ) {
+  const headers = buildHeaders(
+    options,
+    body !== undefined ? "application/json" : undefined,
+  );
+  const context = getRequestContext(headers);
+  const finishWrite = method === "GET" ? () => {} : context.beginWrite();
   const requestConfig: AxiosRequestConfig<TBody> = {
     data: body,
-    headers: buildHeaders(
-      options,
-      body !== undefined ? "application/json" : undefined,
-    ),
+    headers,
     method,
     url: path,
     withCredentials: options?.withCredentials,
+    signal: options?.signal,
   };
 
   try {
     const response = await apiClient.request<TResponse>(requestConfig);
+    if (method === "GET") context.assertCurrentRead();
 
     return response.data;
   } catch (error) {
     const apiError = await toApiError(
       error,
       options?.handleGlobalAuthFailure !== false,
+      context.isCurrent,
     );
 
     if (apiError.status === 401) {
@@ -512,6 +564,7 @@ async function requestJson<TResponse, TBody = undefined>(
 
     if (
       method !== "GET" &&
+      context.isCurrentSession() &&
       !options?.suppressWriteErrorNotification &&
       !(options?.suppressNetworkWriteNotification && apiError.isNetworkError)
     ) {
@@ -519,6 +572,8 @@ async function requestJson<TResponse, TBody = undefined>(
     }
 
     throw apiError;
+  } finally {
+    finishWrite();
   }
 }
 
@@ -528,10 +583,13 @@ async function requestFormData<TResponse>(
   body: FormData,
   options?: JsonRequestOptions,
 ) {
+  const headers = buildHeaders(options);
+  const context = getRequestContext(headers);
+  const finishWrite = context.beginWrite();
   try {
     const response = await apiClient.request<TResponse>({
       data: body,
-      headers: buildHeaders(options),
+      headers,
       method,
       signal: options?.signal,
       url: path,
@@ -543,12 +601,15 @@ async function requestFormData<TResponse>(
     const apiError = await toApiError(
       error,
       options?.handleGlobalAuthFailure !== false,
+      context.isCurrent,
     );
     if (apiError.status === 401) {
       options?.onUnauthorized?.();
     }
-    if (!options?.suppressWriteErrorNotification) notifyApiWriteError(apiError);
+    if (context.isCurrentSession() && !options?.suppressWriteErrorNotification) notifyApiWriteError(apiError);
     throw apiError;
+  } finally {
+    finishWrite();
   }
 }
 
@@ -607,13 +668,16 @@ export async function getBlob(
   path: string,
   options?: BlobRequestOptions,
 ): Promise<{ blob: Blob; filename: string | null }> {
+  const headers = buildHeaders(options);
+  const context = getRequestContext(headers);
   try {
     const response = await apiClient.get<Blob>(path, {
       headers: {
-        ...buildHeaders(options),
+        ...headers,
         Accept: options?.accept ?? "*/*",
       },
       responseType: "blob",
+      signal: options?.signal,
     });
 
     const contentDisposition = response.headers["content-disposition"];
@@ -622,13 +686,14 @@ export async function getBlob(
     if (options?.accept === "application/pdf") {
       await assertPdfBlob(response.data);
     }
+    context.assertCurrentRead();
 
     return {
       blob: response.data,
       filename,
     };
   } catch (error) {
-    throw await toApiError(error);
+    throw await toApiError(error, options?.handleGlobalAuthFailure !== false, context.isCurrent);
   }
 }
 

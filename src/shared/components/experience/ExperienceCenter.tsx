@@ -1,4 +1,5 @@
 import { useAuthSessionStore } from '@/modules/auth/hooks/use-auth-session-store'
+import { getAuthWorkspaceVersion } from '@/shared/services/auth-session'
 import { isTeamManagementRole } from '@/shared/constants/user-roles'
 import {
   Bot,
@@ -116,6 +117,7 @@ function readImagePreview(file: File) {
 }
 
 export function ExperienceCenter({ assistantEnabled = true }: { assistantEnabled?: boolean }) {
+  const workspaceVersion = getAuthWorkspaceVersion()
   const role = useAuthSessionStore((state) => state.user?.role)
   const canSell = Boolean(role && role !== 'ACCOUNTANT')
   const canManageInventory = isTeamManagementRole(role)
@@ -244,6 +246,7 @@ export function ExperienceCenter({ assistantEnabled = true }: { assistantEnabled
     setAnalyzingInvoice(true)
     try {
       const previewUrl = await readImagePreview(file)
+      if (getAuthWorkspaceVersion() !== workspaceVersion) return
       setMessages((currentMessages) => [
         ...currentMessages,
         {
@@ -308,6 +311,7 @@ export function ExperienceCenter({ assistantEnabled = true }: { assistantEnabled
     setAnalyzingProduct(true)
     try {
       const previewUrl = await readImagePreview(file)
+      if (getAuthWorkspaceVersion() !== workspaceVersion) return
       setMessages((currentMessages) => [
         ...currentMessages,
         {

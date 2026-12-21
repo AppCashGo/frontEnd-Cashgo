@@ -116,6 +116,11 @@ type SmokeSupplierRecord = {
 
 type SmokeBusinessSettingsRecord = {
   businessName: string;
+  currency: string;
+  defaultLowStockThreshold: number;
+  cashRegisterOpeningReminderEnabled: boolean;
+  catalogShoppingEnabled: boolean;
+  saleCompletionSoundEnabled: boolean;
   printTicketWidth: "58mm" | "80mm";
   printShowLogo: boolean;
   printShowTaxDetail: boolean;
@@ -2535,14 +2540,14 @@ test("saves print settings used by receipts and documents", async ({
   try {
     await page.goto("/settings");
     await expect(page).toHaveURL(/\/settings$/);
-    await page.getByRole("button", { name: "Impresión" }).click();
+    await page.getByRole("tab", { name: "Impresión" }).click();
 
     await expect(
       page.getByRole("heading", {
-        name: "Formato de tickets y comprobantes",
+        name: "Formato del ticket",
       }),
     ).toBeVisible();
-    await page.getByLabel("Ancho del ticket").selectOption("58mm");
+    await page.getByRole("radio", { name: /58 mm/ }).check();
     await page.getByLabel("Mensaje al pie").fill(footerMessage);
 
     const settingsResponsePromise = page.waitForResponse((response) => {
@@ -2564,7 +2569,7 @@ test("saves print settings used by receipts and documents", async ({
     expect(updatedSettings.printTicketWidth).toBe("58mm");
     expect(updatedSettings.printFooterMessage).toBe(footerMessage);
     await expect(
-      page.getByText("Configuracion de impresion guardada."),
+      page.getByText("Configuración de impresión guardada."),
     ).toBeVisible();
     expect(browserErrors).toEqual([]);
   } finally {
@@ -2927,6 +2932,300 @@ test("uses the same settings workspace across business categories", async ({ pag
       });
       expect(Math.abs(inset), businessCategory).toBeLessThanOrEqual(1);
       expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width + 1);
+    }
+  }
+});
+
+test("loads and saves the active business settings when switching businesses", async ({ page, request }) => {
+  const session = await loginWithDevelopmentAccount(page, request);
+  const user = session.user as { businessId: string; businesses: Array<{ id: string; businessName: string; businessCategory: string }> };
+  const businesses = user.businesses.slice(0, 3);
+  expect(businesses.length).toBeGreaterThanOrEqual(2);
+  const settingsByBusiness = new Map<string, SmokeBusinessSettingsRecord>();
+  for (const business of businesses) {
+    const response = await request.get(apiUrl("/settings/business"), {
+      headers: { ...authHeaders(session), "X-Business-Id": String(business.id) },
+    });
+    expect(response.ok()).toBe(true);
+    settingsByBusiness.set(String(business.id), await response.json());
+  }
+  // Exercise the real business selector while simulating different navigation presets.
+  await page.route("**/api/auth/me", async (route) => {
+    const response = await route.fetch();
+    const freshUser = await response.json();
+    const categories = ["corner_store", "restaurant_fast_food", "simple_cash"];
+    const memberships = freshUser.businesses.map((business: { id: string; businessCategory: string }) => {
+      const index = businesses.findIndex((item) => String(item.id) === String(business.id));
+      return index < 0 ? business : { ...business, businessCategory: categories[index] };
+    });
+    const active = memberships.find((business: { id: string }) => String(business.id) === String(freshUser.businessId));
+    await route.fulfill({ response, json: { ...freshUser, businesses: memberships, businessCategory: active?.businessCategory ?? freshUser.businessCategory } });
+  });
+  await page.goto("/settings");
+  let activeBusiness = user.businesses.find((item) => String(item.id) === String(user.businessId))!;
+  try {
+    for (const business of [...businesses, businesses[0]]) {
+      if (String(activeBusiness.id) !== String(business.id)) {
+        await page.locator('button[class*="businessIdentityButton"]').filter({ hasText: activeBusiness.businessName }).click();
+        await page.locator('button[class*="businessDropdownItem"]').filter({ hasText: business.businessName }).click();
+        activeBusiness = business;
+      }
+      await expect(page).toHaveURL(/\/settings(?:\?tab=general)?$/);
+      const original = settingsByBusiness.get(String(business.id))!;
+      const general = page.getByRole("tabpanel", { name: "General" });
+      await general.getByText("Datos del negocio", { exact: true }).click();
+      await expect(general.getByLabel("Nombre del negocio*")).toHaveValue(business.businessName);
+      for (const section of ["Impuestos", "Catálogo virtual", "Inventario", "Recordatorios", "Configuraciones adicionales"]) {
+        await general.getByText(section, { exact: true }).click();
+      }
+      await expect(general.getByLabel("Mínimo predeterminado de inventario")).toHaveValue(String(original.defaultLowStockThreshold));
+      await expect(general.getByRole("checkbox", { name: /Apertura de caja/ })).toBeChecked({ checked: original.cashRegisterOpeningReminderEnabled });
+      await expect(general.getByRole("checkbox", { name: "Activar carrito de compras" })).toBeChecked({ checked: original.catalogShoppingEnabled });
+      await expect(general.getByRole("checkbox", { name: /Sonido al crear venta/ })).toBeChecked({ checked: original.saleCompletionSoundEnabled });
+      await page.getByRole("tab", { name: "Impresión" }).click();
+      const footer = page.getByLabel("Mensaje al pie");
+      await expect(footer).toHaveValue(original.printFooterMessage || "Gracias por tu compra.");
+      const marker = `Prueba configuración ${business.id}`;
+      await footer.fill(marker);
+      const saved = page.waitForResponse((response) => response.url().endsWith("/settings/business") && response.request().method() === "PATCH");
+      await page.getByRole("button", { name: "Guardar formato" }).click();
+      const result = await saved;
+      expect(result.ok()).toBe(true);
+      expect(result.request().headers()["x-business-id"]).toBe(String(business.id));
+      expect((await result.json()).printFooterMessage).toBe(marker);
+      for (const other of businesses.filter((item) => String(item.id) !== String(business.id))) {
+        const untouched = await request.get(apiUrl("/settings/business"), {
+          headers: { ...authHeaders(session), "X-Business-Id": String(other.id) },
+        });
+        expect(untouched.ok()).toBe(true);
+        expect((await untouched.json()).printFooterMessage).toBe(settingsByBusiness.get(String(other.id))!.printFooterMessage);
+      }
+      await request.patch(apiUrl("/settings/business"), {
+        headers: { ...authHeaders(session), "X-Business-Id": String(business.id) },
+        data: { printFooterMessage: original.printFooterMessage },
+      });
+      await page.getByRole("tab", { name: "Facturación electrónica" }).click();
+      await expect(page.getByRole("tabpanel", { name: "Facturación electrónica" })).toBeVisible();
+      await page.getByRole("tab", { name: "Sitio web" }).click();
+      await expect(page.getByRole("heading", { name: "Editor del sitio web" })).toBeVisible();
+      await page.getByRole("tab", { name: "General" }).click();
+    }
+  } finally {
+    for (const business of businesses) {
+      const original = settingsByBusiness.get(String(business.id))!;
+      await request.patch(apiUrl("/settings/business"), {
+        headers: { ...authHeaders(session), "X-Business-Id": String(business.id) },
+        data: { printFooterMessage: original.printFooterMessage },
+      });
+    }
+  }
+});
+
+test("reloads each operational module for the selected business and rejects foreign records", async ({ page, request }) => {
+  test.setTimeout(120_000);
+  const login = await request.post(apiUrl("/auth/login"), { data: { identifier: "admin@cashgo.test", password: "admin12345", businessId: 1 } });
+  expect(login.ok()).toBe(true);
+  const session = await login.json() as BrowserSmokeLoginResponse;
+  const user = session.user as { businessId: string; businesses: Array<{ id: string; businessName: string }> };
+  const first = user.businesses.find((business) => String(business.id) === "1")!;
+  const second = user.businesses.find((business) => String(business.id) === "2")!;
+  expect(first && second).toBeTruthy();
+  const scopedHeaders = (id: string) => ({ ...authHeaders(session), "X-Business-Id": String(id) });
+
+  const recordEndpoints = ["/products", "/sales", "/customers", "/suppliers", "/expenses", "/quotations", "/billing"];
+  let testedForeignRecords = 0;
+  for (const path of recordEndpoints) {
+    const responses = await Promise.all([first, second].map((business) => request.get(apiUrl(path), { headers: scopedHeaders(business.id) })));
+    for (const response of responses) expect(response.ok(), path).toBe(true);
+    const [left, right] = await Promise.all(responses.map((response) => response.json())) as [Array<{ id: string | number }>, Array<{ id: string | number }>];
+    expect(Array.isArray(left) && Array.isArray(right), path).toBe(true);
+    const rightIds = new Set(right.map((record) => String(record.id)));
+    expect(left.filter((record) => rightIds.has(String(record.id))), path).toEqual([]);
+    if (left.length) {
+      const foreign = await request.get(apiUrl(`${path}/${left[0].id}`), { headers: scopedHeaders(second.id) });
+      expect([403, 404], `Foreign record: ${path}`).toContain(foreign.status());
+      testedForeignRecords += 1;
+    }
+  }
+  expect(testedForeignRecords).toBeGreaterThanOrEqual(3);
+  const unauthorized = await request.get(apiUrl("/products"), { headers: scopedHeaders("999999999") });
+  expect(unauthorized.status()).toBe(401);
+
+  await installAuthSession(page, session);
+  const modules = [
+    ["/dashboard", "/dashboard/summary"],
+    ["/sales", "/sales/history"],
+    ["/sales/new", "/products"],
+    ["/cash-register", "/cash-register/history"],
+    ["/movements", "/movements/overview"],
+    ["/inventory", "/inventory/categories"],
+    ["/products", "/products"],
+    ["/customers", "/customers"],
+    ["/suppliers", "/suppliers"],
+    ["/expenses", "/expenses"],
+    ["/employees", "/employees"],
+    ["/reports", "/reports/overview"],
+    ["/billing", "/billing"],
+    ["/quotes", "/quotations"],
+    ["/deliveries", "/restaurant/delivery-orders"],
+    ["/operational-audit", "/operational-audit/actors"],
+  ];
+  const waitForModule = (endpoint: string, businessId: string) => page.waitForResponse((response) => {
+    const request = response.request();
+    return request.method() === "GET" && new URL(response.url()).pathname === `/api${endpoint}` && request.headers()["x-business-id"] === String(businessId);
+  }, { timeout: 15_000 });
+  for (const [path, endpoint] of modules) {
+    await test.step(`Switch business in ${path}`, async () => {
+    const firstResponse = waitForModule(endpoint, first.id);
+    await page.goto(path);
+    expect((await firstResponse).ok(), path).toBe(true);
+    await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+    const nextResponse = waitForModule(endpoint, second.id);
+    await page.locator('button[class*="businessIdentityButton"]').filter({ hasText: first.businessName }).click();
+    await page.locator('button[class*="businessDropdownItem"]').filter({ hasText: second.businessName }).click();
+    expect((await nextResponse).ok(), path).toBe(true);
+    await expect(page.locator('button[class*="businessIdentityButton"]')).toContainText(second.businessName);
+    await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+    expect(new URL(page.url()).pathname, path).toBe(path);
+    });
+  }
+});
+
+test("ignores a late response from the previous business and waits for pending writes", async ({ page, request }) => {
+  const login = await request.post(apiUrl("/auth/login"), { data: { identifier: "admin@cashgo.test", password: "admin12345", businessId: 1 } });
+  expect(login.ok()).toBe(true);
+  const session = await login.json() as BrowserSmokeLoginResponse;
+  const user = session.user as { businesses: Array<{ id: string; businessName: string }> };
+  const first = user.businesses.find((business) => String(business.id) === "1")!;
+  const second = user.businesses.find((business) => String(business.id) === "2")!;
+  await installAuthSession(page, session);
+  const switchTo = async (name: string) => {
+    await page.locator('button[class*="businessIdentityButton"]').click();
+    await page.locator('button[class*="businessDropdownItem"]').filter({ hasText: name }).click();
+  };
+
+  let releaseRead!: () => void;
+  let readStarted!: () => void;
+  let readFinished!: () => void;
+  const readHeld = new Promise<void>((resolve) => { readStarted = resolve; });
+  const readReleased = new Promise<void>((resolve) => { releaseRead = resolve; });
+  const readCompleted = new Promise<void>((resolve) => { readFinished = resolve; });
+  let heldOnce = false;
+  await page.route("**/api/products", async (route) => {
+    if (heldOnce || route.request().headers()["x-business-id"] !== String(first.id)) return route.continue();
+    heldOnce = true;
+    readStarted();
+    await readReleased;
+    await route.fulfill({ status: 401, json: { message: "Respuesta antigua del negocio anterior" } }).catch(() => {});
+    readFinished();
+  });
+  try {
+    await page.goto("/products");
+    await readHeld;
+    const nextProducts = page.waitForResponse((response) => response.url().endsWith("/api/products") && response.request().headers()["x-business-id"] === String(second.id));
+    await switchTo(second.businessName);
+    expect((await nextProducts).ok()).toBe(true);
+    const returningProducts = page.waitForResponse((response) => response.url().endsWith("/api/products") && response.request().headers()["x-business-id"] === String(first.id));
+    await switchTo(first.businessName);
+    expect((await returningProducts).ok()).toBe(true);
+    releaseRead();
+    await readCompleted;
+    await expect(page.locator('button[class*="businessIdentityButton"]')).toContainText(first.businessName);
+    await expect(page).toHaveURL(/\/products$/);
+    await switchTo(second.businessName);
+  } finally {
+    releaseRead();
+    await page.unroute("**/api/products");
+  }
+
+  await page.locator('a[href="/settings"]').click();
+  await page.getByRole("tab", { name: "Impresión" }).click();
+  const footer = page.getByLabel("Mensaje al pie");
+  await expect(footer).toBeVisible();
+  const originalFooter = await footer.inputValue();
+  let releaseWrite!: () => void;
+  let writeStarted!: () => void;
+  const writeHeld = new Promise<void>((resolve) => { writeStarted = resolve; });
+  const writeReleased = new Promise<void>((resolve) => { releaseWrite = resolve; });
+  await page.route("**/api/settings/business", async (route) => {
+    if (route.request().method() !== "PATCH") return route.continue();
+    expect(route.request().headers()["x-business-id"]).toBe(String(second.id));
+    writeStarted();
+    await writeReleased;
+    await route.continue();
+  });
+  try {
+    await footer.fill("Prueba de operación pendiente");
+    await page.getByRole("button", { name: "Guardar formato" }).click();
+    await writeHeld;
+    await switchTo(first.businessName);
+    await expect(page.getByText("Espera a que se termine de guardar la operación antes de cambiar de negocio.")).toBeVisible();
+    await expect(page.locator('button[class*="businessIdentityButton"]')).toContainText(second.businessName);
+    releaseWrite();
+    await expect(page.getByText("Configuración de impresión guardada.")).toBeVisible();
+    await switchTo(first.businessName);
+    await expect(page.locator('button[class*="businessIdentityButton"]')).toContainText(first.businessName);
+  } finally {
+    releaseWrite();
+    await page.unroute("**/api/settings/business");
+    await request.patch(apiUrl("/settings/business"), { headers: { ...authHeaders(session), "X-Business-Id": String(second.id) }, data: { printFooterMessage: originalFooter } });
+  }
+});
+
+test("switches specialized bakery, restaurant and simple cash workspaces", async ({ page, request }) => {
+  const login = await request.post(apiUrl("/auth/login"), { data: { identifier: "admin@cashgo.test", password: "admin12345", businessId: 3 } });
+  expect(login.ok()).toBe(true);
+  const session = await login.json() as BrowserSmokeLoginResponse;
+  const user = session.user as { businesses: Array<{ id: string; businessName: string; businessCategory: string }> };
+  const bakery = user.businesses.find((business) => String(business.id) === "3")!;
+  const restaurant = user.businesses.find((business) => String(business.id) === "2")!;
+  const simpleCash = user.businesses.find((business) => String(business.id) === "1")!;
+  expect(bakery && restaurant && simpleCash).toBeTruthy();
+  const headers = (id: string) => ({ ...authHeaders(session), "X-Business-Id": String(id) });
+  const switchTo = async (name: string) => {
+    await page.locator('button[class*="businessIdentityButton"]').click();
+    await page.locator('button[class*="businessDropdownItem"]').filter({ hasText: name }).click();
+  };
+  const waitForRead = (path: string, id: string) => page.waitForResponse((response) => new URL(response.url()).pathname === `/api${path}` && response.request().headers()["x-business-id"] === String(id), { timeout: 15_000 });
+  try {
+    for (const [business, category] of [[restaurant, "restaurant_fast_food"], [simpleCash, "simple_cash"]] as const) {
+      const result = await request.patch(apiUrl("/settings/business"), { headers: headers(business.id), data: { businessCategory: category } });
+      expect(result.ok()).toBe(true);
+    }
+    const refreshedLogin = await request.post(apiUrl("/auth/login"), { data: { identifier: "admin@cashgo.test", password: "admin12345", businessId: 3 } });
+    expect(refreshedLogin.ok()).toBe(true);
+    await installAuthSession(page, await refreshedLogin.json());
+    const bakeryProducts = waitForRead("/products", bakery.id);
+    await page.goto("/bakery");
+    expect((await bakeryProducts).ok()).toBe(true);
+    await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+    const bakeryRecipes = await request.get(apiUrl("/inventory/bakery-batches/recipes"), { headers: headers(bakery.id) });
+    expect(bakeryRecipes.ok()).toBe(true);
+
+    const restaurantSales = waitForRead("/sales/history", restaurant.id);
+    await switchTo(restaurant.businessName);
+    expect((await restaurantSales).ok()).toBe(true);
+    await expect(page).toHaveURL(/\/sales$/);
+    const restaurantWorkspace = await request.get(apiUrl("/restaurant/workspace"), { headers: headers(restaurant.id) });
+    expect(restaurantWorkspace.ok()).toBe(true);
+
+    const simpleConfig = waitForRead("/cash-register/simple-config", simpleCash.id);
+    await switchTo(simpleCash.businessName);
+    expect((await simpleConfig).ok()).toBe(true);
+    await expect(page).toHaveURL(/\/caja-resumen$/);
+    expect((await request.get(apiUrl("/products"), { headers: headers(simpleCash.id) })).status()).toBe(403);
+    await expect(page.locator('a[href="/inventory"]')).toHaveCount(0);
+
+    await switchTo(bakery.businessName);
+    await expect(page.locator('button[class*="businessIdentityButton"]')).toContainText(bakery.businessName);
+    const newBakeryProducts = waitForRead("/products", bakery.id);
+    await page.locator('a[href="/bakery"]').click();
+    expect((await newBakeryProducts).ok()).toBe(true);
+    await expect(page).toHaveURL(/\/bakery$/);
+  } finally {
+    for (const business of [restaurant, simpleCash]) {
+      const restored = await request.patch(apiUrl("/settings/business"), { headers: headers(business.id), data: { businessCategory: business.businessCategory } });
+      expect(restored.ok()).toBe(true);
     }
   }
 });
