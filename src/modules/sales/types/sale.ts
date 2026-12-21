@@ -7,6 +7,7 @@ export type SaleStatus = 'COMPLETED' | 'PARTIALLY_PAID' | 'PENDING_PAYMENT' | 'C
 
 export type CreateSaleInput = {
   idempotencyKey?: string
+  restaurantCheckout?: { tableId: string; expectedUpdatedAt: string; itemIds: string[] }
   heldSaleId?: string
   items?: Array<{
     productId: string
@@ -19,6 +20,7 @@ export type CreateSaleInput = {
   customerId?: string
   cashRegisterId?: string
   discountTotal?: number
+  deliveryFee?: number
   taxTotal?: number
   notes?: string
   saleDate?: string

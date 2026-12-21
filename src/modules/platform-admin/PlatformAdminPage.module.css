@@ -359,9 +359,19 @@
   border-radius: var(--ui-radius-md);
 }
 
-.moduleFields legend { padding-inline: 0.35rem; font-size: 0.9rem; font-weight: 650; }
-.moduleFields label { display: inline-flex; align-items: center; }
-.moduleFields input { width: 1rem; height: 1rem; min-height: 0; padding: 0; }
+.moduleSummaryTitle { display: grid; gap: 0.25rem; flex-basis: 100%; }
+.moduleSummaryTitle small { color: var(--ui-text-secondary); }
+.moduleBadge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.35rem 0.6rem;
+  border-radius: var(--ui-radius-pill);
+  background: var(--ui-success-soft);
+  color: var(--ui-success-hover);
+  font-size: 0.8rem;
+  font-weight: 650;
+}
 
 .invitationLink {
   display: block;

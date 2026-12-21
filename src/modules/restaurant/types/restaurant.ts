@@ -55,6 +55,7 @@ export type RestaurantTableOrderInput = Omit<
   'status' | 'updatedAt'
 > & {
   updatedAt?: string
+  expectedUpdatedAt?: string | null
 }
 
 export type DeliveryOrderStatus =

@@ -24,6 +24,7 @@ import type {
   ProductRecipeInput,
   PurchaseOrder,
   PurchaseOrderInput,
+  UpdatePurchaseOrderInput,
   ReplenishmentSuggestion,
   BakeryDailySummary,
   BakeryCostAnalysis,
@@ -451,6 +452,15 @@ export async function getPurchaseOrders() {
 export async function createPurchaseOrder(input: PurchaseOrderInput) {
   const record = await postJson<PurchaseOrderApiRecord, PurchaseOrderInput>(
     '/inventory/purchase-orders',
+    input,
+    { accessToken: getAuthAccessToken() },
+  );
+  return normalizePurchaseOrder(record);
+}
+
+export async function updatePurchaseOrder(orderId: string, input: UpdatePurchaseOrderInput) {
+  const record = await patchJson<PurchaseOrderApiRecord, UpdatePurchaseOrderInput>(
+    `/inventory/purchase-orders/${orderId}`,
     input,
     { accessToken: getAuthAccessToken() },
   );

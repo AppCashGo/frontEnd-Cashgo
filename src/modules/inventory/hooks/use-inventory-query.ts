@@ -1,4 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { completeInventoryAudit, inventoryAuditsQueryKey } from '@/modules/inventory/services/inventory-audits-api'
 import { dashboardSummaryQueryKey } from '@/modules/dashboard/hooks/use-dashboard-summary-query'
 import {
   applyInventoryCount,
@@ -16,6 +17,7 @@ import {
   upsertProductRecipe,
   cancelPurchaseOrder,
   createPurchaseOrder,
+  updatePurchaseOrder,
   getPurchaseOrders,
   getReplenishmentSuggestions,
   sendPurchaseOrder,
@@ -35,6 +37,7 @@ import type {
   InventoryProductionInput,
   ProductRecipeInput,
   PurchaseOrderInput,
+  UpdatePurchaseOrderInput,
 } from '@/modules/inventory/types/inventory'
 import { productsQueryKey } from '@/modules/products/hooks/use-products-query'
 import { suppliersQueryKey } from '@/modules/suppliers/hooks/use-suppliers-query'
@@ -112,6 +115,14 @@ export function useCreatePurchaseOrderMutation() {
   })
 }
 
+export function useUpdatePurchaseOrderMutation() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: ({ orderId, input }: { orderId: string; input: UpdatePurchaseOrderInput }) => updatePurchaseOrder(orderId, input),
+    onSuccess: async () => invalidateInventoryDependencies(queryClient),
+  })
+}
+
 export function useSendPurchaseOrderMutation() {
   const queryClient = useQueryClient()
   return useMutation({
@@ -165,6 +176,20 @@ export function useCreateInventoryAdjustmentMutation() {
         queryClient.invalidateQueries({
           queryKey: dashboardSummaryQueryKey,
         }),
+      ])
+    },
+  })
+}
+
+export function useCompleteInventoryAuditMutation() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: ({ id, revision, allowPartial }: { id: number; revision: number; allowPartial: boolean }) =>
+      completeInventoryAudit(id, revision, allowPartial),
+    onSuccess: async () => {
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: inventoryAuditsQueryKey }),
+        invalidateInventoryDependencies(queryClient),
       ])
     },
   })

@@ -135,9 +135,9 @@ export function listPlatformBusinessChanges(businessId: number) {
 }
 
 export function savePlatformBusiness(businessId: number, settings: CommercialSettings) {
-  const { planName, planCode, status, maxUsers, validUntil, revision, modules } = settings;
+  const { planName, planCode, status, maxUsers, validUntil, revision } = settings;
   return putJson<NonNullable<PlatformBusiness["platformSettings"]>, CommercialSettings>(`/platform-admin/businesses/${businessId}`, {
-    planName, ...(planCode ? { planCode } : {}), status, maxUsers, validUntil, revision, modules,
+    planName, ...(planCode ? { planCode } : {}), status, maxUsers, validUntil, revision,
   }, {
     ...platformOptions(),
   });

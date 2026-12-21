@@ -35,7 +35,7 @@ type RestaurantTableOrderApiRecord = Omit<
   id: number | string
   businessId: number | string
   tableId: number | string
-  employeeId?: string | null
+  employeeId?: string | number | null
 }
 
 type DeliveryOrderApiRecord = Omit<DeliveryOrder, 'id' | 'customerId'> & {
@@ -67,6 +67,7 @@ type RestaurantTableApiInput = Omit<RestaurantTableInput, 'zoneId'> & {
 
 type RestaurantTableOrderApiInput = {
   employeeId: string | null
+  expectedUpdatedAt?: string | null
   employeeName: string
   guestCount: number
   comment: string
@@ -108,11 +109,11 @@ function normalizeTableOrder(
   return {
     tableId: String(record.tableId),
     status: 'OPEN',
-    employeeId: record.employeeId ?? '',
+    employeeId: String(record.employeeId ?? ''),
     employeeName: record.employeeName,
     guestCount: record.guestCount,
     comment: record.comment,
-    items: record.items,
+    items: record.items.map(item => ({ ...item, productId: String(item.productId) })),
     openedAt: record.openedAt,
     updatedAt: record.updatedAt,
   }
@@ -178,7 +179,8 @@ function toTableOrderPayload(
   input: RestaurantTableOrderInput,
 ): RestaurantTableOrderApiInput {
   return {
-    employeeId: input.employeeId.trim() || null,
+    employeeId: String(input.employeeId ?? "").trim() || null,
+    expectedUpdatedAt: input.expectedUpdatedAt,
     employeeName: input.employeeName,
     guestCount: input.guestCount,
     comment: input.comment,

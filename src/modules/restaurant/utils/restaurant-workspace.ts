@@ -114,14 +114,23 @@ export function buildSaleItemsFromOrderItems(
     currentItem.total += calculateOrderItemTotal(item)
   }
 
+  let allocatedCents = 0
+  let cumulativeSubtotal = 0
+  const extraCents = Math.round(extraAmount * 100)
   return [...groupedItems.values()].map((item) => {
-    const extraShare =
-      orderSubtotal > 0 ? (item.total / orderSubtotal) * extraAmount : 0
-
+    cumulativeSubtotal += item.total
+    const cumulativeExtra = orderSubtotal > 0
+      ? Math.round((cumulativeSubtotal / orderSubtotal) * extraCents)
+      : 0
+    const totalCents = Math.max(0, Math.round(item.total * 100) + cumulativeExtra - allocatedCents)
+    allocatedCents = cumulativeExtra
+    const unitPriceCents = Math.ceil(totalCents / item.quantity)
+    const roundingDiscount = unitPriceCents * item.quantity - totalCents
     return {
       productId: item.productId,
       quantity: item.quantity,
-      unitPriceOverride: (item.total + extraShare) / item.quantity,
+      unitPriceOverride: unitPriceCents / 100,
+      ...(roundingDiscount > 0 ? { discountOverride: roundingDiscount / 100 } : {}),
     }
   })
 }

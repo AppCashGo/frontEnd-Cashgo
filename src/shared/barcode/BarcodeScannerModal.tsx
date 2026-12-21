@@ -14,9 +14,11 @@ type BarcodeScannerModalProps = {
   onClose: () => void
   onDetected: (barcode: string) => void
   title?: string
+  repeatScan?: boolean
+  resultMessage?: string
 }
 
-type ScannerStatus = 'IDLE' | 'STARTING' | 'SCANNING' | 'ERROR'
+type ScannerStatus = 'IDLE' | 'STARTING' | 'SCANNING' | 'ERROR' | 'DETECTED'
 
 const RETAIL_BARCODE_FORMATS = [
   BarcodeFormat.EAN_13,
@@ -70,6 +72,8 @@ export function BarcodeScannerModal({
   onClose,
   onDetected,
   title = 'Escanear código de barras',
+  repeatScan = false,
+  resultMessage,
 }: BarcodeScannerModalProps) {
   const videoRef = useRef<HTMLVideoElement>(null)
   const controlsRef = useRef<IScannerControls | null>(null)
@@ -156,7 +160,7 @@ export function BarcodeScannerModal({
         }
         setStatus('SCANNING')
         const availableDevices = await BrowserCodeReader.listVideoInputDevices()
-        if (!cancelled) {
+        if (!cancelled && !detectedRef.current) {
           setDevices(availableDevices)
           const activeTrack = (videoRef.current?.srcObject as MediaStream | null)
             ?.getVideoTracks()[0]
@@ -178,6 +182,7 @@ export function BarcodeScannerModal({
       detectedRef.current = true
       stopScanner()
       playBarcodeScanSound()
+      if (repeatScan) setStatus('DETECTED')
       onDetectedRef.current(barcode)
     }
 
@@ -186,7 +191,7 @@ export function BarcodeScannerModal({
       cancelled = true
       stopScanner()
     }
-  }, [deviceId, isOpen, restartToken, stopScanner])
+  }, [deviceId, isOpen, restartToken, stopScanner, repeatScan])
 
   function handleClose() {
     stopScanner()
@@ -222,6 +227,17 @@ export function BarcodeScannerModal({
             <button type="button" onClick={() => setRestartToken((value) => value + 1)}>
               Intentar nuevamente
             </button>
+          </div>
+        ) : null}
+        {status === 'DETECTED' && repeatScan ? (
+          <div className={styles.cameraState} role="status">
+            <ScanBarcode aria-hidden="true" />
+            <strong>Código leído</strong>
+            {resultMessage && <span>{resultMessage}</span>}
+            <button type="button" onClick={() => setRestartToken(value => value + 1)}>
+              Escanear siguiente unidad
+            </button>
+            <button type="button" onClick={handleClose}>Volver al conteo</button>
           </div>
         ) : null}
         {status === 'SCANNING' ? (

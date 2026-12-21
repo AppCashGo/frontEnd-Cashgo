@@ -4167,9 +4167,7 @@ export function RetailInventoryWorkspace() {
         categories={categories}
         isOpen={isInventoryCountOpen}
         persistenceKey={`cashgo:inventory-count:${authUser?.businessId ?? 'unknown'}`}
-        products={trackedProducts}
         onApplied={(result) => {
-          setInventoryCountOpen(false)
           setFeedbackMessage({
             tone: 'success',
             text:

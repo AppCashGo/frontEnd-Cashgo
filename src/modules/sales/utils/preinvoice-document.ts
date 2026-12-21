@@ -2,6 +2,9 @@ import { formatCurrency } from '@/shared/utils/format-currency'
 
 export type PreinvoiceDocument = {
   businessName: string
+  documentTitle?: string
+  documentDescription?: string
+  customerLabel?: string
   legalName?: string | null
   logoUrl?: string | null
   showLogo: boolean
@@ -51,7 +54,7 @@ export function buildPreinvoiceDocument(data: PreinvoiceDocument, thermal: boole
 
   return `<!doctype html><html lang="es"><head>
   <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Prefactura</title><style>
+  <title>${escapeHtml(data.documentTitle ?? "Prefactura")}</title><style>
     @page { ${thermal ? 'margin: 0' : 'size: letter; margin: 15mm 16mm'}; }
     * { box-sizing: border-box; }
     body { margin: 0; color: #17283c; font: 13px/1.45 Arial, sans-serif; overflow-wrap: anywhere; }
@@ -123,10 +126,10 @@ export function buildPreinvoiceDocument(data: PreinvoiceDocument, thermal: boole
           <p class="merchant-name">${escapeHtml(data.businessName)}</p>${legalName}
           ${data.contact.map((detail) => `<p>${escapeHtml(detail)}</p>`).join('')}
         </div></div>
-        <div class="document-heading"><h1>Prefactura</h1><p>Vista previa de la venta</p></div>
+        <div class="document-heading"><h1>${escapeHtml(data.documentTitle ?? "Prefactura")}</h1><p>${escapeHtml(data.documentDescription ?? "Vista previa de la venta")}</p></div>
       </header>
       <dl class="metadata">
-        <div><dt class="label">Cliente</dt><dd>${escapeHtml(data.customer)}</dd></div>
+        <div><dt class="label">${escapeHtml(data.customerLabel ?? "Cliente")}</dt><dd>${escapeHtml(data.customer)}</dd></div>
         <div><dt class="label">Fecha</dt><dd>${escapeHtml(date)}</dd></div>
       </dl>
       <h2>Detalle de productos</h2>

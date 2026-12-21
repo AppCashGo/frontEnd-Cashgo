@@ -20,7 +20,7 @@ export const inventoryMovementTypes = [
 
 export type InventoryMovementType = (typeof inventoryMovementTypes)[number];
 export type InventoryMovementFilterType = "ALL" | InventoryMovementType;
-export type InventoryReferenceType = "MANUAL" | "SALE" | "PURCHASE" | "RETURN" | "PURCHASE_OFFSET_RETURN" | "BAKERY_BATCH";
+export type InventoryReferenceType = "MANUAL" | "SALE" | "PURCHASE" | "RETURN" | "PURCHASE_OFFSET_RETURN" | "BAKERY_BATCH" | "INVENTORY_AUDIT";
 export const manualInventoryAdjustmentTypes = [
   "IN",
   "OUT",
@@ -253,6 +253,7 @@ export type InventoryPurchaseInput = {
   draftId?: string;
   draftRevision?: number;
   purchaseOrderId?: string;
+  purchaseOrderUpdatedAt?: string;
   productId?: string;
   supplierId: string;
   quantity?: number;
@@ -328,6 +329,8 @@ export type PurchaseOrderInput = {
   notes?: string;
   items: Array<{ productId: string; quantity: number; unitCost: number }>;
 };
+
+export type UpdatePurchaseOrderInput = PurchaseOrderInput & { expectedUpdatedAt: string };
 
 export type ReplenishmentSuggestion = {
   productId: string;

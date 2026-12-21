@@ -1,5 +1,18 @@
 import { SearchableSelect } from "@/shared/components/ui/SearchableSelect";
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { useQueryClient } from '@tanstack/react-query'
+import { ArrowLeft, ArrowLeftRight, Check, ChevronRight, Clock3, History, LayoutGrid, Minus, Plus, Printer, ReceiptText, Search, Settings2, Trash2, Users, Utensils, Wallet, X } from 'lucide-react'
+import { resolveProductImageUrl } from '@/modules/products/utils/resolve-product-image-url'
+import { SalesProductPhoto } from '@/modules/sales/components/SalesVisuals'
+import { matchesProductSearch } from '@/modules/products/utils/matches-product-search'
+import { SideDrawer } from '@/shared/components/ui/SideDrawer'
+import { useConfirmDialog } from '@/shared/hooks/use-confirm-dialog'
+import { useBusinessSettingsQuery } from '@/modules/settings/hooks/use-settings-query'
+import { buildPreinvoiceDocument } from '@/modules/sales/utils/preinvoice-document'
+import { printSaleTicket } from '@/modules/sales/utils/print-sale-ticket'
+import { resolveApiAssetUrl } from '@/shared/services/api-client'
+import { toDateInputValue } from '@/shared/utils/date-input'
+import { createSaleIdempotencyKey } from '@/modules/sales/services/sales-api'
 import { Link, useSearchParams } from 'react-router-dom'
 import { useCurrentCashRegisterQuery } from '@/modules/cash-register/hooks/use-cash-register-query'
 import { CashRegisterFlowDrawer } from '@/modules/cash-register/components/CashRegisterFlowDrawer'
@@ -14,6 +27,7 @@ import type {
   RestaurantTableOrder,
 } from '@/modules/restaurant/types/restaurant'
 import {
+  restaurantWorkspaceQueryKey,
   useCreateRestaurantTableMutation,
   useCreateRestaurantZoneMutation,
   useDeleteRestaurantTableMutation,
@@ -35,7 +49,6 @@ import {
   createRestaurantOrderItem,
   getDefaultModifierGroups,
   restaurantPaymentMethods,
-  touchTableOrder,
 } from '@/modules/restaurant/utils/restaurant-workspace'
 import { SalesHistoryDrawer } from '@/modules/sales/components/SalesHistoryDrawer'
 import { SaleCompletionActions } from '@/modules/sales/components/SaleCompletionActions'
@@ -127,11 +140,14 @@ function createSaleNotes(input: {
     `Productos: ${itemLines.join('; ')}`,
   ]
     .filter(Boolean)
-    .join('\n')
+    .join('\n').slice(0, 500)
 }
 
 export function RestaurantTablesWorkspace() {
   const [searchParams, setSearchParams] = useSearchParams()
+  const queryClient = useQueryClient()
+  const { confirm, confirmationDialog } = useConfirmDialog()
+  const businessSettingsQuery = useBusinessSettingsQuery()
   const currentUser = useAuthSessionStore((state) => state.user)
   const currentCashRegisterQuery = useCurrentCashRegisterQuery()
   const productsQuery = useProductsQuery()
@@ -152,6 +168,15 @@ export function RestaurantTablesWorkspace() {
   const salesQuery = useSalesQuery()
 
   const [workspace, setWorkspace] = useState(createDefaultRestaurantWorkspace)
+  const workspaceRef = useRef(workspace)
+  const savedVersions = useRef(new Map<string, string>())
+  const queuedOrders = useRef(new Map<string, RestaurantTableOrder>())
+  const savingTables = useRef(new Set<string>())
+  const [saveStatuses, setSaveStatuses] = useState<Record<string, 'saving' | 'error'>>({})
+  const [checkoutBusy, setCheckoutBusy] = useState(false)
+  const checkoutLock = useRef(false)
+  const checkoutAttempt = useRef<{ signature: string; key: string } | null>(null)
+  const [tableFilter, setTableFilter] = useState<'ALL' | 'OPEN' | 'AVAILABLE'>('ALL')
   const [activeZoneId, setActiveZoneId] = useState('')
   const [selectedTableId, setSelectedTableId] = useState('')
   const [tableSearchValue, setTableSearchValue] = useState('')
@@ -220,11 +245,11 @@ export function RestaurantTablesWorkspace() {
     const options = new Map<string, string>()
 
     if (currentUser) {
-      options.set(currentUser.id, currentUser.name)
+      options.set(String(currentUser.id), currentUser.name)
     }
 
     for (const employee of employeesQuery.data ?? []) {
-      options.set(employee.id, employee.name)
+      options.set(String(employee.id), employee.name)
     }
 
     return [...options.entries()].map(([id, name]) => ({ id, name }))
@@ -257,7 +282,21 @@ export function RestaurantTablesWorkspace() {
       return
     }
 
-    setWorkspace(remoteWorkspace)
+    // A refetch must not replace the comanda while local edits are in flight.
+    const orders = { ...remoteWorkspace.orders }
+    for (const [tableId, previous] of Object.entries(workspaceRef.current.orders)) {
+      if (savingTables.current.has(tableId) || queuedOrders.current.has(tableId)) {
+        orders[tableId] = previous
+      }
+    }
+    for (const order of Object.values(remoteWorkspace.orders)) {
+      if (!savingTables.current.has(order.tableId) && !queuedOrders.current.has(order.tableId)) {
+        savedVersions.current.set(order.tableId, order.updatedAt)
+      }
+    }
+    const nextWorkspace = { ...remoteWorkspace, orders }
+    workspaceRef.current = nextWorkspace
+    setWorkspace(nextWorkspace)
 
     setActiveZoneId((currentActiveZoneId) => {
       if (
@@ -280,6 +319,8 @@ export function RestaurantTablesWorkspace() {
       return remoteWorkspace.zones[0]?.id ?? ''
     })
   }, [restaurantWorkspaceQuery.data])
+
+  useEffect(() => { workspaceRef.current = workspace }, [workspace])
 
   useEffect(() => {
     if (employeeId || employeeOptions.length === 0) {
@@ -315,7 +356,7 @@ export function RestaurantTablesWorkspace() {
     const normalizedSearchValue = productSearchValue.trim().toLowerCase()
 
     return products
-      .filter((product) => product.isActive && product.isVisibleInCatalog)
+      .filter((product) => product.isActive && product.isVisibleInCatalog && product.productType !== 'VARIANT_PARENT')
       .filter((product) => {
         if (activeProductCategory === 'ALL') {
           return true
@@ -328,7 +369,7 @@ export function RestaurantTablesWorkspace() {
           return true
         }
 
-        return product.name.toLowerCase().includes(normalizedSearchValue)
+        return matchesProductSearch(product, normalizedSearchValue)
       })
       .sort((firstProduct, secondProduct) =>
         firstProduct.name.localeCompare(secondProduct.name),
@@ -339,7 +380,7 @@ export function RestaurantTablesWorkspace() {
     const normalizedSearchValue = counterSaleSearchValue.trim().toLowerCase()
 
     return products
-      .filter((product) => product.isActive && product.isVisibleInCatalog)
+      .filter((product) => product.isActive && product.isVisibleInCatalog && product.productType !== 'VARIANT_PARENT')
       .filter((product) => {
         if (counterSaleCategory === 'ALL') {
           return true
@@ -352,7 +393,7 @@ export function RestaurantTablesWorkspace() {
           return true
         }
 
-        return product.name.toLowerCase().includes(normalizedSearchValue)
+        return matchesProductSearch(product, normalizedSearchValue)
       })
       .sort((firstProduct, secondProduct) =>
         firstProduct.name.localeCompare(secondProduct.name),
@@ -364,6 +405,7 @@ export function RestaurantTablesWorkspace() {
   const selectedOrder = selectedTableId ? workspace.orders[selectedTableId] : undefined
   const visibleTables = workspace.tables
     .filter((table) => table.zoneId === activeZoneId)
+    .filter((table) => tableFilter === 'ALL' || (tableFilter === 'OPEN' ? Boolean(workspace.orders[table.id]) : !workspace.orders[table.id]))
     .filter((table) =>
       table.name.toLowerCase().includes(tableSearchValue.trim().toLowerCase()),
     )
@@ -371,6 +413,9 @@ export function RestaurantTablesWorkspace() {
   const activeZoneTables = workspace.tables
     .filter((table) => table.zoneId === activeZoneId)
     .sort((firstTable, secondTable) => firstTable.sortOrder - secondTable.sortOrder)
+  const activeOrderCount = activeZoneTables.filter(table => workspace.orders[table.id]).length
+  const activeOrderSubtotal = activeZoneTables.reduce((sum, table) => sum + calculateOrderSubtotal(workspace.orders[table.id]?.items ?? []), 0)
+  const selectedSaveStatus = selectedTableId ? saveStatuses[selectedTableId] : undefined
   const selectedEmployeeName =
     employeeOptions.find((employee) => employee.id === employeeId)?.name ??
     currentUser?.name ??
@@ -385,7 +430,7 @@ export function RestaurantTablesWorkspace() {
   const discountTotal = Math.min(parseMoneyInput(discountInput), selectedSubtotal)
   const tipPercent = Math.min(parseMoneyInput(tipPercentInput), 100)
   const tipAmount = Math.round((selectedSubtotal * tipPercent) / 100)
-  const selectedTotal = Math.max(selectedSubtotal + tipAmount - discountTotal, 0)
+  const selectedTotal = Math.round(Math.max(selectedSubtotal + tipAmount - discountTotal, 0) * 100) / 100
   const cashReceived = parseMoneyInput(cashReceivedInput)
   const changeDue =
     paymentMethod === 'CASH' && cashReceived > selectedTotal
@@ -429,6 +474,7 @@ export function RestaurantTablesWorkspace() {
 
   function handleSelectZone(zoneId: string) {
     setActiveZoneId(zoneId)
+    setTableSearchValue('')
     setNewTableZoneId(zoneId)
     setSelectedTableId('')
     setSelectedCloseItemIds([])
@@ -437,9 +483,16 @@ export function RestaurantTablesWorkspace() {
   }
 
   function selectTable(tableId: string) {
+    if (checkoutBusy) return
     setSelectedTableId(tableId)
     setPanelMode('ORDER')
+    if (window.matchMedia('(max-width: 1020px)').matches) {
+      requestAnimationFrame(() => document.getElementById('restaurant-table-detail')?.scrollIntoView({ behavior: 'smooth', block: 'start' }))
+    }
+    resetCloseForm()
     setOperationError(null)
+    setTableComment('')
+    setGuestCountOption('1')
 
     const order = workspace.orders[tableId]
 
@@ -505,6 +558,10 @@ export function RestaurantTablesWorkspace() {
   }
 
   async function handleCreateCounterSale() {
+    if (counterSalePaymentMethod === 'CASH' && counterSaleCashReceivedInput.trim() && counterSaleCashReceived < counterSaleTotal) {
+      setOperationError('El efectivo recibido es menor al total.')
+      return
+    }
     if (counterSaleItems.length === 0) {
       setOperationError('Agrega al menos un producto a la venta.')
       return
@@ -518,10 +575,10 @@ export function RestaurantTablesWorkspace() {
 
     try {
       const sale = await createSaleMutation.mutateAsync({
-        items: counterSaleItems.map((item) => ({
-          productId: item.product.id,
-          quantity: item.quantity,
-        })),
+        items: buildSaleItemsFromOrderItems(
+          counterSaleItems.map(item => createRestaurantOrderItem(item.product, item.quantity)),
+          counterSaleTipAmount,
+        ),
         customerId: normalizeOptionalText(counterSaleCustomerId),
         cashRegisterId: currentCashRegisterSession?.id,
         discountTotal: counterSaleDiscountTotal,
@@ -554,6 +611,10 @@ export function RestaurantTablesWorkspace() {
   }
 
   async function handleCreateFreeSale() {
+    if (freeSalePaymentMethod === 'CASH' && freeSaleCashReceivedInput.trim() && freeSaleCashReceived < freeSaleAmount) {
+      setOperationError('El efectivo recibido es menor al total.')
+      return
+    }
     if (freeSaleAmount <= 0) {
       setOperationError('Ingresa un valor valido para la venta libre.')
       return
@@ -600,77 +661,125 @@ export function RestaurantTablesWorkspace() {
     }
   }
 
-  function handleTableOrderPersistenceError(error: unknown) {
-    setOperationError(
-      getErrorMessage(error, 'No se pudo guardar la comanda de la mesa.'),
+  function setOrderStatus(tableId: string, status?: 'saving' | 'error') {
+    setSaveStatuses(current => {
+      const next = { ...current }
+      if (status) next[tableId] = status
+      else delete next[tableId]
+      return next
+    })
+  }
+
+  function applyLocalOrder(order: RestaurantTableOrder) {
+    const nextWorkspace = {
+      ...workspaceRef.current,
+      orders: { ...workspaceRef.current.orders, [order.tableId]: order },
+    }
+    workspaceRef.current = nextWorkspace
+    setWorkspace(nextWorkspace)
+  }
+
+  function updateRemoteCache(order: RestaurantTableOrder) {
+    queryClient.setQueryData<ReturnType<typeof createDefaultRestaurantWorkspace>>(
+      restaurantWorkspaceQueryKey,
+      previous => previous ? { ...previous, orders: { ...previous.orders, [order.tableId]: order } } : previous,
     )
   }
 
-  function persistTableOrder(order: RestaurantTableOrder) {
-    saveRestaurantTableOrderMutation.mutate(order, {
-      onError: handleTableOrderPersistenceError,
-    })
+  async function persistTableOrder(order: RestaurantTableOrder) {
+    const tableId = order.tableId
+    queuedOrders.current.set(tableId, order)
+    if (savingTables.current.has(tableId)) return
+    savingTables.current.add(tableId)
+    setOrderStatus(tableId, 'saving')
+    try {
+      while (queuedOrders.current.has(tableId)) {
+        const next = queuedOrders.current.get(tableId)!
+        queuedOrders.current.delete(tableId)
+        try {
+          const saved = await saveRestaurantTableOrderMutation.mutateAsync({
+            ...next,
+            expectedUpdatedAt: savedVersions.current.get(tableId) ?? null,
+          })
+          savedVersions.current.set(tableId, saved.updatedAt)
+          if (!queuedOrders.current.has(tableId)) {
+            applyLocalOrder(saved)
+            updateRemoteCache(saved)
+          }
+        } catch (error) {
+          if (!queuedOrders.current.has(tableId)) queuedOrders.current.set(tableId, next)
+          setOrderStatus(tableId, 'error')
+          setOperationError(getErrorMessage(error, 'No se pudo guardar la comanda.'))
+          return
+        }
+      }
+      setOrderStatus(tableId)
+    } finally {
+      savingTables.current.delete(tableId)
+    }
   }
 
-  function updateSelectedOrder(
-    updater: (order: RestaurantTableOrder) => RestaurantTableOrder,
-  ) {
-    if (!selectedOrder) {
-      return
-    }
-
-    const nextOrder = touchTableOrder(updater(selectedOrder))
-
-    setWorkspace((currentWorkspace) => ({
-      ...currentWorkspace,
-      orders: {
-        ...currentWorkspace.orders,
-        [nextOrder.tableId]: nextOrder,
-      },
-    }))
-    persistTableOrder(nextOrder)
+  function updateSelectedOrder(updater: (order: RestaurantTableOrder) => RestaurantTableOrder) {
+    const order = workspaceRef.current.orders[selectedTableId]
+    if (!order || checkoutLock.current) return
+    const nextOrder = updater(order)
+    applyLocalOrder(nextOrder)
+    void persistTableOrder(nextOrder)
   }
 
-  function handleOpenTable() {
-    if (!selectedTable) {
-      setOperationError('Selecciona una mesa antes de continuar.')
+  function openProductBrowser() {
+    setProductSearchValue('')
+    setActiveProductCategory('ALL')
+    setIsProductBrowserOpen(true)
+  }
+
+  async function handleOpenTable() {
+    if (!selectedTable || savingTables.current.has(selectedTable.id)) return
+    if (!employeeId || !employeeOptions.length) {
+      setOperationError('Selecciona el empleado que atenderá la mesa.')
       return
     }
-
-    if (!employeeId || employeeOptions.length === 0) {
-      setOperationError(
-        'Necesitas seleccionar un empleado encargado. Si no aparece ninguno, crea un empleado primero.',
-      )
+    if (!Number.isSafeInteger(guestCount) || guestCount <= 0 || guestCount > 500) {
+      setOperationError('Indica un número válido de personas.')
       return
     }
-
-    if (guestCount <= 0) {
-      setOperationError('Indica cuantas personas atendera esta mesa.')
-      return
-    }
-
+    const tableId = selectedTable.id
     const order = createEmptyTableOrder({
-      tableId: selectedTable.id,
-      employeeId,
-      employeeName: selectedEmployeeName,
-      guestCount,
-      comment: tableComment.trim(),
+      tableId, employeeId: String(employeeId), employeeName: selectedEmployeeName,
+      guestCount, comment: tableComment.trim(),
     })
-
-    setWorkspace((currentWorkspace) => ({
-      ...currentWorkspace,
-      orders: {
-        ...currentWorkspace.orders,
-        [selectedTable.id]: order,
-      },
-    }))
-    persistTableOrder(order)
-    setTableComment('')
-    setGuestCountOption('1')
-    setCustomGuestCount('')
-    setSelectedCloseItemIds([])
-    setPanelMode('ORDER')
+    savingTables.current.add(tableId)
+    setOrderStatus(tableId, 'saving')
     setOperationError(null)
+    try {
+      const saved = await saveRestaurantTableOrderMutation.mutateAsync({ ...order, expectedUpdatedAt: null })
+      savedVersions.current.set(tableId, saved.updatedAt)
+      applyLocalOrder(saved)
+      updateRemoteCache(saved)
+      setTableComment('')
+      setGuestCountOption('1')
+      setCustomGuestCount('')
+      setSelectedCloseItemIds([])
+      setPanelMode('ORDER')
+      setTableFilter('ALL')
+      setSelectedTableId(tableId)
+      openProductBrowser()
+    } catch (error) {
+      setOperationError(getErrorMessage(error, 'No fue posible abrir la mesa.'))
+      void restaurantWorkspaceQuery.refetch()
+    } finally {
+      savingTables.current.delete(tableId)
+      setOrderStatus(tableId)
+    }
+  }
+
+  async function recoverTableOrder() {
+    if (!selectedOrder) return
+    if (!await confirm({ title: 'Recargar comanda', description: 'Se descartarán únicamente los cambios que no pudieron guardarse en esta mesa.', confirmLabel: 'Recargar' })) return
+    queuedOrders.current.delete(selectedOrder.tableId)
+    setOrderStatus(selectedOrder.tableId)
+    setOperationError(null)
+    await restaurantWorkspaceQuery.refetch()
   }
 
   function handleAddProduct(product: Product) {
@@ -768,43 +877,30 @@ export function RestaurantTablesWorkspace() {
     }))
   }
 
-  function handleMoveTable() {
-    if (!selectedOrder || !moveTargetTableId) {
-      return
-    }
-
-    const sourceTableId = selectedOrder.tableId
-    const targetTableId = moveTargetTableId
-
-    setWorkspace((currentWorkspace) => {
-      const nextOrders = { ...currentWorkspace.orders }
-      nextOrders[targetTableId] = {
-        ...selectedOrder,
-        tableId: targetTableId,
-        updatedAt: new Date().toISOString(),
-      }
+  async function handleMoveTable() {
+    if (!selectedOrder || !moveTargetTableId || selectedSaveStatus) return
+    try {
+      const moved = await moveRestaurantTableOrderMutation.mutateAsync({
+        tableId: selectedOrder.tableId,
+        targetTableId: moveTargetTableId,
+      })
+      savedVersions.current.delete(selectedOrder.tableId)
+      savedVersions.current.set(moved.tableId, moved.updatedAt)
+      const target = workspaceRef.current.tables.find(table => table.id === moved.tableId)
+      const nextOrders = { ...workspaceRef.current.orders, [moved.tableId]: moved }
       delete nextOrders[selectedOrder.tableId]
-
-      return {
-        ...currentWorkspace,
-        orders: nextOrders,
-      }
-    })
-    setSelectedTableId(targetTableId)
-    setIsMoveDialogOpen(false)
-    setMoveTargetTableId('')
-    moveRestaurantTableOrderMutation.mutate(
-      {
-        tableId: sourceTableId,
-        targetTableId,
-      },
-      {
-        onError: (error) =>
-          setOperationError(
-            getErrorMessage(error, 'No se pudo mover la comanda de mesa.'),
-          ),
-      },
-    )
+      const next = { ...workspaceRef.current, orders: nextOrders }
+      workspaceRef.current = next
+      setWorkspace(next)
+      if (target) setActiveZoneId(target.zoneId)
+      setSelectedTableId(moved.tableId)
+      setTableFilter('ALL')
+      setIsMoveDialogOpen(false)
+      setMoveTargetTableId('')
+      setOperationError(null)
+    } catch (error) {
+      setOperationError(getErrorMessage(error, 'No se pudo mover la comanda de mesa.'))
+    }
   }
 
   async function handleAddZone() {
@@ -1128,91 +1224,109 @@ export function RestaurantTablesWorkspace() {
   }
 
   async function handleConfirmClose() {
-    if (!selectedOrder || !selectedTable) {
-      return
+    if (!selectedOrder || !selectedTable || selectedSaveStatus || checkoutLock.current) return
+    if (!closeItems.length) return setOperationError('Selecciona al menos un producto para cobrar.')
+    if (paymentMethod === 'CASH' && cashReceivedInput.trim() && cashReceived < selectedTotal) {
+      return setOperationError('El efectivo recibido es menor al total de la cuenta.')
     }
-
-    const refreshedSession = await currentCashRegisterQuery.refetch()
-    if (!refreshedSession.data) {
-      beginCashSessionFlow('TABLE_CLOSE')
-      return
-    }
-
-    if (closeItems.length === 0) {
-      setOperationError('Selecciona al menos un producto para cobrar.')
-      return
-    }
-
+    checkoutLock.current = true
+    setCheckoutBusy(true)
+    setOperationError(null)
     try {
+      const refreshedSession = await currentCashRegisterQuery.refetch()
+      if (!refreshedSession.data) {
+        beginCashSessionFlow('TABLE_CLOSE')
+        return
+      }
+      const checkout = {
+        tableId: selectedOrder.tableId,
+        expectedUpdatedAt: selectedOrder.updatedAt,
+        itemIds: closeItems.map(item => item.id),
+      }
+      const signature = JSON.stringify([checkout, paymentMethod, customerId, discountTotal, tipAmount])
+      if (checkoutAttempt.current?.signature !== signature) {
+        checkoutAttempt.current = { signature, key: createSaleIdempotencyKey() }
+      }
       const sale = await createSaleMutation.mutateAsync({
+        idempotencyKey: checkoutAttempt.current.key,
+        restaurantCheckout: checkout,
         items: buildSaleItemsFromOrderItems(closeItems, tipAmount),
         customerId: normalizeOptionalText(customerId),
-        cashRegisterId: currentCashRegisterSession?.id,
+        cashRegisterId: refreshedSession.data.id,
         discountTotal,
         notes: createSaleNotes({
-          source: 'Mesa',
-          location: selectedTable.name,
-          employeeName: selectedOrder.employeeName,
-          guestCount: selectedOrder.guestCount,
-          comment: selectedOrder.comment,
-          items: closeItems,
-          tipAmount,
-        }),
-        payments:
-          selectedTotal > 0
-            ? [
-                {
-                  method: paymentMethod,
-                  amount: selectedTotal,
-                  notes: 'Cierre de mesa',
-                },
-              ]
-            : [],
+          source: 'Mesa', location: selectedTable.name,
+          employeeName: selectedOrder.employeeName, guestCount: selectedOrder.guestCount,
+          comment: selectedOrder.comment, items: closeItems, tipAmount,
+        }).slice(0, 500),
+        payments: selectedTotal > 0 ? [{ method: paymentMethod, amount: selectedTotal, notes: 'Cierre de mesa' }] : [],
       })
-      const remainingItems = selectedOrder.items.filter(
-        (item) => !selectedCloseItemIds.includes(item.id),
-      )
-      const nextOrder =
-        remainingItems.length > 0
-          ? touchTableOrder({
-              ...selectedOrder,
-              items: remainingItems,
-            })
-          : null
-
-      if (nextOrder) {
-        await saveRestaurantTableOrderMutation.mutateAsync(nextOrder)
-      } else {
-        await deleteRestaurantTableOrderMutation.mutateAsync(selectedOrder.tableId)
-      }
-
-      setWorkspace((currentWorkspace) => {
-        const nextOrders = { ...currentWorkspace.orders }
-
-        if (nextOrder) {
-          nextOrders[selectedOrder.tableId] = nextOrder
-        } else {
-          delete nextOrders[selectedOrder.tableId]
-        }
-
-        return {
-          ...currentWorkspace,
-          orders: nextOrders,
-        }
-      })
-      setOperationError(null)
       setCompletedSale(sale)
+      checkoutAttempt.current = null
       setPanelMode('ORDER')
       setSelectedCloseItemIds([])
       resetCloseForm()
+      const remainingItems = selectedOrder.items.filter(item => !checkout.itemIds.includes(item.id))
+      const nextOrders = { ...workspaceRef.current.orders }
+      if (remainingItems.length) nextOrders[selectedOrder.tableId] = { ...selectedOrder, items: remainingItems }
+      else { delete nextOrders[selectedOrder.tableId]; savedVersions.current.delete(selectedOrder.tableId) }
+      const nextWorkspace = { ...workspaceRef.current, orders: nextOrders }
+      workspaceRef.current = nextWorkspace
+      setWorkspace(nextWorkspace)
+      await restaurantWorkspaceQuery.refetch()
     } catch (error) {
       if (isCashSessionRequiredError(error)) {
         beginCashSessionFlow('TABLE_CLOSE')
         return
       }
-      setOperationError(
-        getErrorMessage(error, 'No se pudo cerrar la mesa en este momento.'),
-      )
+      setOperationError(getErrorMessage(error, 'No se pudo cobrar la mesa.'))
+      await restaurantWorkspaceQuery.refetch()
+    } finally {
+      checkoutLock.current = false
+      setCheckoutBusy(false)
+    }
+  }
+
+  async function closeEmptyTable() {
+    if (!selectedOrder || selectedOrder.items.length || selectedSaveStatus) return
+    if (!await confirm({ title: 'Liberar mesa', description: 'La mesa volverá a estar disponible. No hay productos pendientes de cobrar.', confirmLabel: 'Liberar mesa' })) return
+    try {
+      await deleteRestaurantTableOrderMutation.mutateAsync(selectedOrder.tableId)
+      savedVersions.current.delete(selectedOrder.tableId)
+      await restaurantWorkspaceQuery.refetch()
+    } catch (error) {
+      setOperationError(getErrorMessage(error, 'No se pudo liberar la mesa.'))
+    }
+  }
+
+  async function printTableAccount() {
+    if (!selectedOrder || !selectedTable) return
+    const settings = businessSettingsQuery.data
+    const subtotal = calculateOrderSubtotal(selectedOrder.items)
+    try {
+      await printSaleTicket(buildPreinvoiceDocument({
+        businessName: currentUser?.businessName || 'CashGo',
+        logoUrl: resolveApiAssetUrl(currentUser?.logoUrl),
+        showLogo: settings?.printShowLogo ?? true,
+        contact: [],
+        date: toDateInputValue(new Date()),
+        documentTitle: 'Cuenta de mesa',
+        documentDescription: 'Consumo pendiente de pago',
+        customerLabel: 'Mesa',
+        customer: selectedTable.name,
+        items: selectedOrder.items.map(item => ({
+          name: [item.productName, getItemModifierSummary(item), item.note].filter(Boolean).join(' · '),
+          quantity: item.quantity,
+          unitPrice: calculateOrderItemUnitPrice(item),
+        })),
+        subtotal, discount: 0, taxes: null, total: subtotal,
+        payment: [{ label: 'Pendiente de pago' }],
+        note: `Atendido por ${selectedOrder.employeeName}`,
+        footer: settings?.printFooterMessage || 'Gracias por tu visita.',
+        ticketWidth: settings?.printTicketWidth === '58mm' ? '58mm' : '80mm',
+      }, true))
+    } catch (error) {
+      setOperationError(getErrorMessage(error, 'No se pudo imprimir la cuenta.'))
     }
   }
 
@@ -1236,344 +1350,144 @@ export function RestaurantTablesWorkspace() {
     if (intent === 'SALES_HISTORY') setSalesHistoryOpen(true)
   }
 
+  function renderOrderItems(order: RestaurantTableOrder, compact = false) {
+    if (!order.items.length) {
+      return <div className={styles.emptyPanel}><Utensils /><strong>Aún no hay productos</strong><span>Agrega platos o bebidas para iniciar la comanda.</span></div>
+    }
+    return (
+      <div className={`${styles.orderItems} ${compact ? styles.compactItems : ''}`}>
+        {order.items.map(item => (
+          <article className={styles.orderItem} key={item.id}>
+            <div className={styles.orderItemTop}>
+              <div><strong>{item.productName}</strong><small>{formatCurrency(calculateOrderItemUnitPrice(item))} c/u</small></div>
+              <strong className={styles.lineTotal}>{formatCurrency(calculateOrderItemTotal(item))}</strong>
+            </div>
+            {(getItemModifierSummary(item) || item.note) && <p className={styles.itemNote}>{[getItemModifierSummary(item), item.note].filter(Boolean).join(' · ')}</p>}
+            <div className={styles.itemFooter}>
+              <div className={styles.itemControls}>
+                <button aria-label={`Quitar una unidad de ${item.productName}`} disabled={checkoutBusy || item.quantity <= 1} type="button" onClick={() => handleQuantityChange(item.id, item.quantity - 1)}><Minus size={15} /></button>
+                <span>{item.quantity}</span>
+                <button aria-label={`Agregar una unidad de ${item.productName}`} disabled={checkoutBusy} type="button" onClick={() => handleQuantityChange(item.id, item.quantity + 1)}><Plus size={15} /></button>
+              </div>
+              <div className={styles.inlineControls}>
+                <button className={styles.itemEdit} type="button" onClick={() => setModifierItemId(item.id)}>Editar</button>
+                <button className={styles.itemRemove} aria-label={`Eliminar ${item.productName}`} disabled={checkoutBusy} type="button" onClick={() => handleRemoveItem(item.id)}><Trash2 size={17} /></button>
+              </div>
+            </div>
+          </article>
+        ))}
+      </div>
+    )
+  }
+
+  function renderSaveStatus() {
+    if (selectedSaveStatus === 'saving') return <p className={styles.saveMessage} role="status"><Clock3 size={14} /> Guardando comanda…</p>
+    if (selectedSaveStatus === 'error' && selectedOrder) {
+      return <div className={styles.saveError} role="alert"><span>No se guardaron todos los cambios.</span><div className={styles.inlineControls}>
+        <button type="button" onClick={() => void persistTableOrder(selectedOrder)}>Reintentar</button>
+        <button type="button" onClick={() => void recoverTableOrder()}>Recargar mesa</button>
+      </div></div>
+    }
+    return <p className={styles.saveMessage} role="status"><Check size={14} /> Comanda guardada</p>
+  }
+
   function renderEmptyTablePanel() {
     return (
-      <aside className={`${styles.detailPanel} ${styles.emptySelectionPanel}`}>
-        <div className={styles.emptySelectionIcon}>MS</div>
-        <strong>Elige una mesa</strong>
-        <span>Selecciona una mesa para abrirla, atenderla o revisar su cuenta.</span>
+      <aside id="restaurant-table-detail" className={`${styles.detailPanel} ${styles.emptySelectionPanel}`}>
+        <span className={styles.emptySelectionIcon}><Utensils size={27} /></span>
+        <strong>Selecciona una mesa</strong>
+        <span>Abre una mesa disponible o consulta la comanda de una mesa en servicio.</span>
       </aside>
     )
   }
 
   function renderClosedTablePanel() {
     return (
-      <aside className={styles.detailPanel}>
-        <div className={styles.panelHeader}>
-          <div>
-            <p className={styles.panelEyebrow}>Mesa cerrada</p>
-            <h3>{selectedTable?.name ?? 'Selecciona una mesa'}</h3>
-          </div>
+      <aside id="restaurant-table-detail" className={styles.detailPanel}>
+        <div className={styles.detailHeading}>
+          <span className={styles.availableIndicator}>Disponible</span>
+          <div className={styles.panelHeader}><h3>{selectedTable?.name ?? 'Selecciona una mesa'}</h3><span className={styles.detailIcon}><Utensils /></span></div>
+          <p>Asigna el servicio y comienza a tomar el pedido.</p>
         </div>
-
         <label className={styles.field}>
           <span>Empleado encargado</span>
-          <SearchableSelect
-            value={employeeId}
-            onChange={(event) => setEmployeeId(event.target.value)}
-          >
-            {employeeOptions.map((employee) => (
-              <option key={employee.id} value={employee.id}>
-                {employee.name}
-              </option>
-            ))}
+          <SearchableSelect value={employeeId} onChange={event => setEmployeeId(event.target.value)}>
+            {employeeOptions.map(employee => <option key={employee.id} value={employee.id}>{employee.name}</option>)}
           </SearchableSelect>
         </label>
-
         <div className={styles.field}>
-          <span>Numero de personas</span>
+          <span>Número de personas</span>
           <div className={styles.chipGrid}>
-            {guestOptions.map((option) => (
-              <button
-                className={
-                  guestCountOption === option ? styles.activeChip : styles.chip
-                }
-                key={option}
-                type="button"
-                onClick={() => setGuestCountOption(option)}
-              >
-                {option === 'OTHER' ? 'Otro' : option}
-              </button>
-            ))}
+            {guestOptions.map(option => <button className={guestCountOption === option ? styles.activeChip : styles.chip} key={option} aria-pressed={guestCountOption === option} type="button" onClick={() => setGuestCountOption(option)}>{option === 'OTHER' ? 'Otro' : option}</button>)}
           </div>
-          {guestCountOption === 'OTHER' ? (
-            <input
-              inputMode="numeric"
-              placeholder="Cantidad"
-              value={customGuestCount}
-              onChange={(event) => setCustomGuestCount(event.target.value)}
-            />
-          ) : null}
+          {guestCountOption === 'OTHER' && <input aria-label="Cantidad de personas" inputMode="numeric" placeholder="Cantidad" value={customGuestCount} onChange={event => setCustomGuestCount(event.target.value.replace(/\D/g, ''))} />}
         </div>
-
-        <label className={styles.field}>
-          <span>Comentario</span>
-          <textarea
-            rows={4}
-            value={tableComment}
-            onChange={(event) => setTableComment(event.target.value)}
-          />
-        </label>
-
-        <button
-          className={styles.primaryAction}
-          type="button"
-          onClick={handleOpenTable}
-        >
-          Abrir mesa
-        </button>
+        <label className={styles.field}><span>Comentario de la mesa <small>(opcional)</small></span><textarea rows={3} maxLength={500} placeholder="Celebración, ubicación, indicaciones…" value={tableComment} onChange={event => setTableComment(event.target.value)} /></label>
+        <button className={styles.primaryAction} disabled={selectedSaveStatus === 'saving' || guestCount <= 0 || !employeeId} type="button" onClick={() => void handleOpenTable()}><Utensils size={18} /> {selectedSaveStatus === 'saving' ? 'Abriendo mesa…' : 'Abrir mesa y tomar pedido'}</button>
       </aside>
     )
   }
 
   function renderOrderPanel() {
-    if (!selectedTable) {
-      return renderEmptyTablePanel()
-    }
-
-    if (!selectedOrder) {
-      return renderClosedTablePanel()
-    }
-
+    if (!selectedTable) return renderEmptyTablePanel()
+    if (!selectedOrder) return renderClosedTablePanel()
     const subtotal = calculateOrderSubtotal(selectedOrder.items)
-
     if (panelMode === 'CLOSE') {
+      const fullAccount = closeItems.length === selectedOrder.items.length
       return (
-        <aside className={styles.detailPanel}>
-          <div className={styles.panelHeader}>
-            <div>
-              <p className={styles.panelEyebrow}>Cerrar</p>
-              <h3>{selectedTable.name}</h3>
-            </div>
-            <button
-              className={styles.iconButton}
-              type="button"
-              onClick={() => setPanelMode('ORDER')}
-            >
-              x
-            </button>
+        <aside id="restaurant-table-detail" className={styles.detailPanel}>
+          <div className={styles.detailHeading}>
+            <div className={styles.panelHeader}><div><p className={styles.panelEyebrow}>Cobro de mesa</p><h3>{selectedTable.name}</h3></div><button className={styles.backIcon} aria-label="Volver a la comanda" type="button" disabled={checkoutBusy} onClick={() => setPanelMode('ORDER')}><ArrowLeft /></button></div>
+            <p>Selecciona qué productos se incluyen en este pago.</p>
           </div>
-
+          {operationError && <FormValidationAlert message={operationError} />}
+          <div className={styles.checkoutAmount}><span>Total a cobrar</span><strong>{formatCurrency(selectedTotal)}</strong><small>{fullAccount ? 'Cuenta completa' : 'Pago parcial'}</small></div>
+          <div className={styles.panelSectionHeader}><h4>Productos a cobrar</h4><button type="button" className={styles.textButton} disabled={checkoutBusy} onClick={() => setSelectedCloseItemIds(fullAccount ? [] : selectedOrder.items.map(item => item.id))}>{fullAccount ? 'Deseleccionar' : 'Seleccionar todos'}</button></div>
           <div className={styles.closeList}>
-            {selectedOrder.items.map((item) => (
+            {selectedOrder.items.map(item => (
               <label className={styles.payableItem} key={item.id}>
-                <span>
-                  <strong>{item.productName}</strong>
-                  <small>
-                    {item.quantity} und - {formatCurrency(calculateOrderItemTotal(item))}
-                  </small>
-                </span>
-                <input
-                  checked={selectedCloseItemIds.includes(item.id)}
-                  type="checkbox"
-                  onChange={(event) => {
-                    setSelectedCloseItemIds((currentIds) =>
-                      event.target.checked
-                        ? [...currentIds, item.id]
-                        : currentIds.filter((currentId) => currentId !== item.id),
-                    )
-                  }}
-                />
+                <input checked={selectedCloseItemIds.includes(item.id)} disabled={checkoutBusy} type="checkbox" onChange={event => setSelectedCloseItemIds(current => event.target.checked ? [...current, item.id] : current.filter(id => id !== item.id))} />
+                <span><strong>{item.productName}</strong><small>{item.quantity} unidades</small></span>
+                <strong>{formatCurrency(calculateOrderItemTotal(item))}</strong>
               </label>
             ))}
           </div>
-
-          <label className={styles.field}>
-            <span>Cliente</span>
-            <SearchableSelect
-              value={customerId}
-              onChange={(event) => setCustomerId(event.target.value)}
-            >
-              <option value="">Sin cliente</option>
-              {customers.map((customer) => (
-                <option key={customer.id} value={customer.id}>
-                  {customer.name}
-                </option>
-              ))}
-            </SearchableSelect>
-          </label>
-
+          <label className={styles.field}><span>Cliente (opcional)</span><SearchableSelect value={customerId} onChange={event => setCustomerId(event.target.value)}><option value="">Consumidor final</option>{customers.map(customer => <option key={customer.id} value={customer.id}>{customer.name}</option>)}</SearchableSelect></label>
           <div className={styles.twoColumns}>
-            <label className={styles.field}>
-              <span>Descuento</span>
-              <input
-                inputMode="decimal"
-                value={discountInput}
-                onChange={(event) => setDiscountInput(event.target.value)}
-              />
-            </label>
-            <label className={styles.field}>
-              <span>Propina %</span>
-              <input
-                inputMode="decimal"
-                value={tipPercentInput}
-                onChange={(event) => setTipPercentInput(event.target.value)}
-              />
-            </label>
+            <label className={styles.field}><span>Descuento ($)</span><input inputMode="decimal" value={discountInput} onChange={event => setDiscountInput(event.target.value)} /></label>
+            <label className={styles.field}><span>Propina (%)</span><input inputMode="decimal" value={tipPercentInput} onChange={event => setTipPercentInput(event.target.value)} /></label>
           </div>
-
-          <div className={styles.paymentGrid}>
-            {restaurantPaymentMethods.map((method) => (
-              <button
-                className={
-                  paymentMethod === method.value
-                    ? styles.activePaymentMethod
-                    : styles.paymentMethod
-                }
-                key={method.value}
-                type="button"
-                onClick={() => setPaymentMethod(method.value)}
-              >
-                {method.label}
-              </button>
-            ))}
-          </div>
-
-          {paymentMethod === 'CASH' ? (
-            <label className={styles.field}>
-              <span>Con cuanto paga</span>
-              <input
-                inputMode="decimal"
-                placeholder={formatCurrency(selectedTotal)}
-                value={cashReceivedInput}
-                onChange={(event) => setCashReceivedInput(event.target.value)}
-              />
-            </label>
-          ) : null}
-
+          <div className={styles.field}><span>Medio de pago</span><div className={styles.paymentGrid}>{restaurantPaymentMethods.map(method => <button className={paymentMethod === method.value ? styles.activePaymentMethod : styles.paymentMethod} key={method.value} aria-pressed={paymentMethod === method.value} type="button" onClick={() => setPaymentMethod(method.value)}>{method.label}</button>)}</div></div>
+          {paymentMethod === 'CASH' && <label className={styles.field}><span>Efectivo recibido</span><div className={styles.cashInput}><input inputMode="decimal" placeholder={formatCurrency(selectedTotal)} value={cashReceivedInput} onChange={event => setCashReceivedInput(event.target.value)} /><button className={styles.secondaryAction} type="button" onClick={() => setCashReceivedInput(String(selectedTotal))}>Exacto</button></div></label>}
           <div className={styles.totalsBox}>
-            <span>Subtotal</span>
-            <strong>{formatCurrency(selectedSubtotal)}</strong>
-            <span>Propina</span>
-            <strong>{formatCurrency(tipAmount)}</strong>
-            <span>Descuento</span>
-            <strong>-{formatCurrency(discountTotal)}</strong>
-            <span>Cambio</span>
-            <strong>{formatCurrency(changeDue)}</strong>
-            <span>Total</span>
-            <strong>{formatCurrency(selectedTotal)}</strong>
+            <span>Subtotal</span><strong>{formatCurrency(selectedSubtotal)}</strong>
+            <span>Propina</span><strong>{formatCurrency(tipAmount)}</strong>
+            <span>Descuento</span><strong>−{formatCurrency(discountTotal)}</strong>
+            {paymentMethod === 'CASH' && <><span>Cambio</span><strong>{formatCurrency(changeDue)}</strong></>}
           </div>
-
-          <button
-            className={styles.primaryAction}
-            disabled={
-              createSaleMutation.isPending ||
-              saveRestaurantTableOrderMutation.isPending ||
-              deleteRestaurantTableOrderMutation.isPending ||
-              closeItems.length === 0
-            }
-            type="button"
-            onClick={() => {
-              void handleConfirmClose()
-            }}
-          >
-            {createSaleMutation.isPending ? 'Confirmando...' : 'Confirmar cierre'}
-          </button>
+          <div className={styles.checkoutFooter}>
+            <button className={styles.primaryAction} disabled={checkoutBusy || Boolean(selectedSaveStatus) || !closeItems.length || (paymentMethod === 'CASH' && Boolean(cashReceivedInput.trim()) && cashReceived < selectedTotal)} type="button" onClick={() => void handleConfirmClose()}><Wallet size={18} />{checkoutBusy ? 'Registrando cobro…' : fullAccount ? 'Cobrar y liberar mesa' : 'Cobrar selección'}</button>
+          </div>
         </aside>
       )
     }
-
     return (
-      <aside className={styles.detailPanel}>
-        <div className={styles.panelHeader}>
-          <div>
-            <p className={styles.panelEyebrow}>
-              Atendido por {selectedOrder.employeeName}
-            </p>
-            <h3>{selectedTable.name}</h3>
-          </div>
-          <button
-            className={styles.iconButton}
-            type="button"
-            onClick={() => {
-              setMoveTargetZoneId(activeZoneId)
-              setIsMoveDialogOpen(true)
-            }}
-          >
-            Mover
-          </button>
+      <aside id="restaurant-table-detail" className={styles.detailPanel}>
+        <div className={styles.detailHeading}>
+          <span className={styles.occupiedIndicator}>En servicio</span>
+          <div className={styles.panelHeader}><h3>{selectedTable.name}</h3><button className={styles.secondaryAction} disabled={Boolean(selectedSaveStatus) || checkoutBusy} type="button" onClick={() => { setMoveTargetZoneId(activeZoneId); setIsMoveDialogOpen(true) }}><ArrowLeftRight size={15} /> Mover</button></div>
+          <div className={styles.orderMeta}><span><Users size={14} /> {selectedOrder.guestCount} personas</span><span><Clock3 size={14} /> {new Date(selectedOrder.openedAt).toLocaleTimeString('es-CO', { hour: 'numeric', minute: '2-digit' })}</span></div>
+          <p>Atiende {selectedOrder.employeeName}</p>
+          {selectedOrder.comment && <p className={styles.tableComment}>{selectedOrder.comment}</p>}
         </div>
-
-        <div className={styles.orderMeta}>
-          <span>{selectedOrder.guestCount} personas</span>
-          {selectedOrder.comment ? <span>{selectedOrder.comment}</span> : null}
+        {renderSaveStatus()}
+        <div className={styles.panelSectionHeader}><h4>Comanda <span className={styles.itemCount}>{selectedOrder.items.reduce((sum, item) => sum + item.quantity, 0)}</span></h4><button className={styles.secondaryAction} type="button" onClick={openProductBrowser}><Plus size={16} /> Agregar platos</button></div>
+        {renderOrderItems(selectedOrder)}
+        <div className={styles.orderFooter}>
+          <div className={styles.panelFooter}><span>Total de la cuenta</span><strong>{formatCurrency(subtotal)}</strong></div>
+          <button className={styles.primaryAction} disabled={!selectedOrder.items.length || Boolean(selectedSaveStatus) || checkoutBusy} type="button" onClick={() => { resetCloseForm(); setSelectedCloseItemIds(selectedOrder.items.map(item => item.id)); setPanelMode('CLOSE') }}><Wallet size={18} /> Cobrar cuenta</button>
+          {selectedOrder.items.length > 0 ? <button className={styles.secondaryAction} type="button" onClick={() => void printTableAccount()}><Printer size={16} /> Imprimir cuenta</button> : <button className={styles.secondaryAction} disabled={Boolean(selectedSaveStatus)} type="button" onClick={() => void closeEmptyTable()}>Liberar mesa</button>}
         </div>
-
-        <div className={styles.panelSectionHeader}>
-          <h4>Productos</h4>
-          <button
-            className={styles.secondaryAction}
-            type="button"
-            onClick={() => setIsProductBrowserOpen(true)}
-          >
-            Agregar productos
-          </button>
-        </div>
-
-        {selectedOrder.items.length === 0 ? (
-          <div className={styles.emptyPanel}>
-            <strong>Elige los platos o bebidas.</strong>
-            <span>Cuando agregues productos aparecera la comanda de la mesa.</span>
-          </div>
-        ) : (
-          <div className={styles.orderItems}>
-            {selectedOrder.items.map((item) => (
-              <article className={styles.orderItem} key={item.id}>
-                <div>
-                  <strong>{item.productName}</strong>
-                  <span>{formatCurrency(calculateOrderItemUnitPrice(item))}</span>
-                  {getItemModifierSummary(item) ? (
-                    <small>{getItemModifierSummary(item)}</small>
-                  ) : null}
-                </div>
-                <div className={styles.itemControls}>
-                  <button
-                    type="button"
-                    onClick={() => handleQuantityChange(item.id, item.quantity - 1)}
-                  >
-                    -
-                  </button>
-                  <span>{item.quantity}</span>
-                  <button
-                    type="button"
-                    onClick={() => handleQuantityChange(item.id, item.quantity + 1)}
-                  >
-                    +
-                  </button>
-                </div>
-                <button
-                  className={styles.fullButton}
-                  type="button"
-                  onClick={() => setModifierItemId(item.id)}
-                >
-                  Editar o agregar modificador
-                </button>
-                <button
-                  className={styles.dangerLink}
-                  type="button"
-                  onClick={() => handleRemoveItem(item.id)}
-                >
-                  Eliminar
-                </button>
-              </article>
-            ))}
-          </div>
-        )}
-
-        <button
-          className={styles.linkAction}
-          type="button"
-          onClick={() => window.print()}
-        >
-          Imprimir cuenta
-        </button>
-
-        <div className={styles.panelFooter}>
-          <span>Subtotal</span>
-          <strong>{formatCurrency(subtotal)}</strong>
-        </div>
-
-        <button
-          className={styles.primaryAction}
-          disabled={selectedOrder.items.length === 0}
-          type="button"
-          onClick={() => {
-            setSelectedCloseItemIds(selectedOrder.items.map((item) => item.id))
-            setPanelMode('CLOSE')
-          }}
-        >
-          Cerrar mesa
-        </button>
       </aside>
     )
   }
@@ -1641,7 +1555,7 @@ export function RestaurantTablesWorkspace() {
                     type="button"
                     onClick={() => handleAddCounterSaleProduct(product)}
                   >
-                    <span className={styles.productImagePlaceholder}>CG</span>
+                    <span className={styles.catalogPhoto}><SalesProductPhoto src={resolveProductImageUrl(product.imageUrls)} /></span>
                     <strong>{formatCurrency(product.price)}</strong>
                     <span>{product.name}</span>
                     <small>{getProductCategoryLabel(product, categoryNameById)}</small>
@@ -2238,7 +2152,7 @@ export function RestaurantTablesWorkspace() {
     return (
       <div className={styles.page}>
         {operationError ? (
-          <div className={styles.feedback} role="status">
+          <div className={styles.feedback} role="alert">
             {operationError}
           </div>
         ) : null}
@@ -2251,205 +2165,86 @@ export function RestaurantTablesWorkspace() {
   return (
     <div className={styles.page}>
       <header className={styles.header}>
-        <div>
-          <p className={styles.eyebrow}>Operacion restaurante</p>
-          <h2>Mesas</h2>
+        <div className={styles.headerTitle}>
+          <span className={styles.headerIcon}><Utensils /></span>
+          <div><h2>Mesas del restaurante</h2><p>Administra pedidos y cuentas del servicio.</p></div>
         </div>
         <div className={styles.headerActions}>
-          <button
-            className={styles.cashRegisterPill}
-            type="button"
-            onClick={() => setSalesHistoryOpen(true)}
-          >
-            Historial de ventas
-          </button>
-          <Link className={styles.cashRegisterPill} to={routePaths.movements}>
-            {currentCashRegisterSession ? 'Caja abierta' : 'Abrir caja'}
-          </Link>
-          <button
-            className={styles.successButton}
-            type="button"
-            onClick={() => {
-              setIsCounterSaleOpen(true)
-              setOperationError(null)
-            }}
-          >
-            Nueva venta
-          </button>
-          <button
-            className={styles.successButton}
-            type="button"
-            onClick={() => {
-              setIsFreeSaleOpen(true)
-              setOperationError(null)
-            }}
-          >
-            Nueva venta libre
-          </button>
-          <Link className={styles.dangerButton} to={routePaths.expenses}>
-            Nuevo gasto
-          </Link>
+          <Link className={styles.cashStatus} data-open={Boolean(currentCashRegisterSession)} to={routePaths.cashRegister}><span />{currentCashRegisterSession ? 'Caja abierta' : 'Abrir caja'}</Link>
+          <button className={styles.headerSecondary} type="button" onClick={() => setSalesHistoryOpen(true)}><History size={17} /> Historial de ventas</button>
+          <button className={styles.headerSecondary} type="button" onClick={() => { setIsFreeSaleOpen(true); setOperationError(null) }}>Venta libre</button>
+          <Link className={styles.headerSecondary} to={routePaths.expenses}>Nuevo gasto</Link>
+          <button className={styles.headerPrimary} type="button" onClick={() => { setIsCounterSaleOpen(true); setOperationError(null) }}><Plus size={18} /> Venta mostrador</button>
         </div>
       </header>
 
-      {operationError ? (
-        <div className={styles.feedback} role="status">
-          {operationError}
-        </div>
-      ) : null}
+      {operationError && <div className={styles.feedback} role="alert"><span>{operationError}</span><button aria-label="Cerrar mensaje" type="button" onClick={() => setOperationError(null)}><X size={16} /></button></div>}
 
       <main className={styles.workspace}>
         <section className={styles.tablesSection}>
-          <div className={styles.zoneBar}>
-            <div className={styles.zoneTabs}>
-              {workspace.zones.map((zone) => (
-                <button
-                  className={
-                    activeZoneId === zone.id ? styles.activeZoneTab : styles.zoneTab
-                  }
-                  key={zone.id}
-                  type="button"
-                  onClick={() => {
-                    handleSelectZone(zone.id)
-                  }}
-                >
-                  {zone.name}
-                </button>
-              ))}
-            </div>
-            <button
-              className={styles.settingsButton}
-              type="button"
-              onClick={() => setIsConfigOpen(true)}
-            >
-              Configurar
-            </button>
-            <input
-              className={styles.searchInput}
-              placeholder="Numero de mesa"
-              value={tableSearchValue}
-              onChange={(event) => setTableSearchValue(event.target.value)}
-            />
+          <div className={styles.floorTop}>
+            <div><h3><LayoutGrid size={19} /> Salón</h3><p>Selecciona una mesa para atenderla.</p></div>
+            <button className={styles.settingsButton} type="button" onClick={() => setIsConfigOpen(true)}><Settings2 size={16} /> Configurar mesas</button>
           </div>
-
-          <div className={styles.tableGrid}>
-            {visibleTables.map((table) => {
-              const order = workspace.orders[table.id]
-              const isSelected = selectedTableId === table.id
-
-              return (
-                <button
-                  className={isSelected ? styles.selectedTableCard : styles.tableCard}
-                  key={table.id}
-                  type="button"
-                  onClick={() => selectTable(table.id)}
-                >
-                  <span className={styles.tableIcon}>II</span>
+          <div className={styles.zoneTabs} aria-label="Zonas del restaurante">
+            {workspace.zones.map(zone => <button className={activeZoneId === zone.id ? styles.activeZoneTab : styles.zoneTab} aria-pressed={activeZoneId === zone.id} key={zone.id} type="button" onClick={() => handleSelectZone(zone.id)}>{zone.name}</button>)}
+          </div>
+          <div className={styles.floorStats}>
+            <article><span className={styles.statAvailable}><LayoutGrid /></span><div><strong>{activeZoneTables.length - activeOrderCount}</strong><small>Disponibles</small></div></article>
+            <article><span className={styles.statOccupied}><Users /></span><div><strong>{activeOrderCount}</strong><small>En servicio</small></div></article>
+            <article><span className={styles.statSales}><ReceiptText /></span><div><strong>{formatCurrency(activeOrderSubtotal)}</strong><small>Por cobrar en la zona</small></div></article>
+          </div>
+          <div className={styles.floorFilters}>
+            <div className={styles.filterTabs} aria-label="Filtrar mesas">
+              {([['ALL','Todas'],['AVAILABLE','Disponibles'],['OPEN','En servicio']] as const).map(([value,label]) => <button key={value} aria-pressed={tableFilter === value} type="button" onClick={() => setTableFilter(value)}>{label}</button>)}
+            </div>
+            <label className={styles.tableSearch}><Search size={18} /><input aria-label="Buscar mesa" placeholder="Buscar mesa" value={tableSearchValue} onChange={event => setTableSearchValue(event.target.value)} /></label>
+          </div>
+          {restaurantWorkspaceQuery.isLoading ? <div className={styles.emptyState}>Cargando mesas…</div> : restaurantWorkspaceQuery.isError ? <div className={styles.emptyState}><strong>No pudimos consultar las mesas.</strong><button className={styles.secondaryAction} type="button" onClick={() => void restaurantWorkspaceQuery.refetch()}>Reintentar</button></div> :
+            <div className={styles.tableGrid}>
+              {visibleTables.map(table => {
+                const order = workspace.orders[table.id]
+                const selected = selectedTableId === table.id
+                return <button className={selected ? styles.selectedTableCard : styles.tableCard} data-occupied={Boolean(order)} aria-pressed={selected} key={table.id} type="button" disabled={checkoutBusy} onClick={() => selectTable(table.id)}>
+                  <span className={styles.tableCardTop}><span className={styles.tableIcon}><Utensils size={20} /></span><span className={order ? styles.openBadge : styles.closedBadge}><i />{order ? 'En servicio' : 'Disponible'}</span></span>
                   <strong>{table.name}</strong>
-                  <span className={order ? styles.openBadge : styles.closedBadge}>
-                    {order ? `${order.guestCount} - Abierta` : 'Cerrada'}
-                  </span>
-                  <span className={styles.tableArrow}>›</span>
+                  <span className={styles.tableCardBottom}>{order ? <><span><Users size={14} /> {order.guestCount}</span><b>{formatCurrency(calculateOrderSubtotal(order.items))}</b></> : <><span>Abrir mesa</span><ChevronRight size={16} /></>}</span>
                 </button>
-              )
-            })}
-          </div>
-
-          {visibleTables.length === 0 ? (
-            <div className={styles.emptyState}>
-              <strong>No hay mesas en {activeZone?.name ?? 'esta sala'}.</strong>
-              <span>Agrega mesas desde configuracion para empezar a atender.</span>
-            </div>
-          ) : null}
+              })}
+            </div>}
+          {!restaurantWorkspaceQuery.isLoading && !restaurantWorkspaceQuery.isError && !visibleTables.length && <div className={styles.emptyState}><LayoutGrid /><strong>{tableSearchValue || tableFilter !== 'ALL' ? 'Ninguna mesa coincide' : `No hay mesas en ${activeZone?.name ?? 'esta sala'}`}</strong><span>{tableSearchValue || tableFilter !== 'ALL' ? 'Cambia el filtro para ver las mesas disponibles.' : 'Agrega mesas desde configuración.'}</span></div>}
         </section>
-
         {renderOrderPanel()}
       </main>
 
       {isCounterSaleOpen ? renderCounterSaleDrawer() : null}
-
       {isFreeSaleOpen ? renderFreeSaleModal() : null}
 
-      {isProductBrowserOpen ? (
-        <div className={styles.overlayPanel}>
-          <section className={styles.productBrowser}>
-            <div className={styles.panelHeader}>
-              <div>
-                <p className={styles.panelEyebrow}>Carta</p>
-                <h3>Agregar productos a {selectedTable?.name}</h3>
-              </div>
-              <button
-                className={styles.iconButton}
-                type="button"
-                onClick={() => setIsProductBrowserOpen(false)}
-              >
-                x
-              </button>
+      <SideDrawer isOpen={isProductBrowserOpen && Boolean(selectedOrder)} title={`Agregar platos · ${selectedTable?.name ?? 'Mesa'}`} description="Selecciona un producto para sumar una unidad a la comanda." panelClassName={styles.catalogDrawer} bodyClassName={styles.catalogDrawerBody} onClose={() => setIsProductBrowserOpen(false)}
+        footer={<div className={styles.catalogFooter}><div><small>Total de la comanda</small><strong>{formatCurrency(calculateOrderSubtotal(selectedOrder?.items ?? []))}</strong></div><button className={styles.headerPrimary} type="button" onClick={() => setIsProductBrowserOpen(false)}><Check size={18} /> Listo, ver comanda</button></div>}>
+        {operationError && <FormValidationAlert message={operationError} />}
+        <div className={styles.catalogLayout}>
+          <div className={styles.menuCatalog}>
+            <label className={styles.tableSearch}><Search size={18} /><input aria-label="Buscar productos" placeholder="Buscar plato, nombre o código" value={productSearchValue} onChange={event => setProductSearchValue(event.target.value)} /></label>
+            <div className={styles.categoryTabs}>
+              <button className={activeProductCategory === 'ALL' ? styles.activeZoneTab : styles.zoneTab} type="button" onClick={() => setActiveProductCategory('ALL')}>Todos</button>
+              {productCategories.map(category => <button className={activeProductCategory === category.id ? styles.activeZoneTab : styles.zoneTab} key={category.id} type="button" onClick={() => setActiveProductCategory(category.id)}>{category.label}</button>)}
             </div>
-
-            <div className={styles.productToolbar}>
-              <input
-                placeholder="Buscar productos"
-                value={productSearchValue}
-                onChange={(event) => setProductSearchValue(event.target.value)}
-              />
-              <div className={styles.categoryTabs}>
-                <button
-                  className={
-                    activeProductCategory === 'ALL'
-                      ? styles.activeZoneTab
-                      : styles.zoneTab
-                  }
-                  type="button"
-                  onClick={() => setActiveProductCategory('ALL')}
-                >
-                  Todos
+            {productsQuery.isLoading ? <div className={styles.emptyState}>Cargando carta…</div> : productsQuery.isError ? <div className={styles.emptyState}><strong>No pudimos cargar la carta.</strong><button className={styles.secondaryAction} onClick={() => void productsQuery.refetch()} type="button">Reintentar</button></div> : <div className={styles.productGrid}>
+              {filteredProducts.map(product => {
+                const quantity = selectedOrder?.items.filter(item => item.productId === product.id).reduce((sum, item) => sum + item.quantity, 0) ?? 0
+                return <button className={styles.productCard} key={product.id} type="button" onClick={() => handleAddProduct(product)} aria-label={`Agregar ${product.name}`}>
+                  <span className={styles.catalogPhoto}><SalesProductPhoto src={resolveProductImageUrl(product.imageUrls)} />{quantity > 0 && <span className={styles.productQuantity}>{quantity}</span>}</span>
+                  <span className={styles.productName}>{product.name}</span><small>{getProductCategoryLabel(product, categoryNameById)}</small>
+                  <span className={styles.productCardBottom}><strong>{formatCurrency(product.price)}</strong><span className={styles.addProductIcon}><Plus size={18} /></span></span>
                 </button>
-                {productCategories.map((category) => (
-                  <button
-                    className={
-                      activeProductCategory === category.id
-                        ? styles.activeZoneTab
-                        : styles.zoneTab
-                    }
-                    key={category.id}
-                    type="button"
-                    onClick={() => setActiveProductCategory(category.id)}
-                  >
-                    {category.label}
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            {productsQuery.isError ? (
-              <div className={styles.feedback}>
-                {getErrorMessage(productsQuery.error, 'No se pudo cargar la carta.')}
-              </div>
-            ) : null}
-
-            <div className={styles.productGrid}>
-              {filteredProducts.map((product) => (
-                <button
-                  className={styles.productCard}
-                  key={product.id}
-                  type="button"
-                  onClick={() => handleAddProduct(product)}
-                >
-                  <span className={styles.productImagePlaceholder}>CG</span>
-                  <strong>{formatCurrency(product.price)}</strong>
-                  <span>{product.name}</span>
-                  <small>{getProductCategoryLabel(product, categoryNameById)}</small>
-                </button>
-              ))}
-            </div>
-
-            {productsQuery.isLoading ? (
-              <div className={styles.emptyState}>Cargando carta...</div>
-            ) : null}
-          </section>
+              })}
+            </div>}
+            {!productsQuery.isLoading && !productsQuery.isError && !filteredProducts.length && <div className={styles.emptyState}>No encontramos productos con esta búsqueda.</div>}
+          </div>
+          {selectedOrder && <aside className={styles.catalogOrder}><div className={styles.panelSectionHeader}><h4>Pedido actual</h4><span className={styles.itemCount}>{selectedOrder.items.reduce((sum, item) => sum + item.quantity, 0)}</span></div>{renderSaveStatus()}{renderOrderItems(selectedOrder, true)}</aside>}
         </div>
-      ) : null}
+      </SideDrawer>
 
       {modifierItem ? (
         <ModalShell
@@ -2569,9 +2364,9 @@ export function RestaurantTablesWorkspace() {
 
             <button
               className={styles.primaryAction}
-              disabled={!moveTargetTableId}
+              disabled={!moveTargetTableId || moveRestaurantTableOrderMutation.isPending}
               type="button"
-              onClick={handleMoveTable}
+              onClick={() => void handleMoveTable()}
             >
               Mover mesa
             </button>
@@ -2590,6 +2385,8 @@ export function RestaurantTablesWorkspace() {
         onClose={() => setCashRegisterFlowOpen(false)}
         onOpened={resumeCashSessionFlow}
       />
+
+      {confirmationDialog}
 
       {completedSale ? (
         <ModalShell

@@ -24,6 +24,7 @@ import {
   removePlatformBusinessEmployee,
   listPlatformBusinesses,
   getPlatformInvoiceQuota,
+  getPlatformPlanOffers,
   deletePlatformBusiness,
   createPlatformBusiness,
   planModules,
@@ -134,19 +135,17 @@ function BusinessProfile({ business }: { business: PlatformBusiness }) {
   </section>;
 }
 
-function PlanModuleFields({ modules = [], onChange }: { modules?: PlanModule[]; onChange: (modules: PlanModule[]) => void }) {
+function PlanModuleSummary({ modules, legacy }: { modules?: PlanModule[]; legacy: boolean }) {
   return (
-    <fieldset className={styles.moduleFields}>
-      <legend>Módulos adicionales</legend>
-      {(Object.keys(planModules) as PlanModule[]).map((module) => (
-        <label key={module}>
-          <input type="checkbox" checked={modules.includes(module)} onChange={(event) =>
-            onChange(event.target.checked ? [...modules, module] : modules.filter((item) => item !== module))
-          } />
-          {planModules[module]}
-        </label>
-      ))}
-    </fieldset>
+    <section className={styles.moduleFields} aria-label="Módulos del plan">
+      <div className={styles.moduleSummaryTitle}>
+        <strong>{legacy ? "Acceso del plan anterior" : "Módulos incluidos en el plan"}</strong>
+        <small>{legacy ? "Se conserva el acceso contratado hasta asignar Básico o Pro." : "Se asignan automáticamente según el plan seleccionado."}</small>
+      </div>
+      {modules === undefined ? <small>Consultando los módulos del plan…</small> :
+        modules.length === 0 ? <small>Sin módulos adicionales incluidos.</small> :
+          modules.map((module) => <span className={styles.moduleBadge} key={module}><Check size={14} aria-hidden="true" />{planModules[module]}</span>)}
+    </section>
   );
 }
 
@@ -394,6 +393,14 @@ function BusinessEditor({ business, userId, onDeleted }: { business: PlatformBus
     },
   });
   const managed = Boolean(business.platformSettings?.managed);
+  const offers = useQuery({
+    queryKey: ["platform-plan-offers", userId],
+    queryFn: getPlatformPlanOffers,
+  });
+  const selectedOffer = offers.data?.find((offer) => offer.code === draft.planCode);
+  const selectedModules = draft.planCode === "NONE" ? [] : draft.planCode
+    ? selectedOffer?.modules ?? (draft.planCode === business.platformSettings?.planCode ? business.platformSettings?.modules : undefined)
+    : draft.modules ?? [];
   const ownerInvitation = business.ownerInvitations?.[0];
   const { confirm, confirmationDialog } = useConfirmDialog();
   const renew = useMutation({
@@ -505,10 +512,10 @@ function BusinessEditor({ business, userId, onDeleted }: { business: PlatformBus
             Vigencia hasta
             <input type="date" value={draft.validUntil ?? ""} onChange={(event) => updateDraft("validUntil", event.target.value || null)} />
           </label>
-          {managed && !draft.planCode ? <PlanModuleFields modules={draft.modules} onChange={(modules) => updateDraft("modules", modules)} /> : null}
+          {(managed || draft.planCode) ? <PlanModuleSummary modules={selectedModules} legacy={!draft.planCode} /> : null}
         </fieldset>
         <p className={styles.notice}>{managed
-          ? "El servidor aplica el estado, la vigencia, los módulos y el cupo. Si reduces el cupo, los usuarios actuales conservan su acceso."
+          ? "Los módulos se asignan según el plan comercial. El servidor aplica la vigencia y el cupo de usuarios."
           : "Esta empresa conserva su acceso habitual. Los datos de esta ficha son informativos."}</p>
         {save.isError ? (
           <div className={styles.error} role="alert">
