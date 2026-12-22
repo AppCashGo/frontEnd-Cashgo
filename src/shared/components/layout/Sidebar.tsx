@@ -4,7 +4,7 @@ import { NavLink, useLocation, useNavigate } from "react-router-dom";
 import { useAuthSessionStore } from "@/modules/auth/hooks/use-auth-session-store";
 import { getCurrentAuthUser } from "@/modules/auth/services/auth-api";
 import { usePlatformAccess } from "@/modules/platform-admin/platform-admin-api";
-import { useBusinessPlan } from "@/modules/auth/hooks/use-business-plan";
+import { hasBusinessPlanModule, useBusinessPlan } from "@/modules/auth/hooks/use-business-plan";
 import {
   getActiveBusiness,
   getActiveBusinessCategory,
@@ -188,21 +188,18 @@ export function Sidebar({
     activeBusinessCategory,
     activeBusinessRole,
   );
-  const businessRoutes = navigationRoutes.filter(
-    (route) =>
-      route.group === "business" &&
-      route.isVisible &&
-      !(
-        navigationPreset === "simpleCash" &&
-        (route.segment === routeSegments.simpleCashOpening ||
-          route.segment === routeSegments.simpleCashExpense)
-      ),
-  );
-  const contactRoutes = navigationRoutes.filter(
-    (route) => route.group === "contacts" && route.isVisible,
-  );
-  const settingsRoute = navigationRoutes.find(
-    (route) => route.segment === routeSegments.settings && route.isVisible,
+  const navigationGroups = [
+    { id: "operation", label: languageCode === "es" ? "Operación" : "Operations" },
+    { id: "finance", label: languageCode === "es" ? "Finanzas" : "Finance" },
+    { id: "inventory", label: languageCode === "es" ? "Inventario y producción" : "Inventory and production" },
+    { id: "contacts", label: languageCode === "es" ? "Contactos y equipo" : "Contacts and team" },
+    { id: "administration", label: languageCode === "es" ? "Administración" : "Administration" },
+  ] as const;
+  const visibleRoutes = navigationRoutes.filter(route =>
+    route.isVisible &&
+    !(navigationPreset === "simpleCash" &&
+      (route.segment === routeSegments.simpleCashOpening ||
+        route.segment === routeSegments.simpleCashExpense)),
   );
   const hasMultipleBusinesses = Boolean(user && user.businesses.length > 1);
   const activeRoleLabel = getRoleLabel(
@@ -322,6 +319,12 @@ export function Sidebar({
   }
 
   function renderNavigationRoute(route: (typeof navigationRoutes)[number]) {
+    const featureBadge = plan?.blocked
+      ? "PLAN"
+      : !hasBusinessPlanModule(plan, route.segment)
+        ? dictionary.layout.sidebar.proBadge
+        : null;
+    const expanded = location.pathname === route.path || location.pathname.startsWith(`${route.path}/`);
     return (
       <div key={route.path} className={styles.navEntry}>
         <NavLink
@@ -352,32 +355,29 @@ export function Sidebar({
             <span className={styles.labelRow}>
               <span className={styles.label}>{route.label}</span>
               <span className={styles.labelMeta}>
-                {plan && (plan.blocked || (["billing", "quotes", "reports", "deliveries"].includes(route.segment) && !plan.modules.some((module) => module === route.segment))) ? <span className={styles.featureBadge}>{plan.blocked ? "PLAN" : "PRO"}</span> : route.featureBadge ? (
-                  <span className={styles.featureBadge}>
-                    {navigationPreset === "retail"
-                      ? dictionary.layout.sidebar.proBadge
-                      : route.featureBadge}
-                  </span>
-                ) : null}
+                {featureBadge && (
+                  <span className={styles.featureBadge}>{featureBadge}</span>
+                )}
                 {route.children?.length ? (
-                  <span className={styles.navChevron}>⌄</span>
+                  <span className={styles.navChevron}>{expanded ? "⌄" : "›"}</span>
                 ) : null}
               </span>
             </span>
           </span>
         </NavLink>
 
-        {route.children?.length ? (
+        {expanded && route.children?.length ? (
           <div className={styles.navChildren}>
             {route.children.map((child) =>
               child.path && !child.isDisabled ? (
                 <NavLink
                   key={`${route.path}-${child.label}`}
                   to={child.path}
+                  end
                   className={({ isActive }) =>
                     joinClassNames(
                       styles.navChild,
-                      isActive && styles.navChildActive,
+                      isActive && (child.path?.includes("?") ? location.search === child.path.slice(child.path.indexOf("?")) : !route.children?.some(item => item.path?.includes("?") && item.path === location.pathname + location.search)) && styles.navChildActive,
                     )
                   }
                   onClick={handleRouteClick}
@@ -540,27 +540,28 @@ export function Sidebar({
           ) : null}
 
           <nav className={styles.navigation}>
-            <section className={styles.navigationSection}>
-              <p className={styles.sectionTitle}>
-                {dictionary.layout.sidebar.businessManagement}
-              </p>
-
-              <div className={styles.sectionItems}>
-                {businessRoutes.map(renderNavigationRoute)}
-              </div>
-            </section>
-
-            {navigationPreset !== "simpleCash" && (
-              <section className={styles.navigationSection}>
-                <p className={styles.sectionTitle}>
-                  {dictionary.layout.sidebar.contactManagement}
-                </p>
-
-                <div className={styles.sectionItems}>
-                  {contactRoutes.map(renderNavigationRoute)}
-                </div>
-              </section>
-            )}
+            {navigationGroups.map(group => {
+              const routes = visibleRoutes.filter(route => route.group === group.id);
+              const showSubscription = group.id === "administration" && isAdminWorkspaceRole(activeBusinessRole);
+              if (!routes.length && !showSubscription) return null;
+              return (
+                <section key={group.id} className={styles.navigationSection}>
+                  <p className={styles.sectionTitle}>{group.label}</p>
+                  <div className={styles.sectionItems}>
+                    {routes.map(renderNavigationRoute)}
+                    {showSubscription && (
+                      <NavLink className={({ isActive }) => joinClassNames(styles.navItem, isActive && styles.navItemActive)}
+                        to={routePaths.plans} onClick={handleRouteClick}>
+                        <span className={styles.shortLabel}><SidebarIcon name="billing" className={styles.navIcon} /></span>
+                        <span className={styles.copy}><span className={styles.labelRow}><span className={styles.label}>
+                          {languageCode === "es" ? "Mi suscripción" : "My subscription"}
+                        </span></span></span>
+                      </NavLink>
+                    )}
+                  </div>
+                </section>
+              );
+            })}
           </nav>
 
           <div className={styles.sidebarFooter}>
@@ -579,28 +580,7 @@ export function Sidebar({
                 </span>
               </NavLink>
             ) : null}
-            {settingsRoute ? (
-              <NavLink
-                to={settingsRoute.path}
-                className={({ isActive }) =>
-                  joinClassNames(
-                    styles.utilityItem,
-                    isActive && styles.utilityItemActive,
-                  )
-                }
-                onClick={handleRouteClick}
-                onFocus={() => preloadAppRoute(settingsRoute.path)}
-                onMouseEnter={() => preloadAppRoute(settingsRoute.path)}
-                onTouchStart={() => preloadAppRoute(settingsRoute.path)}
-              >
-                <span className={styles.utilityContent}>
-                  <SidebarIcon className={styles.utilityIcon} name="settings" />
-                  <span className={styles.utilityLabel}>
-                    {settingsRoute.label}
-                  </span>
-                </span>
-              </NavLink>
-            ) : null}
+
 
             <div className={styles.supportPanel}>
               <button

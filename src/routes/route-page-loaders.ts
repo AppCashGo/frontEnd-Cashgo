@@ -13,6 +13,7 @@ export const routePageLoaders = {
     import("@/modules/products/pages/ProductsPage").then((module) => ({
       default: module.ProductsPage,
     })),
+  restaurantModifiers: () => import("@/modules/restaurant/pages/RestaurantModifiersPage").then(module => ({ default: module.RestaurantModifiersPage })),
   inventory: () =>
     import("@/modules/inventory/pages/InventoryPage").then((module) => ({
       default: module.InventoryPage,
@@ -21,6 +22,7 @@ export const routePageLoaders = {
     import("@/modules/inventory/pages/BakeryPage").then((module) => ({
       default: module.BakeryPage,
     })),
+  inventoryMovements: () => import("@/modules/inventory/pages/InventoryPage").then(module => ({ default: module.InventoryMovementsWorkspace })),
   inventoryPurchaseOrders: () =>
     import("@/modules/inventory/pages/PurchaseOrdersPage").then((module) => ({
       default: module.PurchaseOrdersPage,
@@ -119,6 +121,7 @@ const routePreloaders = new Map<string, RoutePageLoader>([
   [routePaths.auth, routePageLoaders.auth],
   [routePaths.dashboard, routePageLoaders.dashboard],
   [routePaths.products, routePageLoaders.products],
+  [routePaths.restaurantModifiers, routePageLoaders.restaurantModifiers],
   [routePaths.inventory, routePageLoaders.inventory],
   [routePaths.bakery, routePageLoaders.bakery],
   [

@@ -20,7 +20,6 @@ import type {
 import { filterInventoryMovements } from '@/modules/inventory/utils/filter-inventory-movements'
 import { useProductsQuery } from '@/modules/products/hooks/use-products-query'
 import { routePaths } from '@/routes/route-paths'
-import { useBusinessNavigationPreset } from '@/shared/hooks/use-business-navigation-preset'
 import { getErrorMessage } from '@/shared/utils/get-error-message'
 import styles from './InventoryPage.module.css'
 
@@ -31,7 +30,6 @@ const defaultFilters: InventoryMovementFilters = {
 }
 
 export function InventoryPage() {
-  const navigationPreset = useBusinessNavigationPreset()
   const businessCategory = useAuthSessionStore((state) => getActiveBusinessCategory(state.user))
   const { hash, search } = useLocation()
   const bakeryTab = new URLSearchParams(search).get('bakeryTab')
@@ -41,10 +39,10 @@ export function InventoryPage() {
     return <Navigate replace to={{ pathname: routePaths.bakery, search: bakerySearch }} />
   }
 
-  return navigationPreset === 'retail' ? <RetailInventoryWorkspace /> : <InventoryMovementsWorkspace />
+  return <RetailInventoryWorkspace />
 }
 
-function InventoryMovementsWorkspace() {
+export function InventoryMovementsWorkspace() {
   const canManageInventory = useAuthSessionStore((state) => isTeamManagementRole(state.user?.role))
   const [filters, setFilters] = useState<InventoryMovementFilters>(defaultFilters)
   const deferredFilters = useDeferredValue(filters)

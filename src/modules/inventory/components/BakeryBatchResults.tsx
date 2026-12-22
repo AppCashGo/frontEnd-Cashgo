@@ -80,6 +80,28 @@ export function MojeHistory({ batches, loading, failed, onOpen, onRetry }: {
 }
 
 export function MojeDetailsDrawer({ batch, onClose }: { batch: Moje; onClose: () => void }) {
+  const cents = (amount: number) => Math.round(amount * 100)
+  // Use the original recorded costs. Older output snapshots can be reconstructed
+  // using the same cumulative allocation used when the batch is saved.
+  let cumulativeYield = 0
+  let allocatedBaseCost = 0
+  const projections = batch.outputs.map(output => {
+    cumulativeYield += output.quantity
+    const cumulativeBaseCost = batch.actualYield > 0
+      ? Math.round(cents(batch.baseCost) * cumulativeYield / batch.actualYield)
+      : 0
+    const cost = output.totalCost == null
+      ? cumulativeBaseCost - allocatedBaseCost + cents(output.extraCost)
+      : cents(output.totalCost)
+    allocatedBaseCost = cumulativeBaseCost
+    const revenue = cents(output.salePrice) * output.quantity
+    const netRevenue = (cents(output.unitCost) + cents(output.estimatedMargin)) * output.quantity
+    return { output, revenue, cost, netRevenue, profit: netRevenue - cost }
+  })
+  const totalRevenue = projections.reduce((sum, item) => sum + item.revenue, 0)
+  const totalNetRevenue = projections.reduce((sum, item) => sum + item.netRevenue, 0)
+  const totalProfit = totalNetRevenue - cents(batch.totalCost)
+  const hasTaxes = totalRevenue !== totalNetRevenue
   return (
     <AppDrawer isOpen size="xl" title={`Detalle del moje #${batch.id}`}
       description={`${batch.recipeName} · ${date.format(new Date(batch.createdAt))}`}
@@ -92,17 +114,35 @@ export function MojeDetailsDrawer({ batch, onClose }: { batch: Moje; onClose: ()
           <div><dt>Masa por unidad</dt><dd>{cop(batch.baseCostPerUnit)}</dd><small>Promedio antes de extras</small></div>
           <div><dt>Costo total</dt><dd>{cop(batch.totalCost)}</dd><small>Masa y extras</small></div>
         </dl>
+        <section className={styles.projection} aria-label="Proyección de ventas del moje">
+          <div className={styles.projectionHeading}>
+            <span className={styles.projectionIcon}><ArrowUpRight aria-hidden="true" /></span>
+            <div><h4>Si vendes todos los panes</h4><p>{count(batch.actualYield)} panes aptos al precio registrado.</p></div>
+          </div>
+          <dl className={styles.projectionMetrics}>
+            <div><dt>Ventas estimadas</dt><dd>{cop(totalRevenue / 100)}</dd></div>
+            <div><dt>Costo de producción</dt><dd>{cop(batch.totalCost)}</dd></div>
+            <div className={styles.projectionProfit}><dt>Ganancia estimada</dt><dd><Margin amount={totalProfit / 100} /></dd></div>
+          </dl>
+          {hasTaxes && <p className={styles.projectionTax}>Venta neta estimada sin impuestos: <strong>{cop(totalNetRevenue / 100)}</strong></p>}
+          <small>Ganancia sobre el costo de los ingredientes, antes de gastos indirectos y descuentos.</small>
+        </section>
         {batch.note ? <p className={styles.note}><strong>Nota de producción</strong> {batch.note}</p> : null}
         <section className={styles.detailSection}>
-          <header><h4>Cuánto cuesta cada pan</h4><p>El margen estimado usa el precio registrado al guardar el moje, antes de gastos indirectos.</p></header>
+          <header><h4>Rentabilidad por tipo de pan</h4><p>Costos y ventas estimadas de las unidades aptas de cada tipo.</p></header>
           <div className={styles.panGrid}>
-            {batch.outputs.map((output) => (
+            {projections.map(({ output, revenue, cost, profit }) => (
               <article className={styles.pan} key={output.productId}>
                 <header><h5>{output.name}</h5><span>{count(output.quantity)} aptos</span></header>
                 <dl className={styles.panValues}>
                   <div><dt>Costo por pan</dt><dd>{cop(output.unitCost)}</dd></div>
                   <div><dt>Precio por pan</dt><dd>{cop(output.salePrice)}</dd></div>
                   <div className={styles.marginRow}><dt>Margen estimado por pan</dt><dd><Margin amount={output.estimatedMargin} /></dd></div>
+                </dl>
+                <dl className={styles.panTotals}>
+                  <div><dt>Venta total ({count(output.quantity)})</dt><dd>{cop(revenue / 100)}</dd></div>
+                  <div><dt>Costo total</dt><dd>{cop(cost / 100)}</dd></div>
+                  <div className={styles.panProfit}><dt>Ganancia total estimada</dt><dd><Margin amount={profit / 100} /></dd></div>
                 </dl>
                 {output.extras.length ? (
                   <div className={styles.extras}>

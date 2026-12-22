@@ -35,6 +35,14 @@ export type BusinessPlan = {
   maxUsers: number | null;
 };
 
+// These modules require a commercial entitlement.
+const planRestrictedModules = new Set<string>(["billing", "quotes", "reports", "deliveries", "assistant"]);
+
+export function hasBusinessPlanModule(plan: BusinessPlan | null | undefined, segment: string) {
+  return !plan || !planRestrictedModules.has(segment) ||
+    (!plan.blocked && plan.modules.some((module) => module === segment));
+}
+
 export function useBusinessPlan() {
   const user = useAuthSessionStore((state) => state.user);
   return useQuery({

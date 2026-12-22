@@ -8,6 +8,7 @@ import {
 } from "@/shared/i18n/app-dictionary";
 import {
   financialOverviewRoles,
+  isTeamManagementRole,
   type AppUserRole,
 } from "@/shared/constants/user-roles";
 import type { AppRoute } from "@/shared/types/app-route";
@@ -20,150 +21,145 @@ const baseModuleNavigationRoutes: BaseRoute[] = [
     shortLabel: "RC",
     path: routePaths.simpleCashSummary,
     segment: routeSegments.simpleCashSummary,
-    group: "business",
+    group: "operation",
   },
   {
     shortLabel: "AC",
     path: routePaths.simpleCashOpening,
     segment: routeSegments.simpleCashOpening,
-    group: "business",
+    group: "operation",
   },
   {
     shortLabel: "IN",
     path: routePaths.simpleCashIncome,
     segment: routeSegments.simpleCashIncome,
-    group: "business",
+    group: "finance",
   },
   {
     shortLabel: "EG",
     path: routePaths.simpleCashExpense,
     segment: routeSegments.simpleCashExpense,
-    group: "business",
+    group: "finance",
   },
   {
     shortLabel: "AR",
     path: routePaths.simpleCashReconciliations,
     segment: routeSegments.simpleCashReconciliations,
-    group: "business",
+    group: "finance",
   },
   {
     shortLabel: "HC",
     path: routePaths.simpleCashHistory,
     segment: routeSegments.simpleCashHistory,
-    group: "business",
+    group: "finance",
   },
   {
     shortLabel: "RS",
     path: routePaths.dashboard,
     segment: routeSegments.dashboard,
-    group: "business",
+    group: "operation",
   },
   {
     shortLabel: "VD",
     path: routePaths.sales,
     segment: routeSegments.sales,
-    group: "business",
+    group: "operation",
   },
   {
     shortLabel: "DM",
     path: routePaths.deliveries,
     segment: routeSegments.deliveries,
-    group: "business",
+    group: "operation",
   },
   {
     shortLabel: "MO",
     path: routePaths.movements,
     segment: routeSegments.movements,
-    group: "business",
+    group: "finance",
   },
   {
     shortLabel: "CA",
     path: routePaths.cashRegister,
     segment: routeSegments.cashRegister,
-    group: "business",
-  },
-  {
-    shortLabel: "FC",
-    path: routePaths.billing,
-    segment: routeSegments.billing,
-    group: "business",
-  },
-  {
-    shortLabel: "CZ",
-    path: routePaths.quotes,
-    segment: routeSegments.quotes,
-    group: "business",
-    featureBadge: "PRO",
-  },
-  {
-    shortLabel: "ES",
-    path: routePaths.reports,
-    segment: routeSegments.reports,
-    group: "business",
-    featureBadge: "PRO",
-  },
-  {
-    shortLabel: "AU",
-    path: routePaths.operationalAudit,
-    segment: routeSegments.operationalAudit,
-    group: "business",
-  },
-  {
-    shortLabel: "IV",
-    path: routePaths.inventory,
-    segment: routeSegments.inventory,
-    group: "business",
-  },
-  {
-    shortLabel: "PN",
-    path: routePaths.bakery,
-    segment: routeSegments.bakery,
-    group: "business",
-  },
-  {
-    shortLabel: "PD",
-    path: routePaths.products,
-    segment: routeSegments.products,
-    group: "business",
+    group: "operation",
   },
   {
     shortLabel: "GT",
     path: routePaths.expenses,
     segment: routeSegments.expenses,
-    group: "business",
+    group: "finance",
   },
   {
-    shortLabel: "EM",
-    path: routePaths.employees,
-    segment: routeSegments.employees,
-    group: "business",
-    featureBadge: "PRO",
+    shortLabel: "FC",
+    path: routePaths.billing,
+    segment: routeSegments.billing,
+    group: "finance",
+  },
+  {
+    shortLabel: "CZ",
+    path: routePaths.quotes,
+    segment: routeSegments.quotes,
+    group: "finance",
+  },
+  {
+    shortLabel: "ES",
+    path: routePaths.reports,
+    segment: routeSegments.reports,
+    group: "finance",
+  },
+  {
+    shortLabel: "AU",
+    path: routePaths.operationalAudit,
+    segment: routeSegments.operationalAudit,
+    group: "administration",
+  },
+  {
+    shortLabel: "IV",
+    path: routePaths.inventory,
+    segment: routeSegments.inventory,
+    group: "inventory",
+  },
+  {
+    shortLabel: "PN",
+    path: routePaths.bakery,
+    segment: routeSegments.bakery,
+    group: "inventory",
+  },
+  {
+    shortLabel: "PD",
+    path: routePaths.products,
+    segment: routeSegments.products,
+    group: "inventory",
   },
   {
     shortLabel: "MD",
     path: routePaths.money,
     segment: routeSegments.money,
-    group: "business",
+    group: "finance",
   },
   {
     shortLabel: "CL",
     path: routePaths.customers,
     segment: routeSegments.customers,
     group: "contacts",
-    featureBadge: "PRO",
   },
   {
     shortLabel: "PV",
     path: routePaths.suppliers,
     segment: routeSegments.suppliers,
     group: "contacts",
-    featureBadge: "PRO",
+  },
+  {
+    shortLabel: "EM",
+    path: routePaths.employees,
+    segment: routeSegments.employees,
+    group: "contacts",
   },
   {
     shortLabel: "CF",
     path: routePaths.settings,
     segment: routeSegments.settings,
-    group: "workspace",
+    group: "administration",
   },
 ];
 
@@ -182,6 +178,8 @@ const visibleSegmentsByPreset: Record<BusinessNavigationPreset, string[]> = {
     routeSegments.sales,
     routeSegments.deliveries,
     routeSegments.movements,
+    routeSegments.billing,
+    routeSegments.quotes,
     routeSegments.reports,
     routeSegments.operationalAudit,
     routeSegments.inventory,
@@ -556,7 +554,33 @@ function getRouteChildren(
   route: BaseRoute,
   languageCode: AppLanguageCode,
   preset: BusinessNavigationPreset,
+  role?: AppUserRole | null,
 ) {
+  if (route.segment === routeSegments.inventory && preset !== "simpleCash") {
+    const es = languageCode === "es";
+    return [
+      { label: es ? "Existencias" : "Stock", path: routePaths.inventory },
+      ...(isTeamManagementRole(role) ? [
+        { label: es ? "Órdenes de compra" : "Purchase orders", path: routePaths.inventoryPurchaseOrders },
+        { label: es ? "Conteo físico" : "Physical count", path: routePaths.inventoryCount },
+      ] : []),
+      { label: es ? "Historial de inventario" : "Inventory history", path: routePaths.inventoryMovements },
+    ];
+  }
+  if (route.segment === routeSegments.bakery) {
+    const es = languageCode === "es";
+    const manages = isTeamManagementRole(role);
+    const operates = manages || role === "STAFF";
+    return [
+      ...(manages ? [{ label: es ? "Mojes" : "Dough batches", path: `${routePaths.bakery}?bakeryTab=MOJES` }] : []),
+      ...(operates ? [
+        { label: es ? "Recetas y preparaciones" : "Recipes and preparations", path: `${routePaths.bakery}?bakeryTab=RECIPES` },
+        { label: es ? "Merma" : "Waste", path: `${routePaths.bakery}?bakeryTab=WASTE` },
+      ] : []),
+      { label: es ? "Cierre diario" : "Daily close", path: `${routePaths.bakery}?bakeryTab=CLOSE` },
+      ...(manages ? [{ label: es ? "Rentabilidad" : "Profitability", path: `${routePaths.bakery}?bakeryTab=COSTS` }] : []),
+    ];
+  }
   if (preset !== "restaurant" || route.segment !== routeSegments.products) {
     return undefined;
   }
@@ -569,7 +593,7 @@ function getRouteChildren(
       },
       {
         label: "Adiciones / Modificadores",
-        isDisabled: true,
+        path: routePaths.restaurantModifiers,
       },
     ];
   }
@@ -581,7 +605,7 @@ function getRouteChildren(
     },
     {
       label: "Add-ons / modifiers",
-      isDisabled: true,
+      path: routePaths.restaurantModifiers,
     },
   ];
 }
@@ -611,7 +635,7 @@ export function getModuleNavigationRoutes(
     return {
       ...route,
       ...getRouteCopy(route, languageCode, preset),
-      children: getRouteChildren(route, languageCode, preset),
+      children: getRouteChildren(route, languageCode, preset, role),
       isVisible:
         (!isBakeryRoute || businessCategory === "bakery_pastry") &&
         (!isSimpleCashRoute || businessCategory === "simple_cash") &&
@@ -637,8 +661,8 @@ export function getModuleLandingPath(
     role,
   );
   const firstBusinessRoute = routes.find(
-    (route) => route.group === "business" && route.isVisible,
+    (route) => route.group !== "contacts" && route.group !== "administration" && route.isVisible,
   );
 
-  return firstBusinessRoute?.path ?? routePaths.dashboard;
+  return firstBusinessRoute?.path ?? routes.find(route => route.isVisible)?.path ?? routePaths.help;
 }

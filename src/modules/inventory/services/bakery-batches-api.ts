@@ -26,7 +26,7 @@ export type Moje = {
   createdAt: string
   ingredients: CostedIngredient[]
   outputs: Array<MojeIngredient & {
-    name: string; unitCost: number; extraCost: number; salePrice: number
+    name: string; unitCost: number; extraCost: number; salePrice: number; totalCost?: number
     estimatedMargin: number; extras: CostedIngredient[]
   }>
 }

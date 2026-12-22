@@ -97,3 +97,31 @@
   .metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .metrics > div:last-child { grid-column: 1 / -1; }
 }
+
+.projection {
+  display: grid;
+  gap: .8rem;
+  padding: 1rem;
+  border: 1px solid color-mix(in srgb, var(--ui-success) 35%, var(--ui-border));
+  border-radius: var(--ui-radius-lg);
+  background: var(--ui-surface);
+}
+.projectionHeading { display: flex; align-items: center; gap: .7rem; }
+.projectionHeading p, .projection > small, .projectionTax { color: var(--ui-text-secondary); font-size: .82rem; }
+.projectionIcon { display: grid; place-items: center; flex-shrink: 0; width: 2.5rem; height: 2.5rem; border-radius: var(--ui-radius-md); background: var(--ui-success-soft); color: var(--ui-success-hover); }
+.projectionIcon svg { width: 1.25rem; }
+.projectionMetrics { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .65rem; margin: 0; }
+.projectionMetrics > div { min-width: 0; padding: .75rem; background: var(--ui-surface-subtle); border-radius: var(--ui-radius-md); }
+.projectionMetrics dt, .panTotals dt { font-size: .8rem; color: var(--ui-text-secondary); }
+.projectionMetrics dd { margin: .2rem 0 0; font-size: 1.2rem; font-weight: 800; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.projectionMetrics .projectionProfit { background: var(--ui-success-soft); }
+.projectionProfit .margin { white-space: normal; }
+.panTotals { display: grid; gap: .4rem; margin: 0; padding: .7rem; background: var(--ui-surface-subtle); border-radius: var(--ui-radius-sm); }
+.panTotals > div { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .25rem .5rem; }
+.panTotals dd { margin: 0; font-size: .88rem; font-weight: 700; font-variant-numeric: tabular-nums; }
+.panTotals .panProfit { padding-top: .45rem; border-top: 1px solid var(--ui-border-subtle); }
+.panProfit dd { font-size: 1rem; }
+@media (max-width: 520px) {
+  .projectionMetrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .projectionMetrics > div:last-child { grid-column: 1 / -1; }
+}

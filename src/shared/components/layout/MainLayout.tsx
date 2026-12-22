@@ -8,6 +8,7 @@ import {
 } from "react-router-dom";
 import { useAuthSessionStore } from "@/modules/auth/hooks/use-auth-session-store";
 import {
+  hasBusinessPlanModule,
   planDismissed,
   useBusinessPlan,
 } from "@/modules/auth/hooks/use-business-plan";
@@ -108,14 +109,7 @@ export function MainLayout() {
     );
   }
 
-  const moduleAllowed =
-    !plan ||
-    !currentModule ||
-    !["billing", "quotes", "reports", "deliveries"].includes(
-      currentModule.segment,
-    ) ||
-    (!preview &&
-      plan.modules.some((module) => module === currentModule.segment));
+  const moduleAllowed = !currentModule || hasBusinessPlanModule(plan, currentModule.segment);
 
   let workspace = <Outlet />;
   if (plan?.blocked === "suspended") {
@@ -260,7 +254,7 @@ export function MainLayout() {
           key={`${user?.id}:${user?.businessId}`}
           assistantEnabled={
             activeBusinessRole !== "ACCOUNTANT" &&
-            (!plan || plan.modules.includes("assistant"))
+            hasBusinessPlanModule(plan, "assistant")
           }
         />
       ) : null}

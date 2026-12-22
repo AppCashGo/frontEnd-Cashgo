@@ -1,3 +1,4 @@
+import { hasBusinessPlanModule, useBusinessPlan } from '@/modules/auth/hooks/use-business-plan'
 import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ArrowDown, ArrowUp, ExternalLink, ImagePlus, MessageSquareText, Save, Sparkles, Upload } from 'lucide-react'
@@ -62,7 +63,9 @@ export function CatalogWebsiteEditor({ businessId, businessName, businessSetting
   const [selectedItem, setSelectedItem] = useState<WebsiteCanvasTarget | null>(null)
   const [notice, setNotice] = useState<{ tone: 'success' | 'error'; text: string } | null>(null)
   const current = versions.data
-  const aiEnabled = current?.aiEnabled === true
+  const plan = useBusinessPlan()
+  const planAllowsAi = !plan.isLoading && hasBusinessPlanModule(plan.data?.plan, "assistant")
+  const aiEnabled = current?.aiEnabled === true && planAllowsAi
   const chatOpen = aiEnabled && chatRequested
   const design = changes ?? current?.draft ?? current?.published ?? defaultCatalogWebsiteDesign
   const hasUnpublishedChanges = JSON.stringify(design) !== JSON.stringify(current?.published)
@@ -233,7 +236,7 @@ export function CatalogWebsiteEditor({ businessId, businessName, businessSetting
             Publicar
           </AppButton>
         </div>
-        {!aiEnabled ? <p className={styles.aiPermission}>La edición con IA requiere autorización del superadministrador de CashGo.</p> : null}
+        {!aiEnabled ? <p className={styles.aiPermission}>{!planAllowsAi ? 'La edición con IA está incluida en el plan Pro.' : 'La edición con IA requiere autorización del superadministrador de CashGo.'}</p> : null}
         <div aria-live="polite" className={styles.feedback}>
           {validation ? <p data-tone="error">{validation}</p> : null}
           {needsPqrsEmail ? <p data-tone="error">Configura el correo de PQRS para publicar.</p> : null}

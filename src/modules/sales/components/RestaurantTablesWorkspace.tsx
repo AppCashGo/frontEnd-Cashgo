@@ -35,6 +35,7 @@ import {
   useDeleteRestaurantZoneMutation,
   useMoveRestaurantTableOrderMutation,
   useRestaurantWorkspaceQuery,
+  useRestaurantModifiersQuery,
   useSaveRestaurantTableOrderMutation,
   useUpdateRestaurantTableMutation,
   useUpdateRestaurantZoneMutation,
@@ -48,6 +49,7 @@ import {
   createEmptyTableOrder,
   createRestaurantOrderItem,
   getDefaultModifierGroups,
+  getRestaurantModifierGroups,
   restaurantPaymentMethods,
 } from '@/modules/restaurant/utils/restaurant-workspace'
 import { SalesHistoryDrawer } from '@/modules/sales/components/SalesHistoryDrawer'
@@ -147,14 +149,17 @@ export function RestaurantTablesWorkspace() {
   const [searchParams, setSearchParams] = useSearchParams()
   const queryClient = useQueryClient()
   const { confirm, confirmationDialog } = useConfirmDialog()
-  const businessSettingsQuery = useBusinessSettingsQuery()
   const currentUser = useAuthSessionStore((state) => state.user)
-  const currentCashRegisterQuery = useCurrentCashRegisterQuery()
+  const canConfigureRestaurant = ['OWNER', 'ADMIN', 'MANAGER'].includes(currentUser?.role ?? '')
+  const canCollect = canConfigureRestaurant || currentUser?.role === 'CASHIER'
+  const businessSettingsQuery = useBusinessSettingsQuery(['OWNER', 'ADMIN'].includes(currentUser?.role ?? ''))
+  const currentCashRegisterQuery = useCurrentCashRegisterQuery(canCollect)
   const productsQuery = useProductsQuery()
   const customersQuery = useCustomersQuery()
-  const employeesQuery = useEmployeesQuery()
+  const employeesQuery = useEmployeesQuery(canConfigureRestaurant)
   const categoriesQuery = useInventoryCategoriesQuery()
   const restaurantWorkspaceQuery = useRestaurantWorkspaceQuery()
+  const modifiersQuery = useRestaurantModifiersQuery()
   const createRestaurantZoneMutation = useCreateRestaurantZoneMutation()
   const updateRestaurantZoneMutation = useUpdateRestaurantZoneMutation()
   const deleteRestaurantZoneMutation = useDeleteRestaurantZoneMutation()
@@ -258,7 +263,7 @@ export function RestaurantTablesWorkspace() {
   useEffect(() => {
     const saleMode = searchParams.get('sale')
 
-    if (saleMode !== 'products' && saleMode !== 'free') {
+    if (!canCollect || (saleMode !== 'products' && saleMode !== 'free')) {
       return
     }
 
@@ -273,7 +278,7 @@ export function RestaurantTablesWorkspace() {
     const nextSearchParams = new URLSearchParams(searchParams)
     nextSearchParams.delete('sale')
     setSearchParams(nextSearchParams, { replace: true })
-  }, [searchParams, setSearchParams])
+  }, [searchParams, setSearchParams, canCollect])
 
   useEffect(() => {
     const remoteWorkspace = restaurantWorkspaceQuery.data
@@ -468,6 +473,14 @@ export function RestaurantTablesWorkspace() {
       : 0
   const modifierItem =
     selectedOrder?.items.find((item) => item.id === modifierItemId) ?? null
+  const modifierOptions = modifiersQuery.data
+    ? modifiersQuery.data.modifiers ?? getDefaultModifierGroups().flatMap(group => group.options)
+    : []
+  const visibleModifierOptions = [
+    ...modifierOptions.filter(option => !modifierItem?.modifiers.some(selected => selected.id === option.id)),
+    ...(modifierItem?.modifiers ?? []),
+  ]
+  const modifierGroups = getRestaurantModifierGroups(visibleModifierOptions)
   const closedMoveTargets = workspace.tables.filter(
     (table) => table.id !== selectedTableId && !workspace.orders[table.id],
   )
@@ -837,9 +850,7 @@ export function RestaurantTablesWorkspace() {
   }
 
   function handleToggleModifier(itemId: string, modifierId: string) {
-    const modifier = getDefaultModifierGroups()
-      .flatMap((group) => group.options)
-      .find((option) => option.id === modifierId)
+    const modifier = visibleModifierOptions.find((option) => option.id === modifierId)
 
     if (!modifier) {
       return
@@ -1224,7 +1235,7 @@ export function RestaurantTablesWorkspace() {
   }
 
   async function handleConfirmClose() {
-    if (!selectedOrder || !selectedTable || selectedSaveStatus || checkoutLock.current) return
+    if (!canCollect || !selectedOrder || !selectedTable || selectedSaveStatus || checkoutLock.current) return
     if (!closeItems.length) return setOperationError('Selecciona al menos un producto para cobrar.')
     if (paymentMethod === 'CASH' && cashReceivedInput.trim() && cashReceived < selectedTotal) {
       return setOperationError('El efectivo recibido es menor al total de la cuenta.')
@@ -1485,7 +1496,7 @@ export function RestaurantTablesWorkspace() {
         {renderOrderItems(selectedOrder)}
         <div className={styles.orderFooter}>
           <div className={styles.panelFooter}><span>Total de la cuenta</span><strong>{formatCurrency(subtotal)}</strong></div>
-          <button className={styles.primaryAction} disabled={!selectedOrder.items.length || Boolean(selectedSaveStatus) || checkoutBusy} type="button" onClick={() => { resetCloseForm(); setSelectedCloseItemIds(selectedOrder.items.map(item => item.id)); setPanelMode('CLOSE') }}><Wallet size={18} /> Cobrar cuenta</button>
+          {canCollect ? <button className={styles.primaryAction} disabled={!selectedOrder.items.length || Boolean(selectedSaveStatus) || checkoutBusy} type="button" onClick={() => { resetCloseForm(); setSelectedCloseItemIds(selectedOrder.items.map(item => item.id)); setPanelMode('CLOSE') }}><Wallet size={18} /> Cobrar cuenta</button> : <small>El cobro de la cuenta lo registra el cajero o un administrador.</small>}
           {selectedOrder.items.length > 0 ? <button className={styles.secondaryAction} type="button" onClick={() => void printTableAccount()}><Printer size={16} /> Imprimir cuenta</button> : <button className={styles.secondaryAction} disabled={Boolean(selectedSaveStatus)} type="button" onClick={() => void closeEmptyTable()}>Liberar mesa</button>}
         </div>
       </aside>
@@ -2170,11 +2181,11 @@ export function RestaurantTablesWorkspace() {
           <div><h2>Mesas del restaurante</h2><p>Administra pedidos y cuentas del servicio.</p></div>
         </div>
         <div className={styles.headerActions}>
-          <Link className={styles.cashStatus} data-open={Boolean(currentCashRegisterSession)} to={routePaths.cashRegister}><span />{currentCashRegisterSession ? 'Caja abierta' : 'Abrir caja'}</Link>
+          {canCollect && <Link className={styles.cashStatus} data-open={Boolean(currentCashRegisterSession)} to={routePaths.cashRegister}><span />{currentCashRegisterSession ? 'Caja abierta' : 'Abrir caja'}</Link>}
           <button className={styles.headerSecondary} type="button" onClick={() => setSalesHistoryOpen(true)}><History size={17} /> Historial de ventas</button>
-          <button className={styles.headerSecondary} type="button" onClick={() => { setIsFreeSaleOpen(true); setOperationError(null) }}>Venta libre</button>
-          <Link className={styles.headerSecondary} to={routePaths.expenses}>Nuevo gasto</Link>
-          <button className={styles.headerPrimary} type="button" onClick={() => { setIsCounterSaleOpen(true); setOperationError(null) }}><Plus size={18} /> Venta mostrador</button>
+          {canCollect && <button className={styles.headerSecondary} type="button" onClick={() => { setIsFreeSaleOpen(true); setOperationError(null) }}>Venta libre</button>}
+          {canCollect && <Link className={styles.headerSecondary} to={routePaths.expenses}>Nuevo gasto</Link>}
+          {canCollect && <button className={styles.headerPrimary} type="button" onClick={() => { setIsCounterSaleOpen(true); setOperationError(null) }}><Plus size={18} /> Venta mostrador</button>}
         </div>
       </header>
 
@@ -2184,7 +2195,7 @@ export function RestaurantTablesWorkspace() {
         <section className={styles.tablesSection}>
           <div className={styles.floorTop}>
             <div><h3><LayoutGrid size={19} /> Salón</h3><p>Selecciona una mesa para atenderla.</p></div>
-            <button className={styles.settingsButton} type="button" onClick={() => setIsConfigOpen(true)}><Settings2 size={16} /> Configurar mesas</button>
+            {canConfigureRestaurant && <button className={styles.settingsButton} type="button" onClick={() => setIsConfigOpen(true)}><Settings2 size={16} /> Configurar mesas</button>}
           </div>
           <div className={styles.zoneTabs} aria-label="Zonas del restaurante">
             {workspace.zones.map(zone => <button className={activeZoneId === zone.id ? styles.activeZoneTab : styles.zoneTab} aria-pressed={activeZoneId === zone.id} key={zone.id} type="button" onClick={() => handleSelectZone(zone.id)}>{zone.name}</button>)}
@@ -2264,7 +2275,10 @@ export function RestaurantTablesWorkspace() {
               </div>
             </div>
 
-            {getDefaultModifierGroups().map((group) => (
+            {modifiersQuery.isLoading && <p>Cargando modificadores…</p>}
+            {modifiersQuery.isError && <p role="alert">No se pudieron cargar los modificadores. <button type="button" onClick={() => void modifiersQuery.refetch()}>Reintentar</button></p>}
+            {!modifiersQuery.isLoading && !modifiersQuery.isError && !modifierGroups.length && <p>Este negocio aún no tiene modificadores configurados.</p>}
+            {modifierGroups.map((group) => (
               <div className={styles.modifierGroup} key={group.title}>
                 <h4>{group.title}</h4>
                 <div className={styles.modifierOptions}>

@@ -39,6 +39,7 @@ import { SettingsAccordionHeading } from "./SettingsAccordionHeading";
 
 type VirtualCatalogSettingsPanelProps = {
   businessSettings: BusinessSettings | null;
+  ordersAllowed?: boolean;
   errorMessage: string | null;
   isLoading: boolean;
   isSubmitting: boolean;
@@ -107,6 +108,7 @@ function mergeBusinessHours(
 
 export function VirtualCatalogSettingsPanel({
   businessSettings,
+  ordersAllowed = true,
   errorMessage,
   isLoading,
   isSubmitting,
@@ -471,7 +473,7 @@ export function VirtualCatalogSettingsPanel({
             </p>
           ) : null}
 
-          <section
+          {ordersAllowed ? <section
             className={`${styles.shoppingToggleCard} ${
               shoppingEnabled ? styles.shoppingToggleCardActive : ""
             }`}
@@ -500,7 +502,7 @@ export function VirtualCatalogSettingsPanel({
                 }}
               />
             </label>
-          </section>
+          </section> : <p className={styles.emptyMessage}>Tu catálogo está disponible como vitrina. El carrito, los pedidos y los medios de pago requieren el plan Pro.</p>}
 
           <div className={styles.innerAccordion}>
             <button
@@ -732,6 +734,7 @@ export function VirtualCatalogSettingsPanel({
             ) : null}
           </div>
 
+          {ordersAllowed && (
           <div className={styles.innerAccordion}>
             <button
               aria-expanded={openSections.delivery}
@@ -829,7 +832,9 @@ export function VirtualCatalogSettingsPanel({
               </div>
             ) : null}
           </div>
+          )}
 
+          {ordersAllowed && (
           <div className={styles.innerAccordion}>
             <button
               aria-expanded={openSections.payment}
@@ -944,6 +949,7 @@ export function VirtualCatalogSettingsPanel({
               </div>
             ) : null}
           </div>
+          )}
 
           <div className={styles.innerAccordion}>
             <button

@@ -10,8 +10,7 @@ export type AppRoute = {
   path: string
   segment: string
   description: string
-  group: "business" | "contacts" | "workspace"
+  group: "operation" | "finance" | "inventory" | "contacts" | "administration"
   children?: AppRouteChild[]
-  featureBadge?: string
   isVisible?: boolean
 }

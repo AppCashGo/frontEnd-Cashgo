@@ -40,7 +40,7 @@ import {
   getActiveBusinessCategory,
   getActiveBusinessRole,
 } from '@/modules/auth/utils/get-active-business'
-import { isTeamManagementRole } from '@/shared/constants/user-roles'
+import { isAdminWorkspaceRole, isTeamManagementRole } from '@/shared/constants/user-roles'
 import {
   RetailProductCreateWorkspace,
   type RetailProductCreateWorkspaceTab,
@@ -572,7 +572,7 @@ export function RetailInventoryWorkspace() {
   const registerPurchaseMutation = useRegisterInventoryPurchaseMutation()
   const uploadPurchaseInvoiceMutation =
     useUploadInventoryPurchaseInvoiceMutation()
-  const businessSettingsQuery = useBusinessSettingsQuery(canManageInventory)
+  const businessSettingsQuery = useBusinessSettingsQuery(isAdminWorkspaceRole(activeBusinessRole))
   const updateBusinessSettingsMutation = useUpdateBusinessSettingsMutation()
   const products = useMemo(() => productsQuery.data ?? [], [productsQuery.data])
   const trackedProducts = useMemo(
@@ -985,11 +985,12 @@ export function RetailInventoryWorkspace() {
   }, [purchaseFormState])
 
   useEffect(() => {
-    if (searchParams.get('mode') !== 'purchase') {
-      return
+    const mode = searchParams.get('mode')
+    if (mode !== 'purchase' && mode !== 'count') return
+    if (canManageInventory) {
+      if (mode === 'count') setInventoryCountOpen(true)
+      else setPurchaseSourceOpen(true)
     }
-
-    if (canManageInventory) setPurchaseSourceOpen(true)
     setSearchParams(
       (currentParams) => {
         const nextParams = new URLSearchParams(currentParams)

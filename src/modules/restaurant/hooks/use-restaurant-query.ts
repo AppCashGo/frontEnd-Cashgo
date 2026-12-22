@@ -9,6 +9,8 @@ import {
   deleteRestaurantZone,
   getDeliveryOrders,
   getRestaurantWorkspace,
+  getRestaurantModifiers,
+  saveRestaurantModifiers,
   moveRestaurantTableOrder,
   updateRestaurantTable,
   updateDeliveryOrder,
@@ -20,8 +22,11 @@ import {
 import type {
   CreateDeliveryOrderInput,
   RestaurantTableOrderInput,
+  RestaurantOrderModifier,
   UpdateDeliveryOrderInput,
 } from '@/modules/restaurant/types/restaurant'
+
+import { useAuthSessionStore } from '@/modules/auth/hooks/use-auth-session-store'
 
 export const restaurantWorkspaceQueryKey = ['restaurant', 'workspace'] as const
 export const deliveryOrdersQueryKey = ['restaurant', 'delivery-orders'] as const
@@ -182,5 +187,26 @@ export function useDeleteDeliveryOrderMutation() {
   return useMutation({
     mutationFn: (orderId: string) => deleteDeliveryOrder(orderId),
     onSuccess: invalidateDeliveryOrders,
+  })
+}
+
+export function useRestaurantModifiersQuery() {
+  const businessId = useAuthSessionStore(state => state.user?.businessId)
+  return useQuery({
+    queryKey: ['restaurant', 'modifiers', businessId],
+    queryFn: getRestaurantModifiers,
+    enabled: Boolean(businessId),
+  })
+}
+
+export function useSaveRestaurantModifiersMutation() {
+  const queryClient = useQueryClient()
+  const businessId = useAuthSessionStore(state => state.user?.businessId)
+  return useMutation({
+    mutationFn: (modifiers: RestaurantOrderModifier[]) => saveRestaurantModifiers(modifiers),
+    onSuccess: data => {
+      queryClient.setQueryData(['restaurant', 'modifiers', businessId], data)
+      void queryClient.invalidateQueries({ queryKey: ['restaurant', 'modifiers', businessId] })
+    },
   })
 }

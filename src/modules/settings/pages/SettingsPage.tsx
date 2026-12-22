@@ -28,7 +28,7 @@ import {
   type BusinessVirtualCatalogSettingsInput,
 } from "@/modules/settings/types/settings";
 import { useAuthSessionStore } from "@/modules/auth/hooks/use-auth-session-store";
-import { useBusinessPlan } from "@/modules/auth/hooks/use-business-plan";
+import { hasBusinessPlanModule, useBusinessPlan } from "@/modules/auth/hooks/use-business-plan";
 import { isAdminWorkspaceRole } from "@/shared/constants/user-roles";
 import { SurfaceCard } from "@/shared/components/ui/SurfaceCard";
 import { RetailPageLayout } from "@/shared/components/retail/RetailPageLayout";
@@ -298,6 +298,7 @@ export function SettingsPage() {
             <SettingsGroup id="settings-operation" title="Operación" icon={<Package />}>
               <VirtualCatalogSettingsPanel
                 businessSettings={businessSettings}
+                ordersAllowed={!isSimpleCash && hasBusinessPlanModule(plan, "deliveries")}
                 errorMessage={businessSettingsError}
                 isLoading={businessSettingsQuery.isLoading}
                 isSubmitting={updateVirtualCatalogSettingsMutation.isPending}

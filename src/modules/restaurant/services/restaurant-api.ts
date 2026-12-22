@@ -2,6 +2,7 @@ import type {
   CreateDeliveryOrderInput,
   DeliveryOrder,
   RestaurantOrderItem,
+  RestaurantOrderModifier,
   RestaurantTable,
   RestaurantTableOrder,
   RestaurantTableOrderInput,
@@ -380,4 +381,16 @@ export function deleteDeliveryOrder(orderId: string) {
   return deleteJson<void>(`/restaurant/delivery-orders/${orderId}`, {
     accessToken: getAuthAccessToken(),
   })
+}
+
+export async function getRestaurantModifiers() {
+  return getJson<{ modifiers: RestaurantOrderModifier[] | null }>('/restaurant/modifiers', {
+    accessToken: getAuthAccessToken(),
+  })
+}
+
+export async function saveRestaurantModifiers(modifiers: RestaurantOrderModifier[]) {
+  return putJson<{ modifiers: RestaurantOrderModifier[] }, { modifiers: RestaurantOrderModifier[] }>(
+    '/restaurant/modifiers', { modifiers }, { accessToken: getAuthAccessToken() },
+  )
 }

@@ -18,7 +18,7 @@ export function PurchaseOrdersPage() {
   const authUser = useAuthSessionStore((state) => state.user)
   const canManageInventory = isTeamManagementRole(getActiveBusinessRole(authUser))
   const productsQuery = useProductsQuery()
-  const suppliersQuery = useSuppliersQuery()
+  const suppliersQuery = useSuppliersQuery(canManageInventory)
 
   if (!canManageInventory) {
     return <Navigate replace to={routePaths.inventory} />

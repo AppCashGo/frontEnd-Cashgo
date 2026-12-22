@@ -1,6 +1,7 @@
 import { useId, useLayoutEffect, useRef, useState, type CSSProperties } from 'react'
 import { createPortal } from 'react-dom'
 import { useQueryClient } from '@tanstack/react-query'
+import { hasBusinessPlanModule, useBusinessPlan } from '@/modules/auth/hooks/use-business-plan'
 import { ArrowLeft, ArrowRight, Check, FileText, Link2, PackagePlus, Pencil, Plus, Sparkles, TriangleAlert, Trash2, Upload } from 'lucide-react'
 import { reviewPurchaseInvoice, type PurchaseInvoiceReview } from '@/modules/inventory/services/purchase-invoice-api'
 import { RetailProductCreateWorkspace } from '@/modules/inventory/components/RetailProductCreateWorkspace'
@@ -48,6 +49,8 @@ function isLinkableProduct(product: Product) {
 export function PurchaseInvoiceWizard({ isOpen, isEnglish, products, isLoadingProducts, onManual, onReady, onClose, initialReview, initialAttachment, onSaveDraft }: Props) {
   const t = (es: string, en: string) => isEnglish ? en : es
   const queryClient = useQueryClient()
+  const plan = useBusinessPlan()
+  const canReadInvoice = !plan.isLoading && hasBusinessPlanModule(plan.data?.plan, "assistant")
   const fileRef = useRef<HTMLInputElement>(null)
   const readingLock = useRef(false)
   const nextRow = useRef(Math.max(0, ...initialReview?.rows.map(row => row.id) ?? []))
@@ -108,7 +111,7 @@ export function PurchaseInvoiceWizard({ isOpen, isEnglish, products, isLoadingPr
   }
 
   async function readInvoice() {
-    if (!file || readingLock.current) return
+    if (!canReadInvoice || !file || readingLock.current) return
     readingLock.current = true
     setReading(true)
     setError('')
@@ -285,13 +288,13 @@ export function PurchaseInvoiceWizard({ isOpen, isEnglish, products, isLoadingPr
         </>
       ) : (
         <AppButton
-          disabled={!file || isLoadingProducts}
+          disabled={!canReadInvoice || !file || isLoadingProducts}
           isLoading={reading}
           loadingLabel={t('Leyendo factura…', 'Reading invoice…')}
           startIcon={<Sparkles aria-hidden="true" />}
           onClick={() => void readInvoice()}
         >
-          {t('Leer factura', 'Read invoice')}
+          {canReadInvoice ? t('Leer factura', 'Read invoice') : t('Leer con IA · PRO', 'Read with AI · PRO')}
         </AppButton>
       )}
     >
@@ -512,6 +515,7 @@ export function PurchaseInvoiceWizard({ isOpen, isEnglish, products, isLoadingPr
             <span>{file ? t('Seleccionar otro archivo', 'Choose a different file') : t('Arrastra el archivo o toca para seleccionar', 'Drop the file or tap to choose')}</span>
             <small>{t('JPG, PNG y WEBP hasta 5 MB · PDF hasta 10 MB', 'JPG, PNG and WEBP up to 5 MB · PDF up to 10 MB')}</small>
           </button>
+          {!plan.isLoading && !canReadInvoice && <p>{t('La lectura automática está incluida en Pro. Puedes registrar la compra manualmente y adjuntar su imagen con tu plan actual.', 'Automatic reading is included in Pro. You can enter the purchase manually and attach its image with your current plan.')}</p>}
           <AppButton variant="secondary" disabled={reading} onClick={() => onManual(photo)}>{t('Registrar manualmente', 'Enter manually')}</AppButton>
           <p>{t('Podrás editar los productos antes de registrar la compra.', 'You can edit the products before registering the purchase.')}</p>
           {file?.type === 'application/pdf' && (

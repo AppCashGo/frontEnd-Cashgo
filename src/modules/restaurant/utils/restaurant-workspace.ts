@@ -49,6 +49,13 @@ export function getDefaultModifierGroups() {
   return defaultModifierGroups
 }
 
+export function getRestaurantModifierGroups(options: RestaurantOrderModifier[]) {
+  return [
+    { title: 'Adiciones', options: options.filter(option => option.kind === 'ADD') },
+    { title: 'Sin ingredientes', options: options.filter(option => option.kind === 'REMOVE') },
+  ].filter(group => group.options.length > 0)
+}
+
 function createId(prefix: string) {
   return `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`
 }
