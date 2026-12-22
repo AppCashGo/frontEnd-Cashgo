@@ -31,3 +31,32 @@ test('still accepts purchases without ICO', () => {
     { id: 1, description: 'Producto', candidateIds: [], productId: '1', quantity: '2', baseCost: '1000', taxRate: '19' },
   ])).toMatchObject({ valid: true, icoTotal: 0, total: 2380, items: [{ unitCost: 1190, lineTotal: 2380 }] });
 });
+
+test('reconciles Coca-Cola delivery support with discounts, IBUA and actual units', () => {
+  const values = [
+    ['brisa', '1', '12500', '3125', '0', '6'],
+    ['atun', '4', '6300', '5040', '0', undefined],
+    ['ginger', '1', '22880', '0', '1920', '12'],
+    ['coca3', '3', '8383,333333', '0', '3600', undefined],
+    ['coca15', '1', '57800', '0', '7200', '12'],
+    ['trululu', '1', '43000', '0', '0', undefined],
+    ['sprite', '1', '25100', '0', '0', '12'],
+  ] as const;
+  const rows: InvoiceRow[] = values.map(([productId, quantity, baseCost, discountAmount, ibuaAmount, unitsPerPackage], index) => ({
+    id: index + 1, productId, description: productId, quantity, baseCost, discountAmount,
+    ibuaAmount, unitsPerPackage, taxRate: '0', candidateIds: [],
+  }));
+  expect(getReviewedPurchase(rows)).toMatchObject({
+    valid: true, quantity: 50, total: 216185, discountTotal: 8165, ibuaTotal: 12720, icoTotal: 0,
+    items: [
+      { productId: 'brisa', quantity: 6, unitCost: 1562.5, lineTotal: 9375 },
+      { productId: 'atun', quantity: 4, unitCost: 5040, lineTotal: 20160 },
+      { productId: 'ginger', quantity: 12, unitCost: 2066.67, lineTotal: 24800 },
+      { productId: 'coca3', quantity: 3, unitCost: 9583.33, lineTotal: 28750 },
+      { productId: 'coca15', quantity: 12, unitCost: 5416.67, lineTotal: 65000 },
+      { productId: 'trululu', quantity: 1, unitCost: 43000, lineTotal: 43000 },
+      { productId: 'sprite', quantity: 12, unitCost: 2091.67, lineTotal: 25100 },
+    ],
+  });
+  expect(getReviewedPurchase([{ ...rows[0], discountAmount: '13000' }]).valid).toBe(false);
+});

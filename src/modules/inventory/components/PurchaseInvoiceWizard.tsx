@@ -1,4 +1,4 @@
-import { useId, useLayoutEffect, useRef, useState } from 'react'
+import { useId, useLayoutEffect, useRef, useState, type CSSProperties } from 'react'
 import { createPortal } from 'react-dom'
 import { useQueryClient } from '@tanstack/react-query'
 import { ArrowLeft, ArrowRight, Check, FileText, Link2, PackagePlus, Pencil, Plus, Sparkles, TriangleAlert, Trash2, Upload } from 'lucide-react'
@@ -39,7 +39,7 @@ type Props = {
 
 const imageTypes = ['image/jpeg', 'image/png', 'image/webp']
 const oneMegabyte = 1024 * 1024
-const emptyRow = { description: '', quantity: '1', baseCost: '', taxRate: '', icoAmount: '', productId: '', candidateIds: [] }
+const emptyRow = { description: '', quantity: '1', baseCost: '', taxRate: '', icoAmount: '', ibuaAmount: '', discountAmount: '', productId: '', candidateIds: [] }
 
 function isLinkableProduct(product: Product) {
   return product.isActive && product.inventoryBehavior === 'PURCHASED' && product.productType !== 'VARIANT_PARENT'
@@ -73,8 +73,18 @@ export function PurchaseInvoiceWizard({ isOpen, isEnglish, products, isLoadingPr
   const reviewCount = rows.filter(row => !parseInvoiceRow(row).valid).length
   const declaredTotal = invoice?.invoiceTotal
   const declaredIco = invoice?.icoTotal
+  const declaredIbua = invoice?.ibuaTotal
+  const showIco = Boolean(invoice?.hasIco || (declaredIco ?? 0) > 0 || rows.some(row => parseInvoiceRow(row).icoAmount > 0) || invoice?.items.some(item => (item.icoAmount ?? 0) > 0))
+  const showIbua = Boolean(invoice?.hasIbua || (declaredIbua ?? 0) > 0 || rows.some(row => parseInvoiceRow(row).ibuaAmount > 0) || invoice?.items.some(item => (item.ibuaAmount ?? 0) > 0))
+  const showDiscount = Boolean(invoice?.items.some(item => (item.discountAmount ?? 0) > 0 || item.discountAmount === null) || rows.some(row => parseInvoiceRow(row).discountAmount > 0))
+  const extraColumns = [showDiscount, showIco, showIbua].filter(Boolean).length
+  const ibuaDiffers = typeof declaredIbua === 'number' && Math.abs(declaredIbua - reviewed.ibuaTotal) > 0.01
   const icoDiffers = typeof declaredIco === 'number' && Math.abs(declaredIco - reviewed.icoTotal) > 0.01
   const totalDiffers = typeof declaredTotal === 'number' && Math.abs(declaredTotal - reviewed.total) > 0.01
+  const totalsMatch = !totalDiffers && !icoDiffers && !ibuaDiffers
+  function editableCost(value: number) {
+    return Number.isInteger(value) ? String(value) : value.toFixed(6).replace('.', ',')
+  }
 
   useLayoutEffect(() => {
     if (!isOpen || creating || linkingRow !== null || returnRow.current === null) return
@@ -110,11 +120,17 @@ export function PurchaseInvoiceWizard({ isOpen, isEnglish, products, isLoadingPr
         const match = matchInvoiceProduct(line, currentCatalog)
         const rememberedProductId = line.rememberedProductId == null ? undefined : String(line.rememberedProductId)
         const remembered = rememberedProductId && currentProductIds.has(rememberedProductId)
+        const discount = line.discountAmount ?? 0
+        const grossCost = line.quantity && line.grossAmount != null
+          ? line.grossAmount / line.quantity
+          : line.unitCost == null ? null : line.unitCost + (line.quantity ? discount / line.quantity : 0)
         return {
           id: ++nextRow.current,
           description: line.description,
           quantity: line.quantity?.toString() ?? '',
-          baseCost: line.unitCost === null ? '' : String(line.unitCost).replace('.', ','),
+          baseCost: grossCost === null ? '' : editableCost(grossCost),
+          discountAmount: line.discountAmount == null ? '' : String(roundMonetaryAmount(line.discountAmount)).replace('.', ','),
+          ibuaAmount: line.ibuaAmount == null ? '' : String(roundMonetaryAmount(line.ibuaAmount)).replace('.', ','),
           taxRate: line.taxRate == null ? '' : String(roundMonetaryAmount(line.taxRate)),
           icoAmount: line.icoAmount == null ? '' : String(roundMonetaryAmount(line.icoAmount)).replace('.', ','),
           productId: remembered ? rememberedProductId : match.id,
@@ -243,7 +259,7 @@ export function PurchaseInvoiceWizard({ isOpen, isEnglish, products, isLoadingPr
             }}
           >{savingDraft ? t('Guardando…', 'Saving…') : t('Guardar borrador', 'Save draft')}</AppButton>
           <AppButton
-            disabled={!reviewed.valid || savingDraft}
+            disabled={!reviewed.valid || !totalsMatch || savingDraft}
             endIcon={<ArrowRight aria-hidden="true" />}
             onClick={() => onReady({
               invoice,
@@ -317,9 +333,15 @@ export function PurchaseInvoiceWizard({ isOpen, isEnglish, products, isLoadingPr
             </div>
           )}
           <p className={styles.instructions}>{t(
-            'Revisa cantidades, costos, IVA e ICO. El ICO es el importe total de la línea y se suma por separado al IVA. Los impuestos vacíos se calculan como cero.',
-            'Review quantities, costs, VAT and consumption tax. The consumption tax is the total amount for the line and is added separately from VAT. Blank tax fields are treated as zero.',
+            'Revisa cantidades y costos. Los descuentos e impuestos fijos son importes totales por línea. Los campos de impuestos vacíos se calculan como cero.',
+            'Review quantities and costs. Discounts and fixed taxes are total amounts per line. Blank taxes are treated as zero.',
           )}</p>
+            {typeof declaredTotal === 'number' && <div className={totalDiffers ? styles.unmatchedAlert : styles.invoiceTaxSummary} role="status">
+              <strong>{totalDiffers ? t('Total pendiente de cuadrar', 'Invoice total needs reconciliation') : t('Total de factura verificado', 'Invoice total verified')}</strong>
+              <p>{t('Documento', 'Document')}: {purchaseCurrency.format(declaredTotal)} · {t('Calculado', 'Calculated')}: {purchaseCurrency.format(reviewed.total)}{totalDiffers && <> · {t('Diferencia', 'Difference')}: {purchaseCurrency.format(Math.abs(declaredTotal - reviewed.total))}</>}</p>
+              {totalDiffers && <p>{t('Corrige cantidades, descuentos e impuestos antes de continuar.', 'Correct quantities, discounts and taxes before continuing.')}</p>}
+            </div>}
+            {declaredTotal == null && <p role="status">{t('El valor total no se pudo leer. Comprueba el importe calculado con tu documento antes de continuar.', 'The total could not be read. Compare the calculated amount with your document before continuing.')}</p>}
           {foundCount === 100 && (
             <p className={styles.instructions}>{t(
               'La lectura admite hasta 100 líneas. Compara la lista con la factura y agrega cualquier producto faltante.',
@@ -331,10 +353,14 @@ export function PurchaseInvoiceWizard({ isOpen, isEnglish, products, isLoadingPr
               <ul>{invoice.warnings.map((warning, index) => <li key={index}>{warning}</li>)}</ul>
             </details>
           ) : null}
-          <div className={styles.table}>
+          <div className={styles.table} style={{ "--invoice-extra-columns": extraColumns ? `repeat(${extraColumns}, minmax(4.5rem, 0.55fr))` : "" } as CSSProperties}>
             <div className={styles.tableHead} aria-hidden="true">
-              <span>{t('Línea de la factura', 'Invoice line')}</span><span>{t('Costo unitario', 'Unit cost')}</span>
-              <span>{t('IVA %', 'VAT %')}</span><span>{t('ICO total', 'Consumption tax')}</span><span>{t('Cantidad', 'Quantity')}</span>
+              <span>{t('Línea de la factura', 'Invoice line')}</span><span>{showDiscount ? t('Costo antes de descuento', 'Cost before discount') : t('Costo unitario', 'Unit cost')}</span>
+              <span>{t('IVA %', 'VAT %')}</span>
+              {showDiscount && <span>{t('Descuento total', 'Total discount')}</span>}
+              {showIco && <span>{t('ICO total', 'Consumption tax')}</span>}
+              {showIbua && <span>{t('IBUA total', 'IBUA tax')}</span>}
+              <span>{t('Cantidad', 'Quantity')}</span>
               <span>{t('Producto relacionado', 'Linked product')}</span><span />
             </div>
             {rows.map((row, index) => {
@@ -351,16 +377,23 @@ export function PurchaseInvoiceWizard({ isOpen, isEnglish, products, isLoadingPr
                     <button type="button" className={styles.packageToggle} onClick={() => patchRow(row.id, { unitsPerPackage: isPackage ? undefined : '' })}>
                       {isPackage ? t('La cantidad ya está en unidades', 'Quantity is already in units') : t('Convertir empaques', 'Convert packages')}
                     </button>
+                    {!isPackage && Number.isFinite(lineTotal) && <small>{t('Total línea', 'Line total')} {purchaseCurrency.format(lineTotal)}</small>}
                   </div>
-                  <label><span>{isPackage ? t('Costo por empaque', 'Cost per package') : t('Costo unitario', 'Unit cost')}</span>
+                  <label><span>{isPackage ? t('Costo por empaque', 'Cost per package') : t('Costo unitario', 'Unit cost')}{showDiscount ? t(' (bruto)', ' (gross)') : ''}</span>
                     <input aria-label={`${isPackage ? t('Costo por empaque', 'Cost per package') : t('Costo unitario', 'Unit cost')} · ${lineName}`} inputMode="decimal" value={row.baseCost} onChange={event => patchRow(row.id, { baseCost: event.target.value })} />
                   </label>
                   <label><span>{t('IVA %', 'Tax %')}</span>
                     <input aria-label={`${t('IVA %', 'Tax %')} · ${lineName}`} inputMode="decimal" placeholder="0" value={row.taxRate} onChange={event => patchRow(row.id, { taxRate: event.target.value })} />
                   </label>
-                  <label><span>{t('ICO total', 'Consumption tax')}</span>
+                  {showDiscount && <label><span>{t('Descuento total', 'Total discount')}</span>
+                    <input aria-label={`${t('Descuento total', 'Total discount')} · ${lineName}`} inputMode="decimal" placeholder="0" value={row.discountAmount ?? ''} onChange={event => patchRow(row.id, { discountAmount: event.target.value })} />
+                  </label>}
+                  {showIco && <label><span>{t('ICO total', 'Consumption tax')}</span>
                     <input aria-label={`${t('ICO total', 'Consumption tax')} · ${lineName}`} inputMode="decimal" placeholder="0" value={row.icoAmount ?? ''} onChange={event => patchRow(row.id, { icoAmount: event.target.value })} />
-                  </label>
+                  </label>}
+                  {showIbua && <label><span>{t('IBUA total', 'IBUA tax')}</span>
+                    <input aria-label={`IBUA total · ${lineName}`} inputMode="decimal" placeholder="0" value={row.ibuaAmount ?? ''} onChange={event => patchRow(row.id, { ibuaAmount: event.target.value })} />
+                  </label>}
                   <label><span>{isPackage ? t('Empaques', 'Packages') : t('Cantidad', 'Quantity')}</span>
                     <input aria-invalid={!quantityValid} aria-describedby={!quantityValid ? `${rowPrefix}-quantity-${row.id}` : undefined} aria-label={`${isPackage ? t('Empaques', 'Packages') : t('Cantidad', 'Quantity')} · ${lineName}`} inputMode="numeric" value={row.quantity} onChange={event => patchRow(row.id, { quantity: event.target.value })} />
                     {!quantityValid && <small className={styles.fieldIssue} id={`${rowPrefix}-quantity-${row.id}`}>{t('Ingresa una cantidad entera válida.', 'Enter a valid whole quantity.')}</small>}
@@ -433,9 +466,14 @@ export function PurchaseInvoiceWizard({ isOpen, isEnglish, products, isLoadingPr
               openProductPicker(row)
             }}>{t('Agregar producto manual', 'Add a product manually')}</AppButton>
             {reviewed.hasDuplicates && <p>{t('Las líneas relacionadas con el mismo producto se agrupan con costo promedio por cantidad.', 'Lines linked to the same product are grouped using a quantity-weighted cost.')}</p>}
-            {(reviewed.icoTotal > 0 || typeof declaredIco === 'number' && declaredIco > 0) && <p className={styles.invoiceTaxSummary}>{t('IVA', 'VAT')}: <strong>{purchaseCurrency.format(reviewed.vatTotal)}</strong> · {t('ICO incluido en la compra', 'Consumption tax included')}: <strong>{purchaseCurrency.format(reviewed.icoTotal)}</strong></p>}
-            {icoDiffers && <p role="status">{t('El ICO de las líneas difiere del ICO de la factura', 'Line consumption tax differs from the invoice')} ({purchaseCurrency.format(declaredIco)}). {t('Revisa los importes por producto.', 'Review the amounts per product.')}</p>}
-            {totalDiffers && <p>{t('El total estimado difiere de la factura', 'The estimated total differs from the invoice')} ({purchaseCurrency.format(declaredTotal)}). {t('Revisa costos, descuentos, IVA e ICO.', 'Check costs, discounts and tax.')}</p>}
+            <p className={styles.invoiceTaxSummary}>
+              {t('IVA', 'VAT')}: <strong>{purchaseCurrency.format(reviewed.vatTotal)}</strong>
+              {showDiscount && <> · {t('Descuentos', 'Discounts')}: <strong>{purchaseCurrency.format(reviewed.discountTotal)}</strong></>}
+              {showIco && <> · ICO: <strong>{purchaseCurrency.format(reviewed.icoTotal)}</strong></>}
+              {showIbua && <> · IBUA: <strong>{purchaseCurrency.format(reviewed.ibuaTotal)}</strong></>}
+            </p>
+            {icoDiffers && <p role="alert">{t('El ICO de las líneas difiere del ICO de la factura', 'Line consumption tax differs from the invoice')} ({purchaseCurrency.format(declaredIco)}).</p>}
+            {ibuaDiffers && <p role="alert">{t('El IBUA de las líneas difiere del IBUA de la factura', 'Line IBUA differs from the invoice')} ({purchaseCurrency.format(declaredIbua)}).</p>}
             {!reviewed.valid && <p>{t('Relaciona los productos y corrige las cantidades o costos antes de continuar.', 'Link the products and correct quantities or costs before continuing.')}</p>}
           </div>
         </>

@@ -10,6 +10,8 @@ export type InvoiceRow = {
   baseCost: string
   taxRate: string
   icoAmount?: string
+  ibuaAmount?: string
+  discountAmount?: string
   productId: string
   candidateIds: string[]
   sourceKey?: string
@@ -138,18 +140,22 @@ export function parseInvoiceRow(row: InvoiceRow) {
   const baseCost = parseEditableDecimal(row.baseCost)
   const taxRate = row.taxRate.trim() ? parseEditableDecimal(row.taxRate) : 0
   const icoAmount = row.icoAmount?.trim() ? parseEditableDecimal(row.icoAmount) : 0
-  const baseTotal = roundMonetaryAmount(baseCost * sourceQuantity)
+  const ibuaAmount = row.ibuaAmount?.trim() ? parseEditableDecimal(row.ibuaAmount) : 0
+  const discountAmount = row.discountAmount?.trim() ? parseEditableDecimal(row.discountAmount) : 0
+  const grossTotal = roundMonetaryAmount(baseCost * sourceQuantity)
+  const baseTotal = roundMonetaryAmount(grossTotal - discountAmount)
   const vatAmount = roundMonetaryAmount(baseTotal * taxRate / 100)
-  const lineTotal = roundMonetaryAmount(baseTotal + vatAmount + icoAmount)
+  const lineTotal = roundMonetaryAmount(baseTotal + vatAmount + icoAmount + ibuaAmount)
   const unitCost = roundMonetaryAmount(lineTotal / quantity)
   const quantityValid = Number.isFinite(sourceQuantity)
   const conversionValid = Number.isSafeInteger(quantity) && quantity > 0 && quantity <= 2_147_483_647
   const valid = conversionValid &&
     Number.isFinite(unitCost) && unitCost >= 0 && unitCost <= 99_999_999.99 &&
     taxRate >= 0 && taxRate <= 100 && Number.isFinite(icoAmount) && icoAmount >= 0 &&
+    Number.isFinite(ibuaAmount) && ibuaAmount >= 0 && Number.isFinite(discountAmount) && discountAmount >= 0 && discountAmount <= grossTotal &&
     Number.isFinite(lineTotal) && lineTotal <= 99_999_999.99
 
-  return { valid, quantityValid, conversionValid, sourceQuantity, packSize, quantity, unitCost, lineTotal, icoAmount, vatAmount }
+  return { valid, quantityValid, conversionValid, sourceQuantity, packSize, quantity, unitCost, lineTotal, icoAmount, ibuaAmount, discountAmount, vatAmount }
 }
 
 function parseWholeQuantity(value: string) {
@@ -181,6 +187,8 @@ export function getReviewedPurchase(rows: InvoiceRow[]) {
   let total = 0
   let icoTotal = 0
   let vatTotal = 0
+  let ibuaTotal = 0
+  let discountTotal = 0
   for (const row of rows) {
     const line = parseInvoiceRow(row)
     if (!line.valid || !row.productId) valid = false
@@ -188,6 +196,8 @@ export function getReviewedPurchase(rows: InvoiceRow[]) {
     quantity += line.quantity
     total += line.lineTotal
     icoTotal += line.icoAmount
+    ibuaTotal += line.ibuaAmount
+    discountTotal += line.discountAmount
     vatTotal += line.vatAmount
     if (!row.productId) continue
     const group = grouped.get(row.productId) ?? { quantity: 0, total: 0 }
@@ -210,6 +220,8 @@ export function getReviewedPurchase(rows: InvoiceRow[]) {
     quantity,
     total: roundMonetaryAmount(total),
     icoTotal: roundMonetaryAmount(icoTotal),
+    ibuaTotal: roundMonetaryAmount(ibuaTotal),
+    discountTotal: roundMonetaryAmount(discountTotal),
     vatTotal: roundMonetaryAmount(vatTotal),
     hasDuplicates,
   }

@@ -10,6 +10,10 @@ export type InvoiceProduct = {
   unitCost: number | null
   taxRate: number | null
   icoAmount?: number | null
+  ibuaAmount?: number | null
+  grossAmount?: number | null
+  discountAmount?: number | null
+  totalUnits?: number | null
   lineTotal: number | null
   isPackage?: boolean
   unitsPerPackage?: number | null
@@ -27,6 +31,9 @@ export type PurchaseInvoiceReview = {
   paymentMethod: ExpensePaymentMethod | 'UNKNOWN'
   invoiceTotal: number | null
   icoTotal?: number | null
+  ibuaTotal?: number | null
+  hasIco?: boolean
+  hasIbua?: boolean
   warnings: string[]
   items: InvoiceProduct[]
 }
