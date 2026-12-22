@@ -18,6 +18,8 @@ export type InvoiceRow = {
   rememberProduct?: boolean
   rememberedProductId?: string
   unitsPerPackage?: string
+  sourcePackSize?: number | null
+  inventoryPresentationSize?: string
 }
 
 export const purchaseCurrency = new Intl.NumberFormat('es-CO', {
@@ -49,6 +51,51 @@ function normalize(value: string | null | undefined) {
 
 function normalizeCode(value: string | null | undefined) {
   return (value ?? '').trim().toLowerCase()
+}
+
+// Counts of discrete items, as opposed to volume, weight, or length.
+export function presentationUnits(description: string): number | null {
+  const text = description.normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase()
+  const candidates = [
+    ...text.matchAll(/(?:\bx\s*|[)\d]\s*x\s*)(\d{1,5})(?!\d|[.,]\d)(?!\s*(?:ml|cl|l|lt|litros?|g|gr|kg|mg|cm|mm|m)\b)/g),
+    ...text.matchAll(/\b(?:bandejas?|cubetas?|cartones?|cajas?|paquetes?|packs?|canastas?|estuches?|bolsas?|sixpack)\s*(?:de\s*)?(\d{1,5})(?!\d)(?!\s*(?:ml|cl|l|lt|g|gr|kg|mg|cm|mm|m)\b)/g),
+    ...text.matchAll(/\b(\d{1,5})\s*(?:unidades?|unds?|uds?|huevos?|piezas?)\b/g),
+    ...text.matchAll(/\b(?:pet|nr|kit|pack)\s*\(\s*(\d{1,5})\s*\)/g),
+  ].map(match => Number(match[1])).filter(count => count > 0)
+  if (/\bmedia docena\b/.test(text)) candidates.push(6)
+  else if (/\bdocena\b/.test(text)) candidates.push(12)
+  if (/\bsixpack\b/.test(text)) candidates.push(6)
+  const unique = [...new Set(candidates)]
+  return unique.length === 1 ? unique[0] : null
+}
+
+export function invoicePresentationUnits(line: InvoiceProduct): number | null {
+  // An explicitly printed total quantity has priority over a pack reference in the name.
+  if (line.totalUnits != null && line.quantity && line.totalUnits % line.quantity === 0) {
+    return line.totalUnits / line.quantity
+  }
+  if (line.isPackage && line.unitsPerPackage != null) return line.unitsPerPackage
+  if (line.isPackage) return presentationUnits(line.description)
+  return presentationUnits(line.description) ?? 1
+}
+
+export function configureInvoicePresentation(row: InvoiceRow, product?: Pick<Product, 'name' | 'variantName' | 'unit'>): InvoiceRow {
+  if (row.sourcePackSize === undefined) return row
+  const sourceSize = row.sourcePackSize
+  const targetName = product ? [product.name, product.variantName].filter(Boolean).join(' ') : ''
+  const targetSize = product
+    ? presentationUnits(targetName) ??
+      (sourceSize === 1 || (product.unit === 'UNIT' && !/\b(?:bandeja|cubeta|carton|caja|paquete|pack|canasta|estuche)\b/.test(normalize(targetName))) ? 1 : null)
+    : 1
+  // For a known individual product with no conversion, keep the simple line layout.
+  if (sourceSize === 1 && targetSize === 1) {
+    return { ...row, unitsPerPackage: undefined, inventoryPresentationSize: undefined }
+  }
+  return {
+    ...row,
+    unitsPerPackage: sourceSize == null ? '' : String(sourceSize),
+    inventoryPresentationSize: targetSize == null ? '' : String(targetSize),
+  }
 }
 
 function invoiceNameTokens(value: string) {
@@ -94,12 +141,14 @@ export function matchInvoiceProduct(line: InvoiceProduct, products: Product[]) {
   if (exact.length) return match(exact.map(entry => entry.product))
 
   // Similar names can denote different flavors, sizes or packs. Offer them in the picker for confirmation.
-  const sizeTokens = line.isPackage && line.catalogSearchName
+  const sourcePack = invoicePresentationUnits(line)
+  const sizeTokens = sourcePack && sourcePack > 1 && line.catalogSearchName
     ? invoiceNameTokens(line.catalogSearchName)
-    : tokens
+    : tokens.filter(token => sourcePack === 1 || token !== String(sourcePack))
   const numbers = sizeTokens.filter(token => /^\d+$/.test(token))
   const candidates = entries.flatMap(({ product, tokens: candidate }) => {
-    const candidateNumbers = candidate.filter(token => /^\d+$/.test(token))
+    const targetPack = presentationUnits(product.name)
+    const candidateNumbers = candidate.filter(token => /^\d+$/.test(token) && (targetPack === null || token !== String(targetPack)))
     if (numbers.length && candidateNumbers.length && numbers.some(number => !candidateNumbers.includes(number))) return []
     const score = Math.max(...searchNames.map(names => {
       const overlap = names.filter(name => candidate.some(token =>
@@ -136,7 +185,8 @@ export function matchInvoiceSupplier(invoice: PurchaseInvoiceReview, suppliers: 
 export function parseInvoiceRow(row: InvoiceRow) {
   const sourceQuantity = parseWholeQuantity(row.quantity)
   const packSize = row.unitsPerPackage === undefined ? 1 : parseWholeQuantity(row.unitsPerPackage)
-  const quantity = sourceQuantity * packSize
+  const inventorySize = row.inventoryPresentationSize === undefined ? 1 : parseWholeQuantity(row.inventoryPresentationSize)
+  const quantity = sourceQuantity * packSize / inventorySize
   const baseCost = parseEditableDecimal(row.baseCost)
   const taxRate = row.taxRate.trim() ? parseEditableDecimal(row.taxRate) : 0
   const icoAmount = row.icoAmount?.trim() ? parseEditableDecimal(row.icoAmount) : 0
@@ -155,7 +205,7 @@ export function parseInvoiceRow(row: InvoiceRow) {
     Number.isFinite(ibuaAmount) && ibuaAmount >= 0 && Number.isFinite(discountAmount) && discountAmount >= 0 && discountAmount <= grossTotal &&
     Number.isFinite(lineTotal) && lineTotal <= 99_999_999.99
 
-  return { valid, quantityValid, conversionValid, sourceQuantity, packSize, quantity, unitCost, lineTotal, icoAmount, ibuaAmount, discountAmount, vatAmount }
+  return { valid, quantityValid, conversionValid, sourceQuantity, packSize, inventorySize, quantity, unitCost, lineTotal, icoAmount, ibuaAmount, discountAmount, vatAmount }
 }
 
 function parseWholeQuantity(value: string) {

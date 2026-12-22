@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { getReviewedPurchase, type InvoiceRow } from '../src/modules/inventory/utils/purchase-invoice-review';
+import { configureInvoicePresentation, invoicePresentationUnits, parseInvoiceRow, presentationUnits, getReviewedPurchase, type InvoiceRow } from '../src/modules/inventory/utils/purchase-invoice-review';
 
 test('includes fixed ICO and VAT without rounding the purchase subtotal to unit prices', () => {
   const line = { description: '', candidateIds: [] };
@@ -59,4 +59,31 @@ test('reconciles Coca-Cola delivery support with discounts, IBUA and actual unit
     ],
   });
   expect(getReviewedPurchase([{ ...rows[0], discountAmount: '13000' }]).valid).toBe(false);
+});
+
+test('converts ARA egg trays according to the linked inventory presentation', () => {
+  const source = {
+    description: 'HUEVO AA X 30', catalogSearchName: 'Huevo AA',
+    quantity: 10, unitCost: 14990, lineTotal: 149900, taxRate: 0,
+    sku: null, barcode: '7709327384956', isPackage: false, unitsPerPackage: null,
+  };
+  const row: InvoiceRow = {
+    id: 1, description: source.description, quantity: '10', baseCost: '14990',
+    taxRate: '0', productId: 'egg', candidateIds: [],
+    sourcePackSize: invoicePresentationUnits(source),
+  };
+  expect(row.sourcePackSize).toBe(30);
+  const egg = configureInvoicePresentation(row, { name: 'Huevo AA', unit: 'UNIT', variantName: null });
+  expect(parseInvoiceRow(egg)).toMatchObject({ valid: true, quantity: 300, unitCost: 499.67, lineTotal: 149900 });
+  const tray = configureInvoicePresentation(row, { name: 'Huevo AA x 30', unit: 'UNIT', variantName: null });
+  expect(parseInvoiceRow(tray)).toMatchObject({ valid: true, quantity: 10, unitCost: 14990, lineTotal: 149900 });
+  const halfDozen = configureInvoicePresentation(row, { name: 'Huevo AA media docena', unit: 'PACK', variantName: null });
+  expect(parseInvoiceRow(halfDozen)).toMatchObject({ valid: true, quantity: 50, unitCost: 2998, lineTotal: 149900 });
+  const unknownTray = configureInvoicePresentation(row, { name: 'Cubeta de huevo AA', unit: 'PACK', variantName: null });
+  expect(parseInvoiceRow(unknownTray).valid).toBe(false);
+  const incompatible = configureInvoicePresentation({ ...row, quantity: '1' }, { name: 'Huevo AA docena', unit: 'PACK', variantName: null });
+  expect(parseInvoiceRow(incompatible).valid).toBe(false);
+  expect(presentationUnits('Coca Cola 600 ml')).toBeNull();
+  expect(presentationUnits('Agua x 600 ml')).toBeNull();
+  expect(invoicePresentationUnits({ ...source, description: 'COCA COLA PET(6)', quantity: 3, totalUnits: 3 })).toBe(1);
 });

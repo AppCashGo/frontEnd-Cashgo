@@ -4,7 +4,7 @@ import { useQueryClient } from '@tanstack/react-query'
 import { ArrowLeft, ArrowRight, Check, FileText, Link2, PackagePlus, Pencil, Plus, Sparkles, TriangleAlert, Trash2, Upload } from 'lucide-react'
 import { reviewPurchaseInvoice, type PurchaseInvoiceReview } from '@/modules/inventory/services/purchase-invoice-api'
 import { RetailProductCreateWorkspace } from '@/modules/inventory/components/RetailProductCreateWorkspace'
-import { getInvoiceProductLinks, getReviewedPurchase, matchInvoiceProduct, matchesInvoiceProductSearch, parseInvoiceRow, purchaseCurrency, roundMonetaryAmount, type InvoiceRow, type ReviewedPurchaseItem } from '@/modules/inventory/utils/purchase-invoice-review'
+import { configureInvoicePresentation, invoicePresentationUnits, getInvoiceProductLinks, getReviewedPurchase, matchInvoiceProduct, matchesInvoiceProductSearch, parseInvoiceRow, purchaseCurrency, roundMonetaryAmount, type InvoiceRow, type ReviewedPurchaseItem } from '@/modules/inventory/utils/purchase-invoice-review'
 import { productsQueryKey } from '@/modules/products/hooks/use-products-query'
 import type { Product } from '@/modules/products/types/product'
 import { resolveProductImageUrl } from '@/modules/products/utils/resolve-product-image-url'
@@ -124,7 +124,8 @@ export function PurchaseInvoiceWizard({ isOpen, isEnglish, products, isLoadingPr
         const grossCost = line.quantity && line.grossAmount != null
           ? line.grossAmount / line.quantity
           : line.unitCost == null ? null : line.unitCost + (line.quantity ? discount / line.quantity : 0)
-        return {
+        const productId = remembered ? rememberedProductId : match.id
+        return configureInvoicePresentation({
           id: ++nextRow.current,
           description: line.description,
           quantity: line.quantity?.toString() ?? '',
@@ -133,12 +134,12 @@ export function PurchaseInvoiceWizard({ isOpen, isEnglish, products, isLoadingPr
           ibuaAmount: line.ibuaAmount == null ? '' : String(roundMonetaryAmount(line.ibuaAmount)).replace('.', ','),
           taxRate: line.taxRate == null ? '' : String(roundMonetaryAmount(line.taxRate)),
           icoAmount: line.icoAmount == null ? '' : String(roundMonetaryAmount(line.icoAmount)).replace('.', ','),
-          productId: remembered ? rememberedProductId : match.id,
+          productId,
           candidateIds: match.candidateIds,
           sourceKey: line.sourceKey,
           rememberedProductId: remembered ? rememberedProductId : undefined,
-          unitsPerPackage: line.isPackage ? String(line.unitsPerPackage ?? '') : undefined,
-        }
+          sourcePackSize: invoicePresentationUnits(line),
+        }, currentCatalog.find(product => product.id === productId))
       })
       setRows(lines)
       setInvoice(result)
@@ -154,6 +155,14 @@ export function PurchaseInvoiceWizard({ isOpen, isEnglish, products, isLoadingPr
     setRows(current => current.map(row => row.id === id ? { ...row, ...change } : row))
   }
 
+  function linkProduct(rowId: number, product: Product, rememberProduct: boolean) {
+    setRows(current => current.map(row => {
+      if (row.id !== rowId) return row
+      const linked = { ...row, productId: product.id, rememberProduct }
+      return row.productId === product.id ? linked : configureInvoicePresentation(linked, product)
+    }))
+  }
+
   function openProductPicker(row: InvoiceRow) {
     returnRow.current = row.id
     setLinkingRow(row.id)
@@ -162,13 +171,15 @@ export function PurchaseInvoiceWizard({ isOpen, isEnglish, products, isLoadingPr
   }
 
   function openCreateProduct(row: InvoiceRow) {
-    const { unitCost } = parseInvoiceRow(row)
+    const name = row.description.trim().slice(0, 120)
+    const newProductRow = configureInvoicePresentation(row, { name, variantName: null, unit: 'UNIT' })
+    const { unitCost } = parseInvoiceRow(newProductRow)
     returnRow.current = row.id
     setLinkingRow(null)
     setCreating({
       id: row.id,
       line: {
-        name: row.description.trim().slice(0, 120),
+        name,
         cost: Number.isFinite(unitCost) && unitCost >= 0 && unitCost <= 99_999_999.99 ? unitCost : 0,
       },
     })
@@ -191,7 +202,7 @@ export function PurchaseInvoiceWizard({ isOpen, isEnglish, products, isLoadingPr
             queryClient.setQueryData<Product[]>(productsQueryKey, current =>
               current?.some(item => item.id === product.id) ? current : [...(current ?? []), product],
             )
-            patchRow(creating.id, { productId: product.id, rememberProduct: true })
+            linkProduct(creating.id, product, true)
             setCreating(null)
           }}
         />
@@ -293,7 +304,7 @@ export function PurchaseInvoiceWizard({ isOpen, isEnglish, products, isLoadingPr
           <div className={styles.results}>
             {productMatches.slice(0, 24).map(product => (
               <button type="button" key={product.id} onClick={() => {
-                patchRow(activeRow.id, { productId: product.id, rememberProduct: Boolean(activeRow.sourceKey) })
+                linkProduct(activeRow.id, product, Boolean(activeRow.sourceKey))
                 setLinkingRow(null)
               }}>
                 <SalesProductPhoto compact src={resolveProductImageUrl(product.imageUrls) ?? resolveProductImageUrl(product.variantGroup?.imageUrls)} />
@@ -365,7 +376,7 @@ export function PurchaseInvoiceWizard({ isOpen, isEnglish, products, isLoadingPr
             </div>
             {rows.map((row, index) => {
               const product = byId.get(row.productId)
-              const { quantityValid, conversionValid, sourceQuantity, packSize, quantity, unitCost, lineTotal } = parseInvoiceRow(row)
+              const { quantityValid, conversionValid, sourceQuantity, packSize, inventorySize, quantity, unitCost, lineTotal } = parseInvoiceRow(row)
               const isPackage = row.unitsPerPackage !== undefined
               const hasSuggestions = row.candidateIds.some(id => byId.has(id))
               const status = product ? 'linked' : hasSuggestions ? 'review' : 'new'
@@ -374,8 +385,8 @@ export function PurchaseInvoiceWizard({ isOpen, isEnglish, products, isLoadingPr
                 <div className={styles.invoiceRow} data-package={isPackage || undefined} id={`${rowPrefix}-${row.id}`} key={row.id} tabIndex={-1}>
                   <div className={styles.lineName}>
                     <small>{lineName}</small><strong>{row.description || t('Producto manual', 'Manual product')}</strong>
-                    <button type="button" className={styles.packageToggle} onClick={() => patchRow(row.id, { unitsPerPackage: isPackage ? undefined : '' })}>
-                      {isPackage ? t('La cantidad ya está en unidades', 'Quantity is already in units') : t('Convertir empaques', 'Convert packages')}
+                    <button type="button" className={styles.packageToggle} onClick={() => patchRow(row.id, { unitsPerPackage: isPackage ? undefined : String(row.sourcePackSize ?? ''), inventoryPresentationSize: undefined })}>
+                      {isPackage ? t('Usar cantidad de la factura sin convertir', 'Use invoice quantity without conversion') : t('Convertir presentación', 'Convert presentation')}
                     </button>
                     {!isPackage && Number.isFinite(lineTotal) && <small>{t('Total línea', 'Line total')} {purchaseCurrency.format(lineTotal)}</small>}
                   </div>
@@ -437,17 +448,23 @@ export function PurchaseInvoiceWizard({ isOpen, isEnglish, products, isLoadingPr
                   {isPackage && (
                     <div className={styles.packageConversion}>
                       <label>
-                        {t('Unidades por empaque', 'Units per package')}
+                        {t('Unidades físicas por empaque', 'Physical units per package')}
                         <input aria-label={`${t('Unidades por empaque', 'Units per package')} · ${lineName}`} inputMode="numeric" aria-invalid={!Number.isFinite(packSize)} value={row.unitsPerPackage} onChange={event => patchRow(row.id, { unitsPerPackage: event.target.value })} />
                       </label>
+                      {row.inventoryPresentationSize !== undefined && (
+                        <label>
+                          {t('Unidades físicas por referencia de inventario', 'Physical units per inventory item')}
+                          <input aria-label={`${t('Unidades por referencia de inventario', 'Units per inventory item')} · ${lineName}`} inputMode="numeric" aria-invalid={!Number.isFinite(inventorySize)} value={row.inventoryPresentationSize} onChange={event => patchRow(row.id, { inventoryPresentationSize: event.target.value })} />
+                        </label>
+                      )}
                       <div>
                         <strong>
                           {conversionValid
                             ? t(
-                                `${sourceQuantity} ${sourceQuantity === 1 ? 'empaque' : 'empaques'} × ${packSize} = ${quantity} ${quantity === 1 ? 'unidad' : 'unidades'}`,
-                                `${sourceQuantity} ${sourceQuantity === 1 ? 'package' : 'packages'} × ${packSize} = ${quantity} ${quantity === 1 ? 'unit' : 'units'}`,
+                                `${sourceQuantity} × ${packSize}${inventorySize > 1 ? ` ÷ ${inventorySize}` : ''} = ${quantity} ${quantity === 1 ? 'unidad de inventario' : 'unidades de inventario'}`,
+                                `${sourceQuantity} × ${packSize}${inventorySize > 1 ? ` ÷ ${inventorySize}` : ''} = ${quantity} inventory ${quantity === 1 ? 'unit' : 'units'}`,
                               )
-                            : t('Revisa las cantidades para calcular las unidades.', 'Review the quantities to calculate the units.')}
+                            : t('Confirma las presentaciones. La compra debe convertirse en una cantidad entera de referencias del inventario.', 'Confirm the presentations. The purchase must convert to a whole inventory quantity.')}
                         </strong>
                         {conversionValid && Number.isFinite(unitCost) && (
                           <small>{purchaseCurrency.format(unitCost)} {t('por unidad para inventario', 'per inventory unit')} · {t('Total línea', 'Line total')} {purchaseCurrency.format(lineTotal)}</small>
