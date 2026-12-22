@@ -119,7 +119,7 @@
 .detailHeader > div { display: grid; gap: .2rem; }
 .detailHeader span { color: var(--ui-text-secondary); font-size: .8rem; }
 .detailHeader strong { font-size: 1.65rem; }
-.detailHeader em { font-style: normal; font-weight: 750; font-size: .75rem; padding: .3rem .6rem; border-radius: 999px; }
+.detailStatus { font-style: normal; font-weight: 750; font-size: .75rem; padding: .3rem .6rem; border-radius: 999px; }
 .detailInfo { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0; margin: 0; border: 1px solid var(--ui-border); border-radius: var(--ui-radius-md); }
 .detailInfo > div { padding: .65rem .8rem; min-width: 0; }
 .detailInfo dt { color: var(--ui-text-secondary); font-size: .75rem; }

@@ -45,6 +45,7 @@ import styles from './SupplierSupplyHistoryPanel.module.css'
 
 type SupplierSupplyHistoryPanelProps = {
   supplierName: string | null
+  externalTabs?: { id: string; view: HistoryView }
   purchaseHistory: SupplierSupplyHistoryItem[]
   isLoading: boolean
   payingPurchaseId?: string | null
@@ -89,7 +90,7 @@ type PurchaseEditDraft = {
   fundSource: PaymentFundSource
 }
 
-type HistoryView = 'PURCHASES' | 'PENDING' | 'PAYMENTS'
+export type HistoryView = 'PURCHASES' | 'PENDING' | 'PAYMENTS'
 
 const englishPaymentMethodLabels = {
   CASH: 'Cash',
@@ -113,6 +114,7 @@ const paymentMethods = Object.keys(
 
 export function SupplierSupplyHistoryPanel({
   supplierName,
+  externalTabs,
   purchaseHistory,
   isLoading,
   payingPurchaseId = null,
@@ -146,8 +148,10 @@ export function SupplierSupplyHistoryPanel({
     returnDate: string
   } | null>(null)
   const [editDraft, setEditDraft] = useState<PurchaseEditDraft | null>(null)
-  const historyTabsId = useId()
-  const [historyView, setHistoryView] = useState<HistoryView>('PURCHASES')
+  const localTabsId = useId()
+  const [localView, setHistoryView] = useState<HistoryView>('PURCHASES')
+  const historyTabsId = externalTabs?.id ?? localTabsId
+  const historyView = externalTabs?.view ?? localView
   const paymentHistory = useMemo(
     () =>
       purchaseHistory
@@ -246,7 +250,7 @@ export function SupplierSupplyHistoryPanel({
         </div>
       </div>
 
-      <WorkspaceTabs
+      {!externalTabs && <WorkspaceTabs
         id={historyTabsId}
         label={isEnglish ? 'Supplier activity' : 'Actividad del proveedor'}
         className={styles.historyTabs}
@@ -259,7 +263,7 @@ export function SupplierSupplyHistoryPanel({
           { value: 'PENDING', label: isEnglish ? 'To pay' : 'Por pagar', count: pendingPurchases.length, icon: <ReceiptText aria-hidden="true" /> },
           { value: 'PAYMENTS', label: isEnglish ? 'Payments' : 'Pagos', count: paymentHistory.length, icon: <WalletCards aria-hidden="true" /> },
         ]}
-      />
+      />}
       <div
         aria-labelledby={`${historyTabsId}-${historyView}`}
         className={styles.historyPanel}

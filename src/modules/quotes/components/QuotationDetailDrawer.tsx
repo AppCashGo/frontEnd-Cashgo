@@ -1,9 +1,12 @@
 import { Link } from "react-router-dom";
+import { useEffect, useId, useState } from "react";
+import { DrawerTabs, DrawerTabPanel } from "@/shared/components/ui/DrawerTabs";
 import { routePaths } from "@/routes/route-paths";
 import {
   ArrowUpRight,
   CalendarDays,
   Download,
+  LayoutGrid,
   Package,
   Printer,
   ReceiptText,
@@ -93,6 +96,9 @@ export function QuotationDetailDrawer({
   onPrint,
 }: QuotationDetailDrawerProps) {
   const copy = getQuotesCopy(languageCode);
+  const tabsId = useId();
+  const [tab, setTab] = useState<"summary" | "items">("summary");
+  useEffect(() => { setTab("summary"); }, [isOpen, quotation?.id]);
   const canDelete =
     quotation &&
     (quotation.status === "DRAFT" || quotation.status === "REJECTED");
@@ -155,7 +161,19 @@ export function QuotationDetailDrawer({
       }
       footerClassName={styles.drawerFooter}
       isOpen={isOpen}
-      title={copy.detailTitle}
+      ariaLabel={copy.detailTitle}
+      title={quotation?.fullNumber ?? copy.detailTitle}
+      description={copy.detailTitle}
+      headerStatus={quotation && (
+        <span className={styles.status} data-status={quotation.status}>
+          {getQuotationStatusLabel(quotation.status, languageCode)}
+        </span>
+      )}
+      scrollKey={tab}
+      navigation={quotation && <DrawerTabs id={tabsId} label={copy.detailTitle} value={tab} onChange={setTab} tabs={[
+        { value: "summary", label: languageCode === "en" ? "Overview" : "Resumen", icon: <LayoutGrid aria-hidden="true" /> },
+        { value: "items", label: languageCode === "en" ? "Products" : "Productos", icon: <Package aria-hidden="true" />, count: quotation.itemCount },
+      ]} />}
       onClose={onClose}
     >
       {errorMessage ? (
@@ -175,13 +193,8 @@ export function QuotationDetailDrawer({
       ) : null}
       {quotation ? (
         <div className={styles.layout}>
+          <DrawerTabPanel id={tabsId} tab="summary" activeTab={tab}>
           <section className={styles.headerBlock} aria-label={copy.detailSummary}>
-            <div className={styles.quoteIdentity}>
-              <h3>{quotation.fullNumber}</h3>
-              <span className={styles.status} data-status={quotation.status}>
-                {getQuotationStatusLabel(quotation.status, languageCode)}
-              </span>
-            </div>
             <p className={styles.concept}>{quotation.concept ?? copy.noConcept}</p>
             <dl className={styles.metricsBlock}>
               <div className={styles.totalBlock}>
@@ -224,6 +237,14 @@ export function QuotationDetailDrawer({
             </div>
           </dl>
 
+          {quotation.notes || quotation.terms ? (
+            <dl className={styles.metaBlock}>
+              {quotation.notes ? <div><dt>{copy.detailNotes}</dt><dd>{quotation.notes}</dd></div> : null}
+              {quotation.terms ? <div><dt>{copy.detailTerms}</dt><dd>{quotation.terms}</dd></div> : null}
+            </dl>
+          ) : null}
+          </DrawerTabPanel>
+          <DrawerTabPanel id={tabsId} tab="items" activeTab={tab}>
           <section className={styles.itemsBlock}>
             <h4>{copy.detailItems} <span>{quotation.itemCount}</span></h4>
             <div className={styles.itemsList}>
@@ -253,12 +274,7 @@ export function QuotationDetailDrawer({
               ))}
             </div>
           </section>
-          {quotation.notes || quotation.terms ? (
-            <dl className={styles.metaBlock}>
-              {quotation.notes ? <div><dt>{copy.detailNotes}</dt><dd>{quotation.notes}</dd></div> : null}
-              {quotation.terms ? <div><dt>{copy.detailTerms}</dt><dd>{quotation.terms}</dd></div> : null}
-            </dl>
-          ) : null}
+          </DrawerTabPanel>
         </div>
       ) : null}
     </CashRegisterRetailDrawer>

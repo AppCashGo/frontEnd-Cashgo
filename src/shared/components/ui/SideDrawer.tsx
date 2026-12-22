@@ -1,5 +1,5 @@
 import { X } from "lucide-react";
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useDialogFocus } from "@/shared/hooks/use-dialog-focus";
 import { joinClassNames } from "@/shared/utils/join-class-names";
 import { ConfirmDialog } from "./ConfirmDialog";
@@ -13,6 +13,9 @@ type SideDrawerProps = {
   title: string;
   description?: string;
   titleAccessory?: ReactNode;
+  headerStatus?: ReactNode;
+  navigation?: ReactNode;
+  scrollKey?: string;
   footer?: ReactNode;
   children: ReactNode;
   closeButtonClassName?: string;
@@ -36,6 +39,9 @@ export function SideDrawer({
   title,
   description,
   titleAccessory,
+  headerStatus,
+  navigation,
+  scrollKey,
   footer,
   children,
   closeButtonClassName,
@@ -52,6 +58,7 @@ export function SideDrawer({
   footerClassName,
   onClose,
 }: SideDrawerProps) {
+  const bodyRef = useRef<HTMLDivElement>(null);
   const [isCloseConfirmationOpen, setCloseConfirmationOpen] = useState(false);
 
   useEffect(() => {
@@ -59,6 +66,10 @@ export function SideDrawer({
       setCloseConfirmationOpen(false);
     }
   }, [isOpen]);
+
+  useEffect(() => {
+    if (isOpen && scrollKey !== undefined) bodyRef.current?.scrollTo({ top: 0 });
+  }, [isOpen, scrollKey]);
 
   const { panelRef, onKeyDown } = useDialogFocus<HTMLDivElement>(isOpen, requestClose);
 
@@ -113,28 +124,34 @@ export function SideDrawer({
           onKeyDown={onKeyDown}
           onClick={(event) => event.stopPropagation()}
         >
-          <div className={styles.header}>
-            {closeButtonPlacement === "start" ? closeButton : null}
+          <div className={styles.chrome}>
+            <div className={styles.header}>
+              {closeButtonPlacement === "start" ? closeButton : null}
 
-            {titleAccessory ? (
-              <span className={styles.customTitleAccessory}>{titleAccessory}</span>
-            ) : (
-              <span className={styles.titleAccessory}>
-                <ContextualSurfaceIcon label={title} />
-              </span>
-            )}
+              {titleAccessory ? (
+                <span className={styles.customTitleAccessory}>{titleAccessory}</span>
+              ) : (
+                <span className={styles.titleAccessory}>
+                  <ContextualSurfaceIcon label={title} />
+                </span>
+              )}
 
-            <div className={styles.headerCopy}>
-              <h3 className={styles.title}>{title}</h3>
-              {description ? (
-                <p className={styles.description}>{description}</p>
-              ) : null}
+              <div className={styles.headerCopy}>
+                <div className={styles.titleRow}>
+                  <h3 className={styles.title}>{title}</h3>
+                  {headerStatus && <div className={styles.headerStatus}>{headerStatus}</div>}
+                </div>
+                {description ? (
+                  <p className={styles.description}>{description}</p>
+                ) : null}
+              </div>
+
+              {closeButtonPlacement === "end" ? closeButton : null}
             </div>
-
-            {closeButtonPlacement === "end" ? closeButton : null}
+            {navigation && <div className={styles.navigation}>{navigation}</div>}
           </div>
 
-          <div className={joinClassNames(styles.body, bodyClassName)}>
+          <div ref={bodyRef} className={joinClassNames(styles.body, bodyClassName)}>
             {children}
           </div>
 

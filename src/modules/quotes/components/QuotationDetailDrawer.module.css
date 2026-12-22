@@ -28,7 +28,6 @@
   background: linear-gradient(130deg, var(--ui-primary-soft), var(--ui-surface) 78%);
 }
 
-.quoteIdentity,
 .itemsBlock h4 {
   display: flex;
   flex-wrap: wrap;
@@ -36,17 +35,11 @@
   gap: 0.6rem;
 }
 
-.quoteIdentity h3,
 .itemsBlock h4 {
   margin: 0;
   color: var(--ui-text);
   font-size: 1rem;
   overflow-wrap: anywhere;
-}
-
-.quoteIdentity h3 {
-  font-size: 1.25rem;
-  font-weight: 850;
 }
 
 .status,

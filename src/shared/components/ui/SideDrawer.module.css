@@ -197,3 +197,38 @@
     animation: none;
   }
 }
+
+/* Shared drawer chrome – the header and optional navigation stay above the scrollable body. */
+.backdrop {
+  backdrop-filter: blur(2px);
+}
+.drawer {
+  border-left-color: var(--ui-border);
+  box-shadow: -1rem 0 3rem rgba(15, 23, 42, .16);
+  overflow: hidden;
+}
+.chrome { min-width: 0; background: var(--ui-surface); border-bottom: 1px solid var(--ui-border); }
+.header {
+  align-items: center;
+  gap: .8rem;
+  min-width: 0;
+  border-bottom: 0;
+  padding: 1.1rem 1.2rem;
+}
+.header::after { content: none; }
+.headerCopy { flex: 1 1 auto; gap: .2rem; }
+.titleRow { display: flex; align-items: center; flex-wrap: wrap; justify-content: space-between; gap: .35rem .65rem; }
+.title { min-width: 0; font-size: 1.2rem; line-height: 1.35; letter-spacing: -.025em; font-weight: 800; overflow-wrap: anywhere; }
+.description { font-size: .8rem; line-height: 1.4; overflow-wrap: anywhere; }
+.headerStatus { display: flex; align-items: center; flex-shrink: 0; }
+.closeButton { width: 2.2rem; height: 2.2rem; border: 1px solid var(--ui-border-subtle); border-radius: .65rem; background: var(--ui-surface); }
+.navigation { min-width: 0; }
+.body { background: var(--ui-canvas); overflow-x: hidden; overscroll-behavior: contain; scrollbar-width: thin; }
+.footer { padding: .85rem 1.2rem max(.85rem, env(safe-area-inset-bottom)); background: var(--ui-surface); box-shadow: none; }
+@media (max-width: 640px) {
+  .header { padding: .9rem .8rem; gap: .55rem; }
+  .title { font-size: 1.1rem; }
+  .titleAccessory { width: 2.3rem; height: 2.3rem; }
+  .body { padding: .85rem; }
+  .footer { padding-inline: .85rem; }
+}

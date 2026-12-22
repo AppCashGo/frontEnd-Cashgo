@@ -1,4 +1,4 @@
-import { WorkspaceTabs } from '@/shared/components/ui/WorkspaceTabs'
+import { DrawerTabs } from '@/shared/components/ui/DrawerTabs'
 import { getInvoiceCustomerIssue } from '@/modules/customers/utils/invoice-customer-details'
 import { RecordActions } from '@/shared/components/ui/RecordActions'
 import { ConfirmationArtwork } from '@/shared/components/ui/ConfirmationArtwork'
@@ -1472,34 +1472,6 @@ export function RetailCustomerDrawer({
 
     return (
       <div className={styles.detail}>
-        <section className={styles.profileCard}>
-          <span className={styles.profileAvatar}>
-            <SalesCustomerAvatar name={customer.name} avatarUrl={visibleAvatarUrl} />
-          </span>
-          <div>
-            <h4>{customer.name}</h4>
-            <p>
-              {customer.balance > 0
-                ? `${formatCurrency(customer.balance)} pendiente por cobrar`
-                : 'Cliente al día'}
-            </p>
-          </div>
-        </section>
-
-        <WorkspaceTabs<CustomerDetailTab>
-          id={detailTabsId}
-          className={styles.detailTabs}
-          activeClassName={styles.detailTabActive}
-          label="Secciones del cliente"
-          value={detailTab}
-          onChange={setDetailTab}
-          tabs={[
-            { value: 'summary', label: 'Resumen', icon: <LayoutGrid aria-hidden="true" /> },
-            { value: 'receivables', label: 'Por cobrar', icon: <Wallet aria-hidden="true" />, count: pendingReceivables.length },
-            { value: 'payments', label: 'Abonos', icon: <Banknote aria-hidden="true" />, count: paymentMovements.length + pendingPaymentReports.length },
-            { value: 'history', label: 'Compras', icon: <ShoppingBag aria-hidden="true" />, count: customer.purchaseHistory.length },
-          ]}
-        />
         {documentFeedback || activeDocumentId ? (
           <p className={styles.documentFeedback} role="status">
             {activeDocumentId ? 'Preparando documento…' : documentFeedback}
@@ -2553,7 +2525,19 @@ export function RetailCustomerDrawer({
       isCloseDisabled={isSubmitting}
       isOpen={isOpen && !isSuspended}
       panelClassName={styles.drawerPanel}
-      title={drawerTitle}
+      ariaLabel={drawerTitle}
+      title={mode === 'detail' && customer ? customer.name : drawerTitle}
+      titleAccessory={mode === 'detail' && customer ? <span className={styles.profileAvatar}><SalesCustomerAvatar name={customer.name} avatarUrl={visibleAvatarUrl} /></span> : undefined}
+      description={mode === 'detail' && customer ? (totalOutstanding > 0 ? `${formatCurrency(totalOutstanding)} pendiente por cobrar` : customer.email || 'Cliente') : undefined}
+      headerStatus={mode === 'detail' && customer ? <span className={joinClassNames(styles.statusPill, totalOutstanding <= 0 && styles.statusPillPaid)}>{totalOutstanding > 0 ? 'Por cobrar' : 'Al día'}</span> : undefined}
+      navigation={mode === 'detail' && customer && !isLoading && !errorMessage ? <DrawerTabs<CustomerDetailTab>
+        id={detailTabsId} label="Secciones del cliente" value={detailTab} onChange={setDetailTab} singlePanel tabs={[
+          { value: 'summary', label: 'Resumen', icon: <LayoutGrid aria-hidden="true" /> },
+          { value: 'receivables', label: 'Por cobrar', icon: <Wallet aria-hidden="true" />, count: pendingReceivables.length },
+          { value: 'payments', label: 'Abonos', icon: <Banknote aria-hidden="true" />, count: paymentMovements.length + pendingPaymentReports.length },
+          { value: 'history', label: 'Compras', icon: <ShoppingBag aria-hidden="true" />, count: customer.purchaseHistory.length },
+        ]} /> : undefined}
+      scrollKey={mode === 'detail' ? detailTab : undefined}
       onClose={onClose}
     >
       {mode === 'detail' ? renderDetail() : renderForm()}

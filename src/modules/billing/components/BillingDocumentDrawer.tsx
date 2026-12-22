@@ -1,7 +1,8 @@
 import { SearchableSelect } from "@/shared/components/ui/SearchableSelect";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { ChevronDown, Download, Printer, ReceiptText, WalletCards } from "lucide-react";
-import { useEffect } from "react";
+import { ChevronDown, Download, LayoutGrid, PackageOpen, Printer, ReceiptText, WalletCards, ShieldCheck } from "lucide-react";
+import { useEffect, useId, useState } from "react";
+import { DrawerTabPanel, DrawerTabs } from "@/shared/components/ui/DrawerTabs";
 import { useForm } from "react-hook-form";
 import { SideDrawer } from "@/shared/components/ui/SideDrawer";
 import { getBillingCollectionFormSchema } from "@/modules/billing/schemas/billing-collection-form-schema";
@@ -117,6 +118,9 @@ export function BillingDocumentDrawer({
   onPrintReceipt,
 }: BillingDocumentDrawerProps) {
   const copy = getBillingCopy(languageCode);
+  const tabId = useId();
+  const [activeTab, setActiveTab] = useState<"summary" | "items" | "payments" | "fiscal">("summary");
+  useEffect(() => { setActiveTab("summary"); }, [document?.id, isOpen]);
   const {
     register,
     handleSubmit,
@@ -165,6 +169,16 @@ export function BillingDocumentDrawer({
   return (
     <SideDrawer
       confirmClose={isDirty}
+      isCloseDisabled={isSubmitting}
+      scrollKey={activeTab}
+      navigation={document && !isLoading ? <DrawerTabs id={tabId} label={isEnglish ? "Invoice sections" : "Secciones de la factura"} value={activeTab} onChange={setActiveTab} tabs={[
+        { value: "summary", label: isEnglish ? "Overview" : "Resumen", icon: <LayoutGrid aria-hidden="true" /> },
+        { value: "items", label: isEnglish ? "Products" : "Productos", icon: <PackageOpen aria-hidden="true" />, count: document.items.length },
+        { value: "payments", label: isEnglish ? "Payments" : "Pagos", icon: <WalletCards aria-hidden="true" />, count: document.payments.length },
+        { value: "fiscal", label: isEnglish ? "Fiscal" : "Fiscal", icon: <ShieldCheck aria-hidden="true" /> },
+      ]} /> : undefined}
+      headerStatus={document && <span className={`${styles.statusPill} ${getPaymentStatusClassName(document.paymentStatus)}`}>{getBillingStatusLabel(document.paymentStatus, languageCode)}</span>}
+      footer={document && !isLoading && document.balance > 0 && document.paymentStatus !== "CANCELLED" && activeTab !== "payments" ? <AppButton fullWidth variant="success" startIcon={<WalletCards aria-hidden="true" />} onClick={() => setActiveTab("payments")}>{copy.collectTitle}</AppButton> : undefined}
       description={document ? `${getBillingInvoiceTypeLabel(document.type, languageCode)} · ${formatBillingDateTime(document.createdAt, languageCode)}` : undefined}
       isOpen={isOpen}
       title={document?.documentNumber ?? copy.drawerTitle}
@@ -181,15 +195,13 @@ export function BillingDocumentDrawer({
           <p className={styles.emptyText}>{copy.missingDocument}</p>
         ) : (
           <>
+            <DrawerTabPanel id={tabId} tab="summary" activeTab={activeTab}>
             <section className={styles.hero} aria-label={copy.documentSummary}>
               <div className={styles.heroTop}>
                 <div className={styles.heroAmount}>
                   <span>{document.creditTotal > 0 ? copy.netTotalLabel : copy.totalLabel}</span>
                   <strong>{formatBillingCurrency(document.creditTotal > 0 ? document.netTotal : document.total, languageCode)}</strong>
                 </div>
-                <span className={`${styles.statusPill} ${getPaymentStatusClassName(document.paymentStatus)}`}>
-                  {getBillingStatusLabel(document.paymentStatus, languageCode)}
-                </span>
               </div>
               <div className={styles.heroMetrics}>
                 <div><span>{copy.paidLabel}</span><strong>{formatBillingCurrency(document.paidAmount, languageCode)}</strong></div>
@@ -242,65 +254,6 @@ export function BillingDocumentDrawer({
               </div>
             )}
 
-            {document.alanube && document.invoiceStatus === "APPROVED" && document.cufe && (
-              <AlanubeCreditNoteControls key={`credit-${document.id}`} invoice={document} languageCode={languageCode} />
-            )}
-            {!document.alanube && document.creditNotes.length > 0 ? (
-              <section className={styles.section}>
-                <div>
-                  <h4 className={styles.sectionTitle}>{copy.creditNotesTitle}</h4>
-                  <p className={styles.sectionDescription}>
-                    {copy.creditNotesDescription}
-                  </p>
-                </div>
-                <div className={styles.creditNoteList}>
-                  {document.creditNotes.map((creditNote) => (
-                    <article className={styles.creditNoteCard} key={creditNote.id}>
-                      <div className={styles.creditNoteHeading}>
-                        <div>
-                          <strong>{creditNote.creditNumber}</strong>
-                          <span>
-                            {formatBillingDateTime(
-                              creditNote.returnDate,
-                              languageCode,
-                            )}
-                          </span>
-                        </div>
-                        <strong className={styles.creditAmount}>
-                          -{formatBillingCurrency(creditNote.amount, languageCode)}
-                        </strong>
-                      </div>
-                      <p className={styles.creditReason}>{creditNote.reason}</p>
-                      <div className={styles.creditBreakdown}>
-                        <span>
-                          {copy.creditAppliedToBalance}: {formatBillingCurrency(
-                            creditNote.balanceReduction,
-                            languageCode,
-                          )}
-                        </span>
-                        <span>
-                          {copy.creditRefunded}: {formatBillingCurrency(
-                            creditNote.refundAmount,
-                            languageCode,
-                          )}
-                        </span>
-                      </div>
-                      <AppButton
-                        disabled={isSubmitting}
-                        size="sm"
-                        startIcon={<ReceiptText aria-hidden="true" size={16} />}
-                        type="button"
-                        variant="secondary"
-                        onClick={() => void onDownloadCreditNote(creditNote.id)}
-                      >
-                        {copy.downloadCreditNote}
-                      </AppButton>
-                    </article>
-                  ))}
-                </div>
-              </section>
-            ) : null}
-
             <section className={styles.partyCard}>
               <div className={styles.party}>
                 <span>{copy.customerLabel}</span>
@@ -320,6 +273,16 @@ export function BillingDocumentDrawer({
               </div>
             </section>
 
+            {document.note ? (
+              <div className={styles.noteCard}>
+                <h4 className={styles.sectionTitle}>{copy.receiptNote}</h4>
+                <p className={styles.noteText}>{document.note}</p>
+              </div>
+            ) : null}
+
+              {(document.alanube || document.creditNotes.length > 0) && <AppButton variant="secondary" startIcon={<ShieldCheck aria-hidden="true" />} onClick={() => setActiveTab("fiscal")}>{isEnglish ? "Fiscal information and credit notes" : "Información fiscal y notas crédito"}</AppButton>}
+            </DrawerTabPanel>
+            <DrawerTabPanel id={tabId} tab="items" activeTab={activeTab}>
             <section className={styles.sectionCard}>
               <h4 className={styles.sectionTitle}>{copy.detailItems}</h4>
               <div className={styles.tableCard}>
@@ -364,6 +327,8 @@ export function BillingDocumentDrawer({
               </div>
             </section>
 
+            </DrawerTabPanel>
+            <DrawerTabPanel id={tabId} tab="payments" activeTab={activeTab}>
             <section className={styles.sectionCard}>
               <h4 className={styles.sectionTitle}>{copy.detailPayments}</h4>
               <div className={styles.tableCard}>
@@ -410,23 +375,6 @@ export function BillingDocumentDrawer({
                 </div>
               </div>
             </section>
-
-            <details className={styles.fiscalDetails}>
-              <summary><span>{isEnglish ? "Fiscal information" : "Información fiscal"}</span><ChevronDown size={17} aria-hidden="true" /></summary>
-              <dl className={styles.fiscalGrid}>
-                <div><dt>{copy.summaryResolution}</dt><dd>{document.resolution?.resolution ?? copy.summaryMissingResolution}</dd></div>
-                <div><dt>{copy.summaryPrefix}</dt><dd>{document.resolution?.prefix ?? "—"}</dd></div>
-                <div><dt>{isEnglish ? "Next sequence number" : "Próximo consecutivo del negocio"}</dt><dd>{document.resolution?.currentNumber ?? "—"}</dd></div>
-                <div><dt>{isEnglish ? "DIAN status" : "Estado DIAN"}</dt><dd>{statusLabel}</dd></div>
-              </dl>
-            </details>
-
-            {document.note ? (
-              <div className={styles.noteCard}>
-                <h4 className={styles.sectionTitle}>{copy.receiptNote}</h4>
-                <p className={styles.noteText}>{document.note}</p>
-              </div>
-            ) : null}
 
             {document.balance > 0 && document.paymentStatus !== "CANCELLED" ? (
               <section className={styles.section}>
@@ -523,6 +471,79 @@ export function BillingDocumentDrawer({
                 </form>
               </section>
             ) : null}
+            </DrawerTabPanel>
+            <DrawerTabPanel id={tabId} tab="fiscal" activeTab={activeTab}>
+            {document.alanube && document.invoiceStatus === "APPROVED" && document.cufe && (
+              <AlanubeCreditNoteControls key={`credit-${document.id}`} invoice={document} languageCode={languageCode} />
+            )}
+            {!document.alanube && document.creditNotes.length > 0 ? (
+              <section className={styles.section}>
+                <div>
+                  <h4 className={styles.sectionTitle}>{copy.creditNotesTitle}</h4>
+                  <p className={styles.sectionDescription}>
+                    {copy.creditNotesDescription}
+                  </p>
+                </div>
+                <div className={styles.creditNoteList}>
+                  {document.creditNotes.map((creditNote) => (
+                    <article className={styles.creditNoteCard} key={creditNote.id}>
+                      <div className={styles.creditNoteHeading}>
+                        <div>
+                          <strong>{creditNote.creditNumber}</strong>
+                          <span>
+                            {formatBillingDateTime(
+                              creditNote.returnDate,
+                              languageCode,
+                            )}
+                          </span>
+                        </div>
+                        <strong className={styles.creditAmount}>
+                          -{formatBillingCurrency(creditNote.amount, languageCode)}
+                        </strong>
+                      </div>
+                      <p className={styles.creditReason}>{creditNote.reason}</p>
+                      <div className={styles.creditBreakdown}>
+                        <span>
+                          {copy.creditAppliedToBalance}: {formatBillingCurrency(
+                            creditNote.balanceReduction,
+                            languageCode,
+                          )}
+                        </span>
+                        <span>
+                          {copy.creditRefunded}: {formatBillingCurrency(
+                            creditNote.refundAmount,
+                            languageCode,
+                          )}
+                        </span>
+                      </div>
+                      <AppButton
+                        disabled={isSubmitting}
+                        size="sm"
+                        startIcon={<ReceiptText aria-hidden="true" size={16} />}
+                        type="button"
+                        variant="secondary"
+                        onClick={() => void onDownloadCreditNote(creditNote.id)}
+                      >
+                        {copy.downloadCreditNote}
+                      </AppButton>
+                    </article>
+                  ))}
+                </div>
+              </section>
+            ) : null}
+
+            <details className={styles.fiscalDetails}>
+              <summary><span>{isEnglish ? "Fiscal information" : "Información fiscal"}</span><ChevronDown size={17} aria-hidden="true" /></summary>
+              <dl className={styles.fiscalGrid}>
+                <div><dt>{copy.summaryResolution}</dt><dd>{document.resolution?.resolution ?? copy.summaryMissingResolution}</dd></div>
+                <div><dt>{copy.summaryPrefix}</dt><dd>{document.resolution?.prefix ?? "—"}</dd></div>
+                <div><dt>{isEnglish ? "Next sequence number" : "Próximo consecutivo del negocio"}</dt><dd>{document.resolution?.currentNumber ?? "—"}</dd></div>
+                <div><dt>{isEnglish ? "DIAN status" : "Estado DIAN"}</dt><dd>{statusLabel}</dd></div>
+              </dl>
+            </details>
+
+            </DrawerTabPanel>
+
           </>
         )}
       </div>

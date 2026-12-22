@@ -36,7 +36,7 @@ export function SupplierDetailPanel({
 
   return (
     <SurfaceCard className={compact ? `${styles.card} ${styles.compactCard}` : styles.card}>
-      <div className={styles.header}>
+      {!compact ? <div className={styles.header}>
         <div className={styles.profileHeading}>
           <span className={styles.profileAvatar}>
             <SalesCustomerAvatar name={supplierName ?? 'Proveedor'} avatarUrl={supplier?.avatarUrl} />
@@ -69,7 +69,7 @@ export function SupplierDetailPanel({
             ) : null}
           </div>
         ) : null}
-      </div>
+      </div> : null}
 
       {errorMessage ? (
         <div className={styles.feedbackCard} role="alert">

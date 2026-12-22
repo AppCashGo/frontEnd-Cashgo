@@ -1,6 +1,7 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import {
   CalendarClock,
+  LayoutGrid,
   Calculator,
   Download,
   MessageCircle,
@@ -12,7 +13,7 @@ import {
   WalletCards,
   XCircle,
 } from 'lucide-react'
-import { useEffect, useMemo, useState, type FormEvent } from 'react'
+import { useEffect, useId, useMemo, useState, type FormEvent } from 'react'
 import { Link } from 'react-router-dom'
 import { useAuthSessionStore } from '@/modules/auth/hooks/use-auth-session-store'
 import { getActiveBusinessRole } from '@/modules/auth/utils/get-active-business'
@@ -32,6 +33,7 @@ import {
 } from '@/modules/sales/services/sales-api'
 import { routePaths } from '@/routes/route-paths'
 import { AppDrawer } from '@/shared/components/ui/AppDrawer'
+import { DrawerTabs, DrawerTabPanel } from '@/shared/components/ui/DrawerTabs'
 import { AppButton } from '@/shared/components/ui/AppButton'
 import { SearchableSelect } from '@/shared/components/ui/SearchableSelect'
 import { getUserRoleLabel } from '@/shared/constants/user-roles'
@@ -87,6 +89,9 @@ export function SaleDetailDrawer({
   const cashRegisterQuery = useCurrentCashRegisterQuery()
   const saleQuery = useSaleDetailQuery(saleId)
   const sale = saleQuery.data ?? null
+  const tabId = useId()
+  const [activeTab, setActiveTab] = useState<'summary' | 'payments' | 'documents'>('summary')
+  useEffect(() => { setActiveTab('summary') }, [saleId])
   const [feedback, setFeedback] = useState<string | null>(null)
   const [isPaymentOpen, setPaymentOpen] = useState(false)
   const [amount, setAmount] = useState('')
@@ -360,7 +365,18 @@ export function SaleDetailDrawer({
   return (
     <>
       <AppDrawer
-      description="Productos, pagos y documentos asociados a la venta."
+      description={sale ? formatDateTime(sale.saleDate) : "Productos, pagos y documentos asociados a la venta."}
+      scrollKey={activeTab}
+      headerStatus={sale && <span className={`${styles.status} ${adjustmentLabel ? styles.statusAdjusted : balance > 0 ? styles.statusPending : styles.statusPaid}`}>{adjustmentLabel ?? (balance > 0 ? (collected > 0 ? 'Pago parcial' : 'Pendiente') : 'Pagada')}</span>}
+      navigation={sale ? <DrawerTabs id={tabId} label="Secciones de la venta" value={activeTab} onChange={setActiveTab} tabs={[
+        { value: 'summary', label: 'Resumen', icon: <LayoutGrid aria-hidden="true" /> },
+        { value: 'payments', label: 'Pagos', icon: <WalletCards aria-hidden="true" />, count: payments.length },
+        { value: 'documents', label: 'Documentos y ajustes', icon: <ReceiptText aria-hidden="true" /> },
+      ]} /> : undefined}
+      footer={sale ? <div className={styles.actions}>
+        <AppButton variant="secondary" startIcon={<Download aria-hidden="true" />} onClick={() => setActiveTab('documents')}>Documentos y ajustes</AppButton>
+        {balance > 0 && sale.accountReceivable && <AppButton startIcon={<WalletCards aria-hidden="true" />} onClick={() => { setActiveTab('payments'); setPaymentOpen(true) }}>Registrar abono</AppButton>}
+      </div> : undefined}
       isOpen={saleId !== null}
       size="xl"
       title={sale?.saleNumber ?? 'Detalle de venta'}
@@ -381,20 +397,14 @@ export function SaleDetailDrawer({
       ) : null}
       {sale ? (
         <div className={styles.content}>
-          <div className={styles.headingRow}>
-            <div>
-              <span className={styles.muted}>Fecha y hora</span>
-              <strong>{formatDateTime(sale.saleDate)}</strong>
-            </div>
-            <span
-              className={`${styles.status} ${
-                adjustmentLabel ? styles.statusAdjusted : balance > 0 ? styles.statusPending : styles.statusPaid
-              }`}
-            >
-              {adjustmentLabel ?? (balance > 0 ? (collected > 0 ? 'Pago parcial' : 'Pendiente') : 'Pagada')}
-            </span>
-          </div>
+          {paymentMutation.isError ? (
+            <p className={styles.feedback} role="alert">
+              {getErrorMessage(paymentMutation.error, 'No pudimos registrar el abono.')}
+            </p>
+          ) : null}
+          {feedback ? <p className={styles.feedback} role="status">{feedback}</p> : null}
 
+          <DrawerTabPanel id={tabId} tab="summary" activeTab={activeTab}>
           <div className={styles.peopleGrid}>
             <section className={styles.personCard}>
               <div className={styles.avatar}>
@@ -421,6 +431,21 @@ export function SaleDetailDrawer({
             </section>
           </div>
 
+            <section className={`${styles.section} ${styles.totals}`}>
+              <h3 className={styles.sectionTitle}><Calculator aria-hidden="true" /> Resumen</h3>
+              <div><span>Subtotal</span><strong>{formatCurrency(sale.subtotal)}</strong></div>
+              {sale.discountTotal > 0 ? <div><span>Descuentos</span><strong>-{formatCurrency(sale.discountTotal)}</strong></div> : null}
+              {sale.taxTotal > 0 ? <div><span>Impuestos</span><strong>{formatCurrency(sale.taxTotal)}</strong></div> : null}
+              {adjustmentLabel && (
+                <>
+                  <div><span>Total original</span><strong>{formatCurrency(sale.total)}</strong></div>
+                  <div><span>{isCancelled ? 'Anulado' : 'Devuelto'}</span><strong>−{formatCurrency(isCancelled ? sale.total : returnedTotal)}</strong></div>
+                </>
+              )}
+              <div className={styles.total}><span>{adjustmentLabel ? 'Valor neto' : 'Total'}</span><strong>{formatCurrency(netTotal)}</strong></div>
+              <div><span>{adjustmentLabel ? 'Cobrado neto' : 'Abonado'}</span><strong>{formatCurrency(collected)}</strong></div>
+              <div className={balance > 0 ? styles.balance : ''}><span>Saldo pendiente</span><strong>{formatCurrency(balance)}</strong></div>
+            </section>
           <section className={styles.section}>
             <h3 className={styles.sectionTitle}><PackageOpen aria-hidden="true" /> Productos</h3>
             <div className={styles.tableScroller}>
@@ -453,7 +478,8 @@ export function SaleDetailDrawer({
             </div>
           </section>
 
-          <div className={styles.financialGrid}>
+          </DrawerTabPanel>
+          <DrawerTabPanel id={tabId} tab="payments" activeTab={activeTab}>
             <section className={styles.section}>
               <h3 className={styles.sectionTitle}><WalletCards aria-hidden="true" /> Pagos</h3>
               {payments.length > 0 ? (
@@ -629,23 +655,6 @@ export function SaleDetailDrawer({
                 </div>
               ) : null}
             </section>
-            <section className={`${styles.section} ${styles.totals}`}>
-              <h3 className={styles.sectionTitle}><Calculator aria-hidden="true" /> Resumen</h3>
-              <div><span>Subtotal</span><strong>{formatCurrency(sale.subtotal)}</strong></div>
-              {sale.discountTotal > 0 ? <div><span>Descuentos</span><strong>-{formatCurrency(sale.discountTotal)}</strong></div> : null}
-              {sale.taxTotal > 0 ? <div><span>Impuestos</span><strong>{formatCurrency(sale.taxTotal)}</strong></div> : null}
-              {adjustmentLabel && (
-                <>
-                  <div><span>Total original</span><strong>{formatCurrency(sale.total)}</strong></div>
-                  <div><span>{isCancelled ? 'Anulado' : 'Devuelto'}</span><strong>−{formatCurrency(isCancelled ? sale.total : returnedTotal)}</strong></div>
-                </>
-              )}
-              <div className={styles.total}><span>{adjustmentLabel ? 'Valor neto' : 'Total'}</span><strong>{formatCurrency(netTotal)}</strong></div>
-              <div><span>{adjustmentLabel ? 'Cobrado neto' : 'Abonado'}</span><strong>{formatCurrency(collected)}</strong></div>
-              <div className={balance > 0 ? styles.balance : ''}><span>Saldo pendiente</span><strong>{formatCurrency(balance)}</strong></div>
-            </section>
-          </div>
-
           {isPaymentOpen && sale.accountReceivable ? (
             <form className={styles.paymentForm} onSubmit={submitPayment}>
               <h3>Registrar abono</h3>
@@ -670,13 +679,8 @@ export function SaleDetailDrawer({
             </form>
           ) : null}
 
-          {paymentMutation.isError ? (
-            <p className={styles.feedback} role="alert">
-              {getErrorMessage(paymentMutation.error, 'No pudimos registrar el abono.')}
-            </p>
-          ) : null}
-          {feedback ? <p className={styles.feedback} role="status">{feedback}</p> : null}
-
+          </DrawerTabPanel>
+          <DrawerTabPanel id={tabId} tab="documents" activeTab={activeTab}>
           {canAdjust && (!hasReturns || hasReturnableItems) && (
             <section className={styles.section}>
               <h3 className={styles.sectionTitle}><Undo2 aria-hidden="true" /> Ajustar venta</h3>
@@ -719,9 +723,11 @@ export function SaleDetailDrawer({
             <AppButton disabled={activeAction !== null} startIcon={<Printer aria-hidden="true" />} variant="secondary" onClick={() => void handleDocument('print')}>Imprimir</AppButton>
             <AppButton disabled={activeAction !== null} startIcon={<Download aria-hidden="true" />} variant="secondary" onClick={() => void handleDocument('download')}>Descargar</AppButton>
             {sale.customer ? <AppButton disabled={activeAction !== null} startIcon={<MessageCircle aria-hidden="true" />} variant="secondary" onClick={() => void handleDocument('share')}>Compartir</AppButton> : null}
-            {balance > 0 && sale.accountReceivable ? <AppButton startIcon={<WalletCards aria-hidden="true" />} onClick={() => setPaymentOpen(true)}>Registrar abono</AppButton> : null}
+
             {sale.invoice ? <Link to={`${routePaths.billing}?invoice=${sale.invoice.id}`}><ReceiptText /> {sale.invoice.documentNumber}</Link> : null}
           </div>
+          </DrawerTabPanel>
+
         </div>
       ) : null}
       </AppDrawer>

@@ -1,6 +1,8 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useId, useMemo, useState } from 'react'
 import {
   CalendarClock,
+  LayoutGrid,
+  History,
   CheckCircle2,
   ClipboardPlus,
   Eye,
@@ -27,6 +29,7 @@ import { ReplenishmentSuggestions } from '@/modules/inventory/components/Repleni
 import type { PurchaseOrder, PurchaseOrderStatus, ReplenishmentSuggestion } from '@/modules/inventory/types/inventory'
 import type { Product } from '@/modules/products/types/product'
 import type { SupplierSummary } from '@/modules/suppliers/types/supplier'
+import { DrawerTabs, DrawerTabPanel } from '@/shared/components/ui/DrawerTabs'
 import { AppDrawer } from '@/shared/components/ui/AppDrawer'
 import { AppButton } from '@/shared/components/ui/AppButton'
 import { SearchableSelect } from '@/shared/components/ui/SearchableSelect'
@@ -74,6 +77,8 @@ function createItem(productId = '', quantity = '', unitCost = ''): DraftItem {
   return { key: crypto.randomUUID(), productId, quantity, unitCost }
 }
 
+type OrderDetailTab = 'summary' | 'receipts' | 'history'
+
 type Props = { products: Product[]; suppliers: SupplierSummary[] }
 
 export function PurchaseOrdersPanel({ products, suppliers }: Props) {
@@ -93,6 +98,9 @@ export function PurchaseOrdersPanel({ products, suppliers }: Props) {
   const [receiveOrder, setReceiveOrder] = useState<PurchaseOrder | null>(null)
   const [editingOrder, setEditingOrder] = useState<PurchaseOrder | null>(null)
   const [detailOrderId, setDetailOrderId] = useState<string | null>(null)
+  const detailTabsId = useId()
+  const [detailTab, setDetailTab] = useState<OrderDetailTab>('summary')
+  useEffect(() => { setDetailTab('summary') }, [detailOrderId])
   const [historyFeedback, setHistoryFeedback] = useState<{ message: string; error: boolean } | null>(null)
   const [supplierId, setSupplierId] = useState('')
   const [reference, setReference] = useState('')
@@ -435,11 +443,18 @@ export function PurchaseOrdersPanel({ products, suppliers }: Props) {
         size="lg"
         title={detailOrder ? orderName(detailOrder) : 'Detalle de orden'}
         titleAccessory={<span className={styles.drawerIcon}><Eye aria-hidden="true" /></span>}
-        description="Consulta el pedido y sus recepciones registradas."
+        description={detailOrder ? detailOrder.supplier.name : "Consulta el pedido y sus recepciones registradas."}
+        scrollKey={detailTab}
+        headerStatus={detailOrder && <span className={`${styles.detailStatus} ${styles[detailOrder.status.toLowerCase()]}`}>{statusLabels[detailOrder.status]}</span>}
+        navigation={detailOrder && <DrawerTabs id={detailTabsId} label="Secciones de la orden" value={detailTab} onChange={setDetailTab} tabs={[
+          { value: 'summary', label: 'Resumen', icon: <LayoutGrid aria-hidden="true" /> },
+          { value: 'receipts', label: 'Recepciones', icon: <PackageCheck aria-hidden="true" />, count: detailOrder.purchases.length },
+          { value: 'history', label: 'Historial', icon: <History aria-hidden="true" /> },
+        ]} />}
         footer={detailOrder ? renderOrderActions(detailOrder, false) : undefined}
         onClose={() => setDetailOrderId(null)}
       >
-        {detailOrder && <OrderDetails order={detailOrder} />}
+        {detailOrder && <OrderDetails order={detailOrder} tabsId={detailTabsId} activeTab={detailTab} />}
         {historyFeedback && <p className={historyFeedback.error ? styles.feedback : styles.historySuccess} role={historyFeedback.error ? "alert" : "status"}>{historyFeedback.message}</p>}
       </AppDrawer>
 
@@ -454,7 +469,7 @@ export function PurchaseOrdersPanel({ products, suppliers }: Props) {
 }
 
 
-function OrderDetails({ order }: { order: PurchaseOrder }) {
+function OrderDetails({ order, tabsId, activeTab }: { order: PurchaseOrder; tabsId: string; activeTab: OrderDetailTab }) {
   const ordered = order.items.reduce((sum, item) => sum + item.orderedQuantity, 0)
   const received = order.items.reduce((sum, item) => sum + item.receivedQuantity, 0)
   const activity = [
@@ -466,12 +481,12 @@ function OrderDetails({ order }: { order: PurchaseOrder }) {
 
   return (
     <div className={styles.detailStack}>
+      <DrawerTabPanel id={tabsId} tab="summary" activeTab={activeTab}>
       <div className={styles.detailHeader}>
         <div>
           <span>Valor de la orden</span>
           <strong>{formatCurrency(orderTotal(order))}</strong>
         </div>
-        <em className={styles[order.status.toLowerCase()]}>{statusLabels[order.status]}</em>
       </div>
       <dl className={styles.detailInfo}>
         <div><dt>Proveedor</dt><dd>{order.supplier.name}</dd></div>
@@ -494,16 +509,24 @@ function OrderDetails({ order }: { order: PurchaseOrder }) {
           </table>
         </div>
       </section>
+
+      </DrawerTabPanel>
+      <DrawerTabPanel id={tabsId} tab="receipts" activeTab={activeTab}>
       <section className={styles.detailSection}>
         <h3>Recepciones registradas</h3>
         {order.purchases.length ? <ul className={styles.detailActivity}>
           {order.purchases.map(purchase => <li key={purchase.id}><div><strong>Compra #{purchase.id}</strong><small>{orderDateFormatter.format(new Date(purchase.purchaseDate))} · {paymentStatusLabels[purchase.status] ?? purchase.status}</small></div><strong>{formatCurrency(purchase.total)}</strong></li>)}
         </ul> : <p className={styles.empty}>Todavía no se han registrado recepciones.</p>}
       </section>
+
+      </DrawerTabPanel>
+      <DrawerTabPanel id={tabsId} tab="history" activeTab={activeTab}>
       <section className={styles.detailSection}>
         <h3>Historial de actividad</h3>
         <ul className={styles.detailActivity}>{activity.map(event => <li key={event.label}><div><strong>{event.label}{event.actor ? ` por ${event.actor.name}` : ''}</strong><small>{orderDateFormatter.format(new Date(event.date!))}</small></div></li>)}</ul>
       </section>
+      </DrawerTabPanel>
+
     </div>
   )
 }

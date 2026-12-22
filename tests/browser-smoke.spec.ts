@@ -1467,6 +1467,7 @@ test("cancels a POS sale from movements and restores stock", async ({
       name: createdSale.saleNumber,
     });
     await expect(saleDrawer).toBeVisible();
+    await saleDrawer.getByRole("tab", { name: "Documentos y ajustes" }).click();
     await saleDrawer.getByRole("button", { name: "Anular venta" }).click();
     await saleDrawer.getByRole("textbox", { name: "Motivo de la anulación", exact: true }).fill(
       "Browser smoke cancellation",

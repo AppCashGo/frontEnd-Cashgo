@@ -15,6 +15,7 @@ type WorkspaceTabsProps<Value extends string> = {
   className: string
   tabClassName?: string
   activeClassName?: string
+  getPanelId?: (value: Value) => string
   onChange: (value: Value) => void
 }
 
@@ -26,6 +27,7 @@ export function WorkspaceTabs<Value extends string>({
   className,
   tabClassName,
   activeClassName,
+  getPanelId,
   onChange,
 }: WorkspaceTabsProps<Value>) {
   function handleNavigation(event: KeyboardEvent<HTMLButtonElement>, index: number) {
@@ -56,7 +58,7 @@ export function WorkspaceTabs<Value extends string>({
     <div className={className} role="tablist" aria-label={label}>
       {tabs.map((tab, index) => (
         <button
-          aria-controls={`${id}-panel`}
+          aria-controls={getPanelId?.(tab.value) ?? `${id}-panel`}
           aria-selected={tab.value === value}
           className={tab.value === value ? activeClassName ?? tabClassName : tabClassName}
           id={`${id}-${tab.value}`}

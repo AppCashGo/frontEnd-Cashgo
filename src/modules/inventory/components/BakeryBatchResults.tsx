@@ -1,7 +1,8 @@
-import { ArrowUpRight, CheckCircle2, ChevronRight, Clock3, PackageOpen, Wheat } from 'lucide-react'
+import { ArrowUpRight, CheckCircle2, ChevronRight, Clock3, LayoutGrid, PackageOpen, Wheat } from 'lucide-react'
 import { useId, useState } from 'react'
 import { AppButton } from '@/shared/components/ui/AppButton'
 import { AppDataTable, type AppDataTableColumn } from '@/shared/components/ui/AppDataTable'
+import { DrawerTabPanel, DrawerTabs } from '@/shared/components/ui/DrawerTabs'
 import { AppDrawer } from '@/shared/components/ui/AppDrawer'
 import { DrawerActionFooter } from '@/shared/components/ui/DrawerActionFooter'
 import type { Moje, MojeSalesMargin } from '@/modules/inventory/services/bakery-batches-api'
@@ -80,6 +81,8 @@ export function MojeHistory({ batches, loading, failed, onOpen, onRetry }: {
 }
 
 export function MojeDetailsDrawer({ batch, onClose }: { batch: Moje; onClose: () => void }) {
+  const tabsId = useId()
+  const [tab, setTab] = useState<'summary' | 'ingredients'>('summary')
   const cents = (amount: number) => Math.round(amount * 100)
   // Use the original recorded costs. Older output snapshots can be reconstructed
   // using the same cumulative allocation used when the batch is saved.
@@ -105,10 +108,16 @@ export function MojeDetailsDrawer({ batch, onClose }: { batch: Moje; onClose: ()
   return (
     <AppDrawer isOpen size="xl" title={`Detalle del moje #${batch.id}`}
       description={`${batch.recipeName} · ${date.format(new Date(batch.createdAt))}`}
+      scrollKey={tab}
+      navigation={<DrawerTabs id={tabsId} label="Secciones del moje" value={tab} onChange={setTab} tabs={[
+        { value: 'summary', label: 'Resumen y rentabilidad', icon: <LayoutGrid aria-hidden="true" /> },
+        { value: 'ingredients', label: 'Insumos', icon: <PackageOpen aria-hidden="true" />, count: batch.ingredients.length },
+      ]} />}
       titleAccessory={<span className={styles.icon}><Wheat aria-hidden="true" /></span>}
       footer={<DrawerActionFooter layout="inline"><AppButton variant="secondary" onClick={onClose}>Cerrar detalle</AppButton></DrawerActionFooter>}
       onClose={onClose}>
       <div className={styles.detail}>
+        <DrawerTabPanel id={tabsId} tab="summary" activeTab={tab}>
         <dl className={styles.metrics}>
           <div><dt>Panes aptos</dt><dd>{count(batch.actualYield)}</dd><small>De {count(batch.expectedYield)} esperados</small></div>
           <div><dt>Masa por unidad</dt><dd>{cop(batch.baseCostPerUnit)}</dd><small>Promedio antes de extras</small></div>
@@ -154,14 +163,17 @@ export function MojeDetailsDrawer({ batch, onClose }: { batch: Moje; onClose: ()
             ))}
           </div>
         </section>
-        <details className={styles.ingredientDetails}>
-          <summary>Insumos del moje <span>{cop(batch.baseCost)}</span></summary>
+        </DrawerTabPanel>
+        <DrawerTabPanel id={tabsId} tab="ingredients" activeTab={tab}>
+        <section className={styles.ingredientDetails}>
+          <h4>Insumos del moje · {cop(batch.baseCost)}</h4>
           <ul>{batch.ingredients.map((ingredient) => <li key={ingredient.productId}>
             <strong>{ingredient.name}</strong>
             <span>{count(ingredient.quantity)} {unit(ingredient.unit)}</span>
             <span>{cop(ingredient.cost)}</span>
           </li>)}</ul>
-        </details>
+        </section>
+        </DrawerTabPanel>
       </div>
     </AppDrawer>
   )

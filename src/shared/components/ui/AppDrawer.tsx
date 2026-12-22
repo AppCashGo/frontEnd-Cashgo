@@ -23,6 +23,11 @@ export type AppDrawerProps = {
   size?: AppDrawerSize;
   title: string;
   titleAccessory?: ReactNode;
+  headerStatus?: ReactNode;
+  navigation?: ReactNode;
+  scrollKey?: string;
+  isCloseDisabled?: boolean;
+  confirmClose?: boolean;
   onClose: () => void;
 };
 

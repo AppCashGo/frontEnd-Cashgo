@@ -1,6 +1,6 @@
 import { useAuthSessionStore } from '@/modules/auth/hooks/use-auth-session-store'
 import { isTeamManagementRole } from '@/shared/constants/user-roles'
-import { useDeferredValue, useEffect, useState } from 'react'
+import { useDeferredValue, useEffect, useId, useState } from 'react'
 import {
   Eye,
   Mail,
@@ -10,6 +10,9 @@ import {
   Plus,
   RefreshCw,
   Search,
+  ShoppingBag,
+  ReceiptText,
+  WalletCards,
   Truck,
   UsersRound,
   Wallet,
@@ -17,7 +20,7 @@ import {
 import { SupplierDetailPanel } from '@/modules/suppliers/components/SupplierDetailPanel'
 import { SupplierMetricCard } from '@/modules/suppliers/components/SupplierMetricCard'
 import { RetailSupplierDrawer } from '@/modules/suppliers/components/RetailSupplierDrawer'
-import { SupplierSupplyHistoryPanel } from '@/modules/suppliers/components/SupplierSupplyHistoryPanel'
+import { SupplierSupplyHistoryPanel, type HistoryView } from '@/modules/suppliers/components/SupplierSupplyHistoryPanel'
 import { SuppliersListPanel } from '@/modules/suppliers/components/SuppliersListPanel'
 import {
   useCreateSupplierMutation,
@@ -50,6 +53,7 @@ import { RetailStatCard } from '@/shared/components/retail/RetailStatCard'
 import { RetailTableShell } from '@/shared/components/retail/RetailTableShell'
 import { TableStateRow } from '@/shared/components/retail/TableStateRow'
 import { SideDrawer } from '@/shared/components/ui/SideDrawer'
+import { DrawerTabs } from '@/shared/components/ui/DrawerTabs'
 import retailStyles from '@/shared/components/retail/RetailUI.module.css'
 import listPageStyles from '@/shared/components/retail/RetailListPage.module.css'
 import { useBusinessNavigationPreset } from '@/shared/hooks/use-business-navigation-preset'
@@ -71,6 +75,8 @@ export function SuppliersPage() {
   )
   const [isCreateSupplierOpen, setCreateSupplierOpen] = useState(false)
   const [isRetailDetailOpen, setRetailDetailOpen] = useState(false)
+  const supplierTabsId = useId()
+  const [supplierTab, setSupplierTab] = useState<HistoryView>('PURCHASES')
   const [editingSupplierId, setEditingSupplierId] = useState<string | null>(null)
   const [retailFilter, setRetailFilter] = useState<RetailSupplierFilter>('all')
   const [purchaseActionError, setPurchaseActionError] = useState<string | null>(null)
@@ -217,6 +223,7 @@ export function SuppliersPage() {
   }
 
   function handleOpenSupplierDetail(supplierId: string) {
+    setSupplierTab('PURCHASES')
     setPurchaseActionError(null)
     setSelectedSupplierId(supplierId)
     setRetailDetailOpen(true)
@@ -633,7 +640,16 @@ export function SuppliersPage() {
           ) : null}
           isOpen={isRetailDetailOpen}
           panelClassName={styles.detailDrawer}
-          title="Detalle del proveedor"
+          ariaLabel="Detalle del proveedor"
+          title={selectedSupplier?.name ?? selectedSupplierSummary?.name ?? 'Detalle del proveedor'}
+          titleAccessory={selectedSupplier && <SalesCustomerAvatar name={selectedSupplier.name} avatarUrl={selectedSupplier.avatarUrl} />}
+          headerStatus={selectedSupplier && <span className={selectedSupplier.outstandingBalance > 0 ? styles.statusDue : styles.statusClear}>{selectedSupplier.outstandingBalance > 0 ? 'Por pagar' : 'Al día'}</span>}
+          navigation={<DrawerTabs id={supplierTabsId} value={supplierTab} onChange={setSupplierTab} label="Actividad del proveedor" singlePanel tabs={[
+            { value: 'PURCHASES', label: 'Compras', icon: <ShoppingBag aria-hidden="true" />, count: selectedSupplier?.purchaseHistory.length ?? 0 },
+            { value: 'PENDING', label: 'Por pagar', icon: <ReceiptText aria-hidden="true" />, count: selectedSupplier?.purchaseHistory.filter(item => item.status === 'PENDING' && item.balance > 0).length ?? 0 },
+            { value: 'PAYMENTS', label: 'Pagos', icon: <WalletCards aria-hidden="true" />, count: selectedSupplier?.purchaseHistory.reduce((sum, item) => sum + item.payments.length, 0) ?? 0 },
+          ]} />}
+          scrollKey={supplierTab}
           onClose={() => setRetailDetailOpen(false)}
         >
           <div className={styles.drawerContent}>
@@ -653,6 +669,7 @@ export function SuppliersPage() {
               onRetry={() => void supplierDetailQuery.refetch()}
             />
             <SupplierSupplyHistoryPanel
+              externalTabs={{ id: supplierTabsId, view: supplierTab }}
               supplierName={selectedSupplier?.name ?? selectedSupplierSummary?.name ?? null}
               cancellingPurchaseId={cancelPurchaseMutation.isPending ? cancelPurchaseMutation.variables?.purchaseId ?? null : null}
               editingPurchaseId={updatePurchaseMutation.isPending ? updatePurchaseMutation.variables?.purchaseId ?? null : null}
