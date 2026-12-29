@@ -3,16 +3,19 @@ import { AppButton } from "@/shared/components/ui/AppButton";
 import { AppDrawer } from "@/shared/components/ui/AppDrawer";
 import { formatSystemGeneratedText } from "@/shared/utils/format-system-generated-text";
 import { SalesPaymentIcon } from "@/modules/sales/components/SalesVisuals";
-import type { MovementLedgerItem } from "../types/cash-register";
+import type { ReserveSummary, MovementLedgerItem } from "../types/cash-register";
 import { formatCashRegisterCurrency as money, formatCashRegisterDateTime, getPaymentMethodLabel } from "../utils/format-cash-register";
 import { movementCashAmount } from "../utils/movement-flow";
 import type { CashRegisterTransferHistoryItem } from "./CashRegisterTransferHistoryTable";
+import { ReserveAdjustmentActions } from "./ReserveAdjustmentActions";
 import styles from "./MovementDetailDrawer.module.css";
 
-export function MovementDetailDrawer({ detail, onClose, onOpenSale }: {
+export function MovementDetailDrawer({ detail, onClose, onOpenSale, reserveSummary, canAdjustReserve }: {
   detail: MovementLedgerItem | CashRegisterTransferHistoryItem | null;
   onClose: () => void;
   onOpenSale: (id: string) => void;
+  reserveSummary?: ReserveSummary;
+  canAdjustReserve?: boolean;
 }) {
   if (!detail) return null;
 
@@ -46,6 +49,10 @@ export function MovementDetailDrawer({ detail, onClose, onOpenSale }: {
           {cash !== null && <div><dt>{tone === "out" ? "Salida identificada" : "Entrada identificada"}</dt><dd>{money(cash)}</dd></div>}
           {(item?.pendingAmount ?? 0) > 0 && <div><dt>Saldo pendiente</dt><dd>{money(item?.pendingAmount ?? 0)}</dd></div>}
         </dl>
+      )}
+      {transfer?.reserveMovement?.kind === "ADJUSTMENT" && reserveSummary && (
+        <ReserveAdjustmentActions key={transfer.id} movement={transfer.reserveMovement}
+          summary={reserveSummary} canAdjust={Boolean(canAdjustReserve)} />
       )}
       {methods.length > 0 && (
         <div><h3 className={styles.heading}>Medios de pago</h3>

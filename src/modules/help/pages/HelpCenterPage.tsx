@@ -53,6 +53,7 @@ export function HelpCenterPage() {
   const [selectedGuideId, setSelectedGuideId] = useState(helpGuides[0].id);
   const [watchedGuides, setWatchedGuides] = useState(readWatchedGuides);
   const viewerRef = useRef<HTMLElement | null>(null);
+  const videoRef = useRef<HTMLVideoElement | null>(null);
   const categories = useMemo(
     () => [
       allCategoriesLabel,
@@ -82,6 +83,7 @@ export function HelpCenterPage() {
   }, [category, query]);
   const selectedGuide =
     helpGuides.find((guide) => guide.id === selectedGuideId) ?? helpGuides[0];
+  const chapters = selectedGuide.chapters;
   const progress = Math.round((watchedGuides.size / helpGuides.length) * 100);
 
   function selectGuide(guide: HelpGuide) {
@@ -122,8 +124,8 @@ export function HelpCenterPage() {
             <p className={styles.eyebrow}>Centro de ayuda</p>
             <h1>Aprende a usar Cashgo</h1>
             <p className={styles.heroDescription}>
-              Recorridos animados sobre la interfaz real, con cursor, clics y
-              narración en español, más una guía descargable para cada módulo.
+              Aprende con demostraciones de la interfaz de CashGo, explicaciones en español,
+              subtítulos y una guía descargable para cada módulo.
             </p>
           </div>
         </div>
@@ -260,12 +262,15 @@ export function HelpCenterPage() {
           <div className={styles.videoFrame}>
             <video
               controls
+              playsInline
+              ref={videoRef}
               key={selectedGuide.id}
-              poster={`/help/posters/${selectedGuide.id}.jpg`}
+              poster={`/help/posters/${selectedGuide.id}.jpg?v=20261222`}
               preload="metadata"
-              src={selectedGuide.videoSrc}
+              src={`${selectedGuide.videoSrc}?v=20261222`}
               onEnded={() => markGuideAsWatched(selectedGuide.id)}
             >
+              <track kind="captions" src={`${selectedGuide.captionSrc}?v=20261222`} srcLang="es" label="Español" />
               Tu navegador no puede reproducir este video.
             </video>
           </div>
@@ -282,6 +287,24 @@ export function HelpCenterPage() {
             </div>
 
             <p className={styles.viewerDescription}>{selectedGuide.description}</p>
+
+            {chapters.length > 0 && (
+              <section className={styles.chapters} aria-label="Capítulos del tutorial">
+                <h3>Ir a un paso</h3>
+                {chapters.map((chapter, index) => (
+                  <button key={chapter.start} type="button" onClick={() => {
+                    const video = videoRef.current;
+                    if (!video) return;
+                    video.currentTime = chapter.start;
+                    void video.play().catch(() => undefined);
+                  }}>
+                    <span className={styles.chapterNumber}>{index + 1}</span>
+                    <strong>{chapter.title}</strong>
+                    <span className={styles.chapterTime}>{Math.floor(chapter.start / 60)}:{String(Math.floor(chapter.start % 60)).padStart(2, "0")}</span>
+                  </button>
+                ))}
+              </section>
+            )}
 
             <div className={styles.learningBlock}>
               <h3>En este tutorial aprenderás</h3>

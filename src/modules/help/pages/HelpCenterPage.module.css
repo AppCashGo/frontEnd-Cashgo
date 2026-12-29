@@ -1,6 +1,6 @@
 .page {
   display: grid;
-  gap: 1.25rem;
+  gap: .9rem;
   min-width: 0;
   padding-bottom: 2rem;
   color: #172033;
@@ -9,9 +9,9 @@
 .hero {
   display: grid;
   grid-template-columns: minmax(0, 1.4fr) minmax(22rem, 0.8fr);
-  align-items: end;
-  gap: 2rem;
-  padding: clamp(1.4rem, 3vw, 2.2rem);
+  align-items: center;
+  gap: 1.25rem;
+  padding: clamp(1rem, 2vw, 1.5rem);
   border: 1px solid #dce4ee;
   border-radius: 1.5rem;
   background:
@@ -58,7 +58,7 @@
 
 .hero h1 {
   margin: 0;
-  font-size: clamp(2rem, 4vw, 3rem);
+  font-size: clamp(1.65rem, 2.5vw, 2.3rem);
   font-weight: 950;
   letter-spacing: -0.035em;
   line-height: 1.05;
@@ -68,8 +68,8 @@
   max-width: 46rem;
   margin: 0.75rem 0 0;
   color: #5f6e82;
-  font-size: 1.04rem;
-  line-height: 1.65;
+  font-size: .94rem;
+  line-height: 1.5;
 }
 
 .heroMetrics {
@@ -108,8 +108,8 @@
 
 .toolbar {
   display: grid;
-  gap: 0.9rem;
-  padding: 1rem;
+  gap: .65rem;
+  padding: .75rem;
   border: 1px solid #dce4ee;
   border-radius: 1.15rem;
   background: #ffffff;
@@ -121,7 +121,7 @@
   align-items: center;
   gap: 0.65rem;
   min-width: 0;
-  min-height: 3rem;
+  min-height: 2.65rem;
   padding: 0 0.9rem;
   border: 1px solid #cfd9e6;
   border-radius: 0.85rem;
@@ -177,7 +177,7 @@
 
 .workspace {
   display: grid;
-  grid-template-columns: minmax(22rem, 0.88fr) minmax(30rem, 1.12fr);
+  grid-template-columns: minmax(19rem, 0.7fr) minmax(30rem, 1.3fr);
   align-items: start;
   gap: 1.25rem;
   min-width: 0;
@@ -639,3 +639,10 @@
     font: inherit;
   }
 }
+
+.chapters { display: grid; gap: .45rem; }
+.chapters h3 { margin: 0 0 .2rem; font-size: 1rem; color: var(--ui-text); }
+.chapters button { display: grid; grid-template-columns: auto minmax(0,1fr) auto; align-items: center; gap: .7rem; width: 100%; border: 1px solid var(--ui-border); border-radius: .65rem; background: var(--ui-surface); color: var(--ui-text); text-align: left; padding: .6rem .7rem; cursor: pointer; }
+.chapters button:hover, .chapters button:focus-visible { border-color: var(--ui-primary); background: var(--ui-primary-soft); }
+.chapterNumber { display: grid; place-items: center; width: 1.8rem; height: 1.8rem; border-radius: .5rem; font-weight: 800; background: var(--ui-primary-soft); color: var(--ui-primary); }
+.chapterTime { font-size: .8rem; font-variant-numeric: tabular-nums; color: var(--ui-text-secondary); }

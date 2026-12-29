@@ -5,19 +5,57 @@
     "shortTitle": "Inicio",
     "category": "Primeros pasos",
     "description": "Interpreta ventas, alertas, productos destacados y el estado general de tu operación.",
-    "duration": "1:09",
+    "duration": "0:45",
     "route": "/dashboard",
     "audience": "Propietarios, administradores y responsables de operación",
-    "goals": ["Leer los indicadores principales", "Identificar alertas que requieren acción", "Usar los accesos rápidos del panel"],
-    "steps": [
-      {"title": "Confirma el negocio activo", "body": "Revisa en la barra lateral que estás consultando el negocio correcto antes de interpretar las cifras."},
-      {"title": "Lee los indicadores", "body": "Compara ventas, productos vendidos y valor del inventario para entender el desempeño reciente."},
-      {"title": "Prioriza las alertas", "body": "Abre los avisos de inventario bajo y corrige primero los productos que pueden detener una venta."},
-      {"title": "Continúa el flujo", "body": "Usa los accesos del resumen para vender, revisar inventario o consultar estadísticas sin perder contexto."}
+    "goals": [
+      "Leer los indicadores principales",
+      "Identificar alertas que requieren acción",
+      "Usar los accesos rápidos del panel"
     ],
-    "tips": ["Actualiza la vista después de registrar movimientos importantes.", "Las cifras siempre corresponden al negocio seleccionado."],
+    "steps": [
+      {
+        "title": "Confirma el negocio activo",
+        "body": "Si administras varios negocios, verifica el nombre en la barra lateral. Los saldos, productos y ventas corresponden al negocio seleccionado."
+      },
+      {
+        "title": "Consulta ventas y cobros",
+        "body": "Revisa cuánto vendiste y cuánto dinero recibiste hoy. Una venta a crédito puede aumentar las ventas sin aumentar el efectivo disponible."
+      },
+      {
+        "title": "Detecta inventario bajo",
+        "body": "Consulta las alertas de existencias para identificar qué productos reponer antes de quedarte sin stock."
+      },
+      {
+        "title": "Continúa con las acciones del día",
+        "body": "Usa los accesos del panel para ir a las tareas pendientes. Consulta de nuevo el resumen después de registrar operaciones."
+      }
+    ],
+    "tips": [
+      "Actualiza la vista después de registrar movimientos importantes.",
+      "Las cifras siempre corresponden al negocio seleccionado."
+    ],
     "videoSrc": "/help/videos/inicio.mp4",
-    "pdfSrc": "/help/guides/inicio.pdf"
+    "pdfSrc": "/help/guides/inicio.pdf",
+    "captionSrc": "/help/captions/inicio.vtt",
+    "chapters": [
+      {
+        "start": 0,
+        "title": "Confirma el negocio activo"
+      },
+      {
+        "start": 12.53,
+        "title": "Consulta ventas y cobros"
+      },
+      {
+        "start": 24.13,
+        "title": "Detecta inventario bajo"
+      },
+      {
+        "start": 33.48,
+        "title": "Continúa con las acciones del día"
+      }
+    ]
   },
   {
     "id": "ventas",
@@ -25,19 +63,73 @@
     "shortTitle": "Vender / Mesas",
     "category": "Operación diaria",
     "description": "Crea una venta, agrega productos, asigna cliente, recibe el pago y finaliza la transacción.",
-    "duration": "1:13",
+    "duration": "1:19",
     "route": "/sales",
     "audience": "Cajeros, vendedores y personal de servicio",
-    "goals": ["Crear una venta sin errores", "Aplicar cantidades y descuentos", "Registrar el medio de pago correcto"],
-    "steps": [
-      {"title": "Inicia la venta", "body": "Busca el producto por nombre o código y agrégalo al carrito; en restaurantes selecciona primero la mesa o tipo de servicio."},
-      {"title": "Revisa el carrito", "body": "Confirma cantidades, precios, impuestos y descuentos antes de continuar al cobro."},
-      {"title": "Asocia al cliente", "body": "Selecciona un cliente cuando necesites historial, saldo o datos para el comprobante."},
-      {"title": "Cobra y finaliza", "body": "Elige efectivo, tarjeta, transferencia u otro medio, confirma el valor recibido y registra la venta."}
+    "goals": [
+      "Registrar una venta del catálogo",
+      "Consultar pagos y saldos",
+      "Gestionar mesas y comandas"
     ],
-    "tips": ["No cierres la pantalla mientras Cashgo procesa la venta.", "Verifica el cambio antes de entregar el comprobante."],
+    "steps": [
+      {
+        "title": "Abre una venta",
+        "body": "En Ventas, selecciona Registrar venta para entrar al punto de venta. Si administras un restaurante, comienza desde Mesas."
+      },
+      {
+        "title": "Encuentra el producto",
+        "body": "Selecciona un producto del catálogo, por ejemplo Agua mineral de seiscientos mililitros. Puedes buscar por nombre o código y comprobar precio y existencias."
+      },
+      {
+        "title": "Revisa la canasta y ve al cobro",
+        "body": "Comprueba cantidades y total de la canasta. Pulsa Ir al cobro para seleccionar el cliente y el método de pago antes de registrar la venta."
+      },
+      {
+        "title": "Consulta los pagos",
+        "body": "Después de registrar la venta en el punto de venta, abre el detalle desde el historial. En Pagos puedes consultar el medio, los abonos y el saldo."
+      },
+      {
+        "title": "Abre una mesa disponible",
+        "body": "En restaurantes, el punto de venta muestra el salón, las mesas disponibles y las que están en servicio. Selecciona una mesa, indica el mesero y la cantidad de personas antes de abrirla."
+      },
+      {
+        "title": "Consulta y cobra una comanda",
+        "body": "Selecciona una mesa en servicio para consultar los productos, cambiar cantidades o agregar modificadores. Cuando el cliente solicite la cuenta, usa Cobrar cuenta para revisar y registrar el pago."
+      }
+    ],
+    "tips": [
+      "No cierres la pantalla mientras Cashgo procesa la venta.",
+      "Verifica el cambio antes de entregar el comprobante."
+    ],
     "videoSrc": "/help/videos/ventas.mp4",
-    "pdfSrc": "/help/guides/ventas.pdf"
+    "pdfSrc": "/help/guides/ventas.pdf",
+    "captionSrc": "/help/captions/ventas.vtt",
+    "chapters": [
+      {
+        "start": 0,
+        "title": "Abre una venta"
+      },
+      {
+        "start": 10.8,
+        "title": "Encuentra el producto"
+      },
+      {
+        "start": 23.75,
+        "title": "Revisa la canasta y ve al cobro"
+      },
+      {
+        "start": 35.64,
+        "title": "Consulta los pagos"
+      },
+      {
+        "start": 47.37,
+        "title": "Abre una mesa disponible"
+      },
+      {
+        "start": 62.66,
+        "title": "Consulta y cobra una comanda"
+      }
+    ]
   },
   {
     "id": "domicilios",
@@ -45,39 +137,115 @@
     "shortTitle": "Domicilios",
     "category": "Operación diaria",
     "description": "Organiza pedidos para entrega y acompaña su avance entre preparación y reparto.",
-    "duration": "1:03",
+    "duration": "0:43",
     "route": "/deliveries",
     "audience": "Administradores, cajeros y personal de despacho",
-    "goals": ["Iniciar un domicilio", "Revisar pedidos en preparación", "Controlar órdenes en reparto"],
-    "steps": [
-      {"title": "Inicia un domicilio", "body": "Usa Crear nuevo domicilio para comenzar el registro del pedido y sus datos de entrega."},
-      {"title": "Revisa la preparación", "body": "Consulta en En preparación los pedidos que todavía están siendo alistados."},
-      {"title": "Controla el reparto", "body": "Consulta en Órdenes en reparto los domicilios que ya salieron para entrega."},
-      {"title": "Actualiza el estado", "body": "Abre cada orden y avanza su estado únicamente cuando la operación real haya cambiado."}
+    "goals": [
+      "Iniciar un domicilio",
+      "Revisar pedidos en preparación",
+      "Controlar órdenes en reparto"
     ],
-    "tips": ["Usa observaciones para instrucciones especiales.", "No marques como entregado un pedido todavía en ruta."],
+    "steps": [
+      {
+        "title": "Inicia un domicilio",
+        "body": "En Domicilios, pulsa Crear nuevo domicilio. Completa los productos y la información de entrega del cliente."
+      },
+      {
+        "title": "Agrega productos al pedido",
+        "body": "Selecciona los productos solicitados, revisa las cantidades y el total. Luego continúa para completar el contacto y la dirección de entrega."
+      },
+      {
+        "title": "Organiza la preparación",
+        "body": "En preparación encontrarás los pedidos que todavía estás alistando. Cambia su estado cuando estén listos para salir."
+      },
+      {
+        "title": "Controla el reparto",
+        "body": "En Órdenes en reparto consulta los pedidos que salieron. Marca cada pedido como entregado cuando el cliente lo reciba."
+      }
+    ],
+    "tips": [
+      "Usa observaciones para instrucciones especiales.",
+      "No marques como entregado un pedido todavía en ruta."
+    ],
     "videoSrc": "/help/videos/domicilios.mp4",
-    "pdfSrc": "/help/guides/domicilios.pdf"
+    "pdfSrc": "/help/guides/domicilios.pdf",
+    "captionSrc": "/help/captions/domicilios.vtt",
+    "chapters": [
+      {
+        "start": 0,
+        "title": "Inicia un domicilio"
+      },
+      {
+        "start": 10.0,
+        "title": "Agrega productos al pedido"
+      },
+      {
+        "start": 22.22,
+        "title": "Organiza la preparación"
+      },
+      {
+        "start": 32.55,
+        "title": "Controla el reparto"
+      }
+    ]
   },
   {
     "id": "movimientos",
     "title": "Movimientos y control de caja",
-    "shortTitle": "Movimientos",
+    "shortTitle": "Caja y movimientos",
     "category": "Finanzas",
-    "description": "Abre caja, registra entradas o salidas, consulta transacciones y realiza el cierre diario.",
-    "duration": "1:07",
-    "route": "/movements",
+    "description": "Consulta el turno, registra ingresos o retiros, revisa movimientos y cuenta efectivo.",
+    "duration": "0:46",
+    "route": "/cash-register",
     "audience": "Propietarios, administradores, cajeros y contadores",
-    "goals": ["Abrir una sesión de caja", "Registrar movimientos manuales", "Cerrar y conciliar el efectivo"],
-    "steps": [
-      {"title": "Abre la caja", "body": "Indica el efectivo inicial antes de registrar la primera operación del turno."},
-      {"title": "Registra movimientos", "body": "Crea entradas y salidas manuales con concepto y soporte para que el saldo sea explicable."},
-      {"title": "Revisa el historial", "body": "Filtra transacciones y compara ventas, egresos y movimientos manuales durante el turno."},
-      {"title": "Haz el cierre", "body": "Cuenta el efectivo real, registra diferencias y confirma el cierre para conservar el arqueo."}
+    "goals": [
+      "Consultar el efectivo esperado",
+      "Registrar ingresos y retiros",
+      "Guardar el conteo de efectivo"
     ],
-    "tips": ["No mezcles dinero personal con la caja del negocio.", "Documenta cualquier diferencia antes de cerrar."],
+    "steps": [
+      {
+        "title": "Consulta tu turno",
+        "body": "En Caja verifica que exista un turno abierto. Compara la base inicial, el efectivo esperado y los ingresos del turno."
+      },
+      {
+        "title": "Registra un ingreso o retiro",
+        "body": "Abre Ingreso o retiro, selecciona el tipo, escribe el valor y explica el concepto. Registra únicamente el movimiento realizado."
+      },
+      {
+        "title": "Revisa el historial",
+        "body": "En Movimientos usa los filtros de fecha, ingresos, egresos y transferencias para explicar las entradas y salidas del negocio."
+      },
+      {
+        "title": "Realiza el conteo de efectivo",
+        "body": "En Caja pulsa Contar efectivo. Ingresa la cantidad de billetes y monedas, revisa la diferencia y guarda el conteo si necesitas continuar luego."
+      }
+    ],
+    "tips": [
+      "No mezcles dinero personal con la caja del negocio.",
+      "Documenta cualquier diferencia antes de cerrar el turno."
+    ],
     "videoSrc": "/help/videos/movimientos.mp4",
-    "pdfSrc": "/help/guides/movimientos.pdf"
+    "pdfSrc": "/help/guides/movimientos.pdf",
+    "captionSrc": "/help/captions/movimientos.vtt",
+    "chapters": [
+      {
+        "start": 0,
+        "title": "Consulta tu turno"
+      },
+      {
+        "start": 10.53,
+        "title": "Registra un ingreso o retiro"
+      },
+      {
+        "start": 22.86,
+        "title": "Revisa el historial"
+      },
+      {
+        "start": 33.8,
+        "title": "Realiza el conteo de efectivo"
+      }
+    ]
   },
   {
     "id": "facturacion",
@@ -85,19 +253,57 @@
     "shortTitle": "Facturación",
     "category": "Finanzas",
     "description": "Configura la numeración, crea documentos y consulta el estado de cobro de cada comprobante.",
-    "duration": "1:10",
+    "duration": "0:47",
     "route": "/billing",
     "audience": "Administradores, cajeros y contadores",
-    "goals": ["Preparar la configuración documental", "Crear un comprobante", "Controlar saldo y estado de pago"],
-    "steps": [
-      {"title": "Configura la facturación", "body": "Define datos del negocio, prefijo, numeración y condiciones antes de emitir documentos."},
-      {"title": "Selecciona el cliente", "body": "Confirma identificación, contacto y dirección para evitar comprobantes con información incompleta."},
-      {"title": "Agrega conceptos", "body": "Incluye productos o servicios, cantidades, precios, impuestos y descuentos aplicables."},
-      {"title": "Emite y controla", "body": "Guarda el documento, registra abonos y consulta si está pendiente, parcialmente pagado o pagado."}
+    "goals": [
+      "Revisar la configuración fiscal",
+      "Facturar una venta registrada",
+      "Consultar pagos, CUFE y notas crédito"
     ],
-    "tips": ["Revisa la numeración antes de emitir el primer documento.", "No edites un documento final sin validar el proceso contable."],
+    "steps": [
+      {
+        "title": "Revisa la configuración fiscal",
+        "body": "Antes de facturar, entra a Configuración fiscal para revisar la habilitación, los datos del emisor y la numeración autorizada."
+      },
+      {
+        "title": "Factura una venta",
+        "body": "Usa Facturar venta para seleccionar una venta registrada. Comprueba sus datos y los del cliente antes de emitir."
+      },
+      {
+        "title": "Consulta el comprobante",
+        "body": "En el historial abre un documento. Resumen muestra el total, el cliente y el saldo. Productos y Pagos separan el detalle de cada operación."
+      },
+      {
+        "title": "Consulta los datos fiscales",
+        "body": "En Fiscal revisa la respuesta electrónica, el CUFE y las notas crédito cuando corresponde. Verifica los requisitos del documento antes de solicitar una anulación."
+      }
+    ],
+    "tips": [
+      "Revisa la numeración antes de emitir el primer documento.",
+      "No edites un documento final sin validar el proceso contable."
+    ],
     "videoSrc": "/help/videos/facturacion.mp4",
-    "pdfSrc": "/help/guides/facturacion.pdf"
+    "pdfSrc": "/help/guides/facturacion.pdf",
+    "captionSrc": "/help/captions/facturacion.vtt",
+    "chapters": [
+      {
+        "start": 0,
+        "title": "Revisa la configuración fiscal"
+      },
+      {
+        "start": 11.56,
+        "title": "Factura una venta"
+      },
+      {
+        "start": 21.29,
+        "title": "Consulta el comprobante"
+      },
+      {
+        "start": 33.36,
+        "title": "Consulta los datos fiscales"
+      }
+    ]
   },
   {
     "id": "cotizaciones",
@@ -105,19 +311,57 @@
     "shortTitle": "Cotizaciones",
     "category": "Ventas y clientes",
     "description": "Prepara propuestas, compártelas con el cliente y conviértelas en ventas cuando sean aprobadas.",
-    "duration": "1:08",
+    "duration": "0:45",
     "route": "/quotes",
     "audience": "Propietarios, administradores y vendedores",
-    "goals": ["Crear una propuesta clara", "Compartir la cotización", "Convertirla sin duplicar información"],
-    "steps": [
-      {"title": "Crea la cotización", "body": "Selecciona cliente, vigencia y notas comerciales antes de agregar los conceptos."},
-      {"title": "Agrega productos o conceptos", "body": "Usa el catálogo o una línea libre y confirma cantidades, precios, impuestos y descuentos."},
-      {"title": "Revisa y comparte", "body": "Valida el total y comparte el enlace público o el documento con el cliente."},
-      {"title": "Convierte al aprobar", "body": "Cuando el cliente acepte, usa Convertir para llevar la información a venta o caja."}
+    "goals": [
+      "Crear una propuesta clara",
+      "Compartir la cotización",
+      "Convertirla sin duplicar información"
     ],
-    "tips": ["Define una fecha de vencimiento realista.", "Evita crear otra venta manual si ya vas a convertir la cotización."],
+    "steps": [
+      {
+        "title": "Crea la propuesta",
+        "body": "Pulsa Crear cotización y prepara el cliente, vigencia y los productos o conceptos que vas a ofrecer."
+      },
+      {
+        "title": "Comprueba precios y condiciones",
+        "body": "Verifica las líneas, cantidades y descuentos. Incluye las condiciones de entrega y validez para que el cliente sepa qué está aceptando."
+      },
+      {
+        "title": "Consulta una cotización",
+        "body": "Desde la lista, abre Ver detalle. Revisa el resumen, los productos y el estado de la propuesta antes de compartirla."
+      },
+      {
+        "title": "Registra la venta al aprobar",
+        "body": "Cuando la cotización esté aceptada, usa Registrar venta desde su detalle. Puedes descargar o imprimir la propuesta y conservar su trazabilidad."
+      }
+    ],
+    "tips": [
+      "Define una fecha de vencimiento realista.",
+      "Evita crear otra venta manual si ya vas a convertir la cotización."
+    ],
     "videoSrc": "/help/videos/cotizaciones.mp4",
-    "pdfSrc": "/help/guides/cotizaciones.pdf"
+    "pdfSrc": "/help/guides/cotizaciones.pdf",
+    "captionSrc": "/help/captions/cotizaciones.vtt",
+    "chapters": [
+      {
+        "start": 0,
+        "title": "Crea la propuesta"
+      },
+      {
+        "start": 9.27,
+        "title": "Comprueba precios y condiciones"
+      },
+      {
+        "start": 21.74,
+        "title": "Consulta una cotización"
+      },
+      {
+        "start": 32.49,
+        "title": "Registra la venta al aprobar"
+      }
+    ]
   },
   {
     "id": "estadisticas",
@@ -125,39 +369,115 @@
     "shortTitle": "Estadísticas",
     "category": "Análisis",
     "description": "Compara ventas, gastos, flujo de caja, productos y rendimiento del equipo por periodo.",
-    "duration": "1:10",
+    "duration": "0:41",
     "route": "/reports",
     "audience": "Propietarios, administradores y contadores",
-    "goals": ["Elegir el periodo correcto", "Interpretar tendencias", "Tomar acciones a partir de los datos"],
-    "steps": [
-      {"title": "Selecciona el periodo", "body": "Usa fechas comparables y espera a que todas las tarjetas y gráficas terminen de cargar."},
-      {"title": "Compara ingresos y gastos", "body": "Observa ventas, egresos y flujo de caja para conocer el resultado operativo del periodo."},
-      {"title": "Analiza productos y equipo", "body": "Identifica artículos más vendidos y desempeño por colaborador cuando la información esté disponible."},
-      {"title": "Convierte datos en acciones", "body": "Ajusta compras, horarios, precios o metas y vuelve a medir en el siguiente periodo."}
+    "goals": [
+      "Elegir el periodo correcto",
+      "Interpretar tendencias",
+      "Tomar acciones a partir de los datos"
     ],
-    "tips": ["No compares periodos con diferente cantidad de días sin tenerlo en cuenta.", "Una tendencia es más útil que un valor aislado."],
+    "steps": [
+      {
+        "title": "Selecciona el período",
+        "body": "Elige el intervalo de fechas que necesitas analizar. Compara períodos equivalentes para interpretar las cifras."
+      },
+      {
+        "title": "Analiza las ventas",
+        "body": "En la pestaña Ventas revisa el comportamiento comercial y los medios de pago. Interpreta las ventas y los cobros por separado."
+      },
+      {
+        "title": "Revisa los gastos",
+        "body": "En Gastos identifica las salidas y sus categorías. Usa la distribución para detectar cambios en los costos del negocio."
+      },
+      {
+        "title": "Evalúa el equipo",
+        "body": "En Empleados consulta el desempeño de los colaboradores cuando existan registros y tu plan y rol permitan acceder."
+      }
+    ],
+    "tips": [
+      "No compares periodos con diferente cantidad de días sin tenerlo en cuenta.",
+      "Una tendencia es más útil que un valor aislado."
+    ],
     "videoSrc": "/help/videos/estadisticas.mp4",
-    "pdfSrc": "/help/guides/estadisticas.pdf"
+    "pdfSrc": "/help/guides/estadisticas.pdf",
+    "captionSrc": "/help/captions/estadisticas.vtt",
+    "chapters": [
+      {
+        "start": 0,
+        "title": "Selecciona el período"
+      },
+      {
+        "start": 10.16,
+        "title": "Analiza las ventas"
+      },
+      {
+        "start": 20.69,
+        "title": "Revisa los gastos"
+      },
+      {
+        "start": 31.05,
+        "title": "Evalúa el equipo"
+      }
+    ]
   },
   {
     "id": "inventario",
-    "title": "Inventario y ajustes de stock",
+    "title": "Inventario, compras y auditorías",
     "shortTitle": "Inventario",
     "category": "Catálogo e inventario",
-    "description": "Consulta existencias, identifica bajo stock y registra entradas, salidas o correcciones trazables.",
-    "duration": "1:09",
+    "description": "Controla existencias, registra compras, guarda borradores y realiza auditorías físicas.",
+    "duration": "0:45",
     "route": "/inventory",
     "audience": "Propietarios, administradores y responsables de bodega",
-    "goals": ["Leer el stock disponible", "Registrar un ajuste con motivo", "Atender alertas de bajo inventario"],
-    "steps": [
-      {"title": "Busca el producto", "body": "Filtra por nombre, SKU, categoría o nivel de stock para llegar rápidamente a la referencia."},
-      {"title": "Elige el movimiento", "body": "Usa entrada para compras, salida para pérdidas o consumo y corrección para conteos físicos."},
-      {"title": "Registra el soporte", "body": "Indica cantidad, costo cuando aplique y una nota que explique el origen del movimiento."},
-      {"title": "Verifica el resultado", "body": "Confirma el nuevo saldo y revisa el historial para asegurar que el ajuste quedó registrado."}
+    "goals": [
+      "Consultar existencias",
+      "Registrar compras y borradores",
+      "Realizar auditorías de inventario"
     ],
-    "tips": ["Nunca corrijas inventario sin una nota verificable.", "Atiende primero las referencias cercanas al mínimo."],
+    "steps": [
+      {
+        "title": "Localiza existencias",
+        "body": "Busca por nombre, SKU o código de barras. Revisa el stock, el costo y el precio de venta antes de tomar decisiones."
+      },
+      {
+        "title": "Registra una compra",
+        "body": "Pulsa Registrar compra. Elige registrar manualmente o leer una factura cuando la opción esté disponible en tu plan."
+      },
+      {
+        "title": "Completa o guarda un borrador",
+        "body": "En el registro manual selecciona proveedor y productos, revisa las cantidades, costos e impuestos. Guarda un borrador para continuar otro día."
+      },
+      {
+        "title": "Realiza auditorías",
+        "body": "Abre Auditorías de inventario para iniciar un conteo físico y documentar diferencias. Revisa el resultado antes de aplicar ajustes."
+      }
+    ],
+    "tips": [
+      "Nunca corrijas inventario sin una nota verificable.",
+      "Atiende primero las referencias cercanas al mínimo."
+    ],
     "videoSrc": "/help/videos/inventario.mp4",
-    "pdfSrc": "/help/guides/inventario.pdf"
+    "pdfSrc": "/help/guides/inventario.pdf",
+    "captionSrc": "/help/captions/inventario.vtt",
+    "chapters": [
+      {
+        "start": 0,
+        "title": "Localiza existencias"
+      },
+      {
+        "start": 10.93,
+        "title": "Registra una compra"
+      },
+      {
+        "start": 21.22,
+        "title": "Completa o guarda un borrador"
+      },
+      {
+        "start": 33.83,
+        "title": "Realiza auditorías"
+      }
+    ]
   },
   {
     "id": "productos",
@@ -165,19 +485,57 @@
     "shortTitle": "Productos / Menú",
     "category": "Catálogo e inventario",
     "description": "Crea productos básicos, con variantes o con medidas y administra la carga masiva del catálogo.",
-    "duration": "1:15",
+    "duration": "0:40",
     "route": "/products",
     "audience": "Propietarios, administradores y responsables de catálogo",
-    "goals": ["Elegir el tipo de producto", "Configurar precios, stock e impuestos", "Importar productos de forma segura"],
-    "steps": [
-      {"title": "Elige el tipo", "body": "Usa básico para una referencia, variantes para opciones como color o talla y medidas para venta por peso o longitud."},
-      {"title": "Completa los datos", "body": "Registra nombre, categoría, unidad, precio, costo, stock mínimo e imágenes. CashGo genera automáticamente el SKU y el código."},
-      {"title": "Configura variantes o medidas", "body": "Asigna nombre, precio, costo y stock a cada opción. CashGo crea sus identificadores únicos a partir del nombre del producto y la variante."},
-      {"title": "Guarda o importa", "body": "Revisa validaciones antes de crear; en carga masiva corrige todas las filas con error antes de importar."}
+    "goals": [
+      "Elegir el tipo de producto",
+      "Configurar precios, stock e impuestos",
+      "Importar productos de forma segura"
     ],
-    "tips": ["Si un identificador ya existe, CashGo agrega un número para mantenerlo único.", "Descarga la plantilla Excel desde Productos. Puedes importar hasta 500 filas por archivo. Las existencias se reemplazan y los campos opcionales vacíos conservan su valor."],
+    "steps": [
+      {
+        "title": "Crea un producto",
+        "body": "En Productos pulsa Crear producto. Elige el tipo de producto que corresponde a tu negocio."
+      },
+      {
+        "title": "Completa sus datos",
+        "body": "Define nombre, categoría, costo, precio y presentación. Revisa los campos obligatorios antes de guardar."
+      },
+      {
+        "title": "Actualiza un producto existente",
+        "body": "Usa Editar desde el catálogo para ajustar sus datos. Comprueba las unidades y medidas antes de cambiar el precio o el costo."
+      },
+      {
+        "title": "Importa un catálogo",
+        "body": "Abre Carga masiva y descarga la plantilla disponible. Revisa los datos de importación antes de confirmar."
+      }
+    ],
+    "tips": [
+      "Si un identificador ya existe, CashGo agrega un número para mantenerlo único.",
+      "Descarga la plantilla Excel desde Productos. Puedes importar hasta 500 filas por archivo. Las existencias se reemplazan y los campos opcionales vacíos conservan su valor."
+    ],
     "videoSrc": "/help/videos/productos.mp4",
-    "pdfSrc": "/help/guides/productos.pdf"
+    "pdfSrc": "/help/guides/productos.pdf",
+    "captionSrc": "/help/captions/productos.vtt",
+    "chapters": [
+      {
+        "start": 0,
+        "title": "Crea un producto"
+      },
+      {
+        "start": 8.27,
+        "title": "Completa sus datos"
+      },
+      {
+        "start": 18.74,
+        "title": "Actualiza un producto existente"
+      },
+      {
+        "start": 30.14,
+        "title": "Importa un catálogo"
+      }
+    ]
   },
   {
     "id": "gastos",
@@ -185,19 +543,57 @@
     "shortTitle": "Gastos",
     "category": "Finanzas",
     "description": "Registra egresos pagados o pendientes, clasifícalos y controla vencimientos y medios de pago.",
-    "duration": "1:07",
+    "duration": "0:41",
     "route": "/expenses",
     "audience": "Propietarios, administradores y contadores",
-    "goals": ["Registrar un gasto completo", "Organizar categorías", "Controlar pagos pendientes"],
-    "steps": [
-      {"title": "Prepara las categorías", "body": "Crea clasificaciones estables como arriendo, servicios, nómina o mantenimiento."},
-      {"title": "Registra el gasto", "body": "Indica valor, fecha, concepto, proveedor, categoría y medio de pago."},
-      {"title": "Define el estado", "body": "Marca pagado si el dinero ya salió o pendiente si todavía existe una obligación."},
-      {"title": "Filtra y concilia", "body": "Usa estado, categoría y fechas para revisar vencimientos y comparar con movimientos de caja."}
+    "goals": [
+      "Registrar un gasto completo",
+      "Organizar categorías",
+      "Controlar pagos pendientes"
     ],
-    "tips": ["Evita categorías duplicadas con nombres parecidos.", "Actualiza a pagado en cuanto se realice el desembolso."],
+    "steps": [
+      {
+        "title": "Organiza las categorías",
+        "body": "En Gastos revisa las categorías existentes o abre Administrar categorías para mantener ordenadas tus salidas."
+      },
+      {
+        "title": "Registra un gasto",
+        "body": "Pulsa Nuevo gasto, indica su concepto, fecha y proveedor si corresponde. Elige una categoría que te permita identificarlo después."
+      },
+      {
+        "title": "Indica el valor y el pago",
+        "body": "Escribe el importe del gasto. Revisa si está pagado o pendiente y el medio de pago antes de guardar."
+      },
+      {
+        "title": "Consulta el historial",
+        "body": "En Gastos registrados filtra por fecha, categoría o estado para revisar lo pagado y lo que aún debes."
+      }
+    ],
+    "tips": [
+      "Evita categorías duplicadas con nombres parecidos.",
+      "Actualiza a pagado en cuanto se realice el desembolso."
+    ],
     "videoSrc": "/help/videos/gastos.mp4",
-    "pdfSrc": "/help/guides/gastos.pdf"
+    "pdfSrc": "/help/guides/gastos.pdf",
+    "captionSrc": "/help/captions/gastos.vtt",
+    "chapters": [
+      {
+        "start": 0,
+        "title": "Organiza las categorías"
+      },
+      {
+        "start": 10.2,
+        "title": "Registra un gasto"
+      },
+      {
+        "start": 22.15,
+        "title": "Indica el valor y el pago"
+      },
+      {
+        "start": 31.42,
+        "title": "Consulta el historial"
+      }
+    ]
   },
   {
     "id": "empleados",
@@ -205,39 +601,115 @@
     "shortTitle": "Empleados",
     "category": "Administración",
     "description": "Crea miembros del equipo, asigna roles y mantén actualizados sus datos y permisos.",
-    "duration": "1:05",
+    "duration": "0:41",
     "route": "/employees",
     "audience": "Propietarios y administradores",
-    "goals": ["Crear un empleado", "Asignar el rol correcto", "Editar o desactivar accesos"],
-    "steps": [
-      {"title": "Crea el empleado", "body": "Registra nombre, celular, avatar y los datos solicitados para identificar al colaborador."},
-      {"title": "Asigna el rol", "body": "Elige el nivel mínimo de acceso necesario para sus responsabilidades reales."},
-      {"title": "Entrega el acceso", "body": "Confirma el estado de invitación y comparte las credenciales por un canal seguro."},
-      {"title": "Mantén el equipo al día", "body": "Edita datos o desactiva el acceso cuando cambien sus funciones o termine la relación laboral."}
+    "goals": [
+      "Crear un empleado",
+      "Asignar el rol correcto",
+      "Editar o desactivar accesos"
     ],
-    "tips": ["No compartas una misma cuenta entre varias personas.", "Revisa periódicamente quién conserva acceso administrativo."],
+    "steps": [
+      {
+        "title": "Crea un empleado",
+        "body": "Desde Empleados pulsa Crear empleado. Usa datos de contacto correctos para identificar a cada colaborador."
+      },
+      {
+        "title": "Define sus accesos",
+        "body": "Completa el formulario y asigna el rol de acuerdo con sus responsabilidades. Revisa los permisos antes de guardar."
+      },
+      {
+        "title": "Consulta el equipo registrado",
+        "body": "Revisa la lista de empleados, sus roles y su estado de acceso. Utiliza los filtros para encontrar al colaborador que necesitas."
+      },
+      {
+        "title": "Actualiza el equipo",
+        "body": "Abre Editar cuando cambien los datos o responsabilidades de una persona. Mantén los accesos acordes a sus funciones."
+      }
+    ],
+    "tips": [
+      "No compartas una misma cuenta entre varias personas.",
+      "Revisa periódicamente quién conserva acceso administrativo."
+    ],
     "videoSrc": "/help/videos/empleados.mp4",
-    "pdfSrc": "/help/guides/empleados.pdf"
+    "pdfSrc": "/help/guides/empleados.pdf",
+    "captionSrc": "/help/captions/empleados.vtt",
+    "chapters": [
+      {
+        "start": 0,
+        "title": "Crea un empleado"
+      },
+      {
+        "start": 9.23,
+        "title": "Define sus accesos"
+      },
+      {
+        "start": 19.43,
+        "title": "Consulta el equipo registrado"
+      },
+      {
+        "start": 31.16,
+        "title": "Actualiza el equipo"
+      }
+    ]
   },
   {
     "id": "dinero",
-    "title": "Mi dinero y herramientas financieras",
-    "shortTitle": "Mi dinero",
+    "title": "Planes, suscripción y facturas adicionales",
+    "shortTitle": "Mi plan",
     "category": "Finanzas",
-    "description": "Conoce la oferta del datáfono CashGo y los canales disponibles para solicitar información.",
-    "duration": "1:04",
-    "route": "/money",
-    "audience": "Propietarios, administradores y personal autorizado",
-    "goals": ["Conocer la oferta del datáfono", "Contactar a un asesor", "Iniciar una solicitud"],
-    "steps": [
-      {"title": "Conoce la solución", "body": "Lee cómo el datáfono CashGo puede ayudarte a recibir el dinero de tus ventas."},
-      {"title": "Habla con un asesor", "body": "Usa Hablar con un asesor si necesitas resolver dudas antes de iniciar."},
-      {"title": "Inicia la solicitud", "body": "Selecciona Quiero mi datáfono cuando estés listo para recibir orientación comercial."},
-      {"title": "Sigue la orientación", "body": "Continúa con las indicaciones entregadas por CashGo y conserva los soportes de tu solicitud."}
+    "description": "Compara planes, precios promocionales, paquetes adicionales y el proceso de activación.",
+    "duration": "0:50",
+    "route": "/planes",
+    "audience": "Propietarios y administradores del negocio",
+    "goals": [
+      "Comparar Básico y Pro",
+      "Conocer los cupos adicionales",
+      "Entender el proceso de pago"
     ],
-    "tips": ["Limita este módulo a personal autorizado.", "Nunca compartas claves o códigos de confirmación."],
+    "steps": [
+      {
+        "title": "Compara el plan Básico",
+        "body": "En Mi plan revisa las herramientas incluidas y el precio promocional durante los primeros tres meses. Comprueba el precio normal posterior."
+      },
+      {
+        "title": "Compara el plan Pro",
+        "body": "El plan Pro incluye facturación electrónica con cien facturas mensuales. Comprueba el precio y las condiciones antes de elegir."
+      },
+      {
+        "title": "Consulta paquetes adicionales",
+        "body": "Si necesitas ampliar tu cupo, revisa los paquetes de facturación disponibles y su precio. La disponibilidad depende de la configuración comercial."
+      },
+      {
+        "title": "Activa o regresa a CashGo",
+        "body": "Al elegir un plan, sigue las instrucciones del pago y adjunta el comprobante. La activación ocurre tras la revisión del pago. Puedes continuar a CashGo con el acceso de tu plan actual."
+      }
+    ],
+    "tips": [
+      "Consulta el precio posterior a la promoción.",
+      "Conserva el comprobante del pago hasta que esté aprobado."
+    ],
     "videoSrc": "/help/videos/dinero.mp4",
-    "pdfSrc": "/help/guides/dinero.pdf"
+    "pdfSrc": "/help/guides/dinero.pdf",
+    "captionSrc": "/help/captions/dinero.vtt",
+    "chapters": [
+      {
+        "start": 0,
+        "title": "Compara el plan Básico"
+      },
+      {
+        "start": 11.53,
+        "title": "Compara el plan Pro"
+      },
+      {
+        "start": 22.26,
+        "title": "Consulta paquetes adicionales"
+      },
+      {
+        "start": 35.34,
+        "title": "Activa o regresa a CashGo"
+      }
+    ]
   },
   {
     "id": "clientes",
@@ -245,19 +717,57 @@
     "shortTitle": "Clientes",
     "category": "Ventas y clientes",
     "description": "Construye la ficha del cliente, consulta compras y controla saldos o información de contacto.",
-    "duration": "1:09",
+    "duration": "0:40",
     "route": "/customers",
     "audience": "Propietarios, administradores, vendedores y cajeros",
-    "goals": ["Crear fichas completas", "Consultar historial", "Usar los datos con responsabilidad"],
-    "steps": [
-      {"title": "Crea el cliente", "body": "Registra nombre y datos de contacto; completa identificación y dirección cuando el proceso lo requiera."},
-      {"title": "Busca antes de duplicar", "body": "Consulta por nombre, celular o documento antes de crear una nueva ficha."},
-      {"title": "Revisa historial y saldo", "body": "Abre el detalle para entender compras, frecuencia y valores pendientes asociados al cliente."},
-      {"title": "Actualiza la información", "body": "Corrige datos obsoletos para que comprobantes, entregas y comunicaciones sigan siendo confiables."}
+    "goals": [
+      "Crear fichas completas",
+      "Consultar historial",
+      "Usar los datos con responsabilidad"
     ],
-    "tips": ["Solicita únicamente datos necesarios para la operación.", "Evita crear clientes genéricos si necesitas trazabilidad."],
+    "steps": [
+      {
+        "title": "Registra un cliente",
+        "body": "Pulsa Crear cliente y completa nombre y contacto. Guarda los datos de identificación necesarios para la operación."
+      },
+      {
+        "title": "Consulta el directorio",
+        "body": "Busca y revisa los clientes registrados antes de crear uno nuevo para evitar duplicados."
+      },
+      {
+        "title": "Consulta su cuenta",
+        "body": "Abre Detalle para ver el resumen. Las pestañas separan la información del cliente, las cuentas por cobrar y los abonos."
+      },
+      {
+        "title": "Gestiona la cartera",
+        "body": "En Por cobrar consulta ventas con saldo pendiente y vencimientos. Registra el valor de un abono solamente cuando hayas recibido el dinero."
+      }
+    ],
+    "tips": [
+      "Solicita únicamente datos necesarios para la operación.",
+      "Evita crear clientes genéricos si necesitas trazabilidad."
+    ],
     "videoSrc": "/help/videos/clientes.mp4",
-    "pdfSrc": "/help/guides/clientes.pdf"
+    "pdfSrc": "/help/guides/clientes.pdf",
+    "captionSrc": "/help/captions/clientes.vtt",
+    "chapters": [
+      {
+        "start": 0,
+        "title": "Registra un cliente"
+      },
+      {
+        "start": 10.27,
+        "title": "Consulta el directorio"
+      },
+      {
+        "start": 18.63,
+        "title": "Consulta su cuenta"
+      },
+      {
+        "start": 28.85,
+        "title": "Gestiona la cartera"
+      }
+    ]
   },
   {
     "id": "proveedores",
@@ -265,19 +775,57 @@
     "shortTitle": "Proveedores",
     "category": "Catálogo e inventario",
     "description": "Administra contactos de abastecimiento y consulta el historial de suministros de cada proveedor.",
-    "duration": "1:07",
+    "duration": "0:42",
     "route": "/suppliers",
     "audience": "Propietarios, administradores y responsables de compras",
-    "goals": ["Crear proveedores confiables", "Consultar suministros", "Mantener datos comerciales actualizados"],
-    "steps": [
-      {"title": "Crea el proveedor", "body": "Registra razón social o nombre, identificación, contacto, dirección y notas comerciales."},
-      {"title": "Evita duplicados", "body": "Busca por nombre, documento o celular antes de registrar un nuevo proveedor."},
-      {"title": "Consulta el detalle", "body": "Revisa datos de contacto e historial de suministros para preparar una nueva compra."},
-      {"title": "Actualiza el registro", "body": "Mantén vigentes condiciones, contactos y observaciones importantes para el abastecimiento."}
+    "goals": [
+      "Crear proveedores confiables",
+      "Consultar suministros",
+      "Mantener datos comerciales actualizados"
     ],
-    "tips": ["Registra un contacto alterno para compras críticas.", "Usa notas para condiciones de entrega o pago."],
+    "steps": [
+      {
+        "title": "Crea un proveedor",
+        "body": "En Proveedores pulsa Crear proveedor. Registra el nombre comercial, documento y datos de contacto disponibles."
+      },
+      {
+        "title": "Identifica cuentas pendientes",
+        "body": "Filtra Con saldo para encontrar proveedores a los que todavía debes dinero. Consulta el saldo antes de registrar pagos."
+      },
+      {
+        "title": "Consulta sus compras",
+        "body": "Abre Detalle para revisar las compras, datos del proveedor y saldo. Cada compra conserva su historial."
+      },
+      {
+        "title": "Revisa los pagos pendientes",
+        "body": "En Por pagar identifica compras con saldo. Registra un pago cuando se realice, seleccionando correctamente su origen y medio."
+      }
+    ],
+    "tips": [
+      "Registra un contacto alterno para compras críticas.",
+      "Usa notas para condiciones de entrega o pago."
+    ],
     "videoSrc": "/help/videos/proveedores.mp4",
-    "pdfSrc": "/help/guides/proveedores.pdf"
+    "pdfSrc": "/help/guides/proveedores.pdf",
+    "captionSrc": "/help/captions/proveedores.vtt",
+    "chapters": [
+      {
+        "start": 0,
+        "title": "Crea un proveedor"
+      },
+      {
+        "start": 9.73,
+        "title": "Identifica cuentas pendientes"
+      },
+      {
+        "start": 20.8,
+        "title": "Consulta sus compras"
+      },
+      {
+        "start": 30.34,
+        "title": "Revisa los pagos pendientes"
+      }
+    ]
   },
   {
     "id": "configuracion",
@@ -285,18 +833,56 @@
     "shortTitle": "Configuraciones",
     "category": "Administración",
     "description": "Configura identidad, impuestos, catálogo virtual, inventario, recordatorios e impresión.",
-    "duration": "1:14",
+    "duration": "0:44",
     "route": "/settings",
     "audience": "Propietarios y administradores",
-    "goals": ["Completar la identidad del negocio", "Definir impuestos y reglas operativas", "Publicar correctamente el catálogo"],
-    "steps": [
-      {"title": "Completa los datos del negocio", "body": "Registra nombre, categoría, ubicación, contacto y logo para que documentos y catálogo sean consistentes."},
-      {"title": "Configura impuestos", "body": "Selecciona la regla base y define excepciones por producto cuando corresponda."},
-      {"title": "Prepara el catálogo virtual", "body": "Ajusta horarios, productos sin stock, entregas y URL antes de compartirlo con clientes."},
-      {"title": "Revisa operación e impresión", "body": "Define inventario, recordatorios, opciones adicionales y formato de comprobantes; guarda cada sección."}
+    "goals": [
+      "Completar la identidad del negocio",
+      "Definir impuestos y reglas operativas",
+      "Publicar correctamente el catálogo"
     ],
-    "tips": ["Guarda una sección antes de abrir otra.", "Prueba la URL pública del catálogo después de cualquier cambio importante."],
+    "steps": [
+      {
+        "title": "Completa los datos del negocio",
+        "body": "En Configuraciones, revisa el nombre, tipo de negocio y datos de contacto. Estos datos identifican tu operación."
+      },
+      {
+        "title": "Revisa la facturación electrónica",
+        "body": "La sección Facturación electrónica reúne la habilitación DIAN y los ajustes de ventas. Comprueba los datos antes de emitir."
+      },
+      {
+        "title": "Configura el catálogo virtual",
+        "body": "Desde General abre Catálogo virtual para revisar horarios, domicilios y medios de pago si tu negocio utiliza pedidos en línea."
+      },
+      {
+        "title": "Configura la impresión",
+        "body": "En Impresión revisa el formato y preferencias de comprobantes. Haz una prueba antes de utilizarlo con clientes."
+      }
+    ],
+    "tips": [
+      "Guarda una sección antes de abrir otra.",
+      "Prueba la URL pública del catálogo después de cualquier cambio importante."
+    ],
     "videoSrc": "/help/videos/configuracion.mp4",
-    "pdfSrc": "/help/guides/configuracion.pdf"
+    "pdfSrc": "/help/guides/configuracion.pdf",
+    "captionSrc": "/help/captions/configuracion.vtt",
+    "chapters": [
+      {
+        "start": 0,
+        "title": "Completa los datos del negocio"
+      },
+      {
+        "start": 11.2,
+        "title": "Revisa la facturación electrónica"
+      },
+      {
+        "start": 22.67,
+        "title": "Configura el catálogo virtual"
+      },
+      {
+        "start": 33.94,
+        "title": "Configura la impresión"
+      }
+    ]
   }
 ]

@@ -3,6 +3,7 @@ import {
   formatCashRegisterCurrency,
   formatCashRegisterDateTime,
 } from "@/modules/cash-register/utils/format-cash-register";
+import type { ReserveMovement } from "../types/cash-register";
 import styles from "./CashRegisterTransferHistoryTable.module.css";
 
 export type CashRegisterTransferHistoryItem = {
@@ -13,6 +14,7 @@ export type CashRegisterTransferHistoryItem = {
   responsible: string;
   notes: string | null;
   createdAt: string;
+  reserveMovement?: ReserveMovement;
 };
 
 type CashRegisterTransferHistoryTableProps = {

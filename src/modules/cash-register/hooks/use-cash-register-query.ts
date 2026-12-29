@@ -10,6 +10,7 @@ import {
 import type { CashRegisterSession } from "@/modules/cash-register/types/cash-register";
 import {
   adjustReserveBalance,
+  reverseReserveAdjustment,
   closeCashRegister,
   createCashRegisterManualEntry,
   createPaymentMethodTransfer,
@@ -35,6 +36,7 @@ import type {
   PaymentMethodTransferInput,
   ReserveTransferInput,
   ReserveBalanceAdjustmentInput,
+  ReverseReserveAdjustmentInput,
   CashReconciliationInput,
   SimpleCashConfig,
 } from "@/modules/cash-register/types/cash-register";
@@ -245,6 +247,17 @@ export function useAdjustReserveBalanceMutation() {
   return useMutation({
     mutationFn: (input: ReserveBalanceAdjustmentInput) =>
       adjustReserveBalance(input),
+    onSuccess: async () => {
+      await invalidateCashRegisterQueries(queryClient);
+    },
+  });
+}
+
+export function useReverseReserveAdjustmentMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, input }: { id: string; input: ReverseReserveAdjustmentInput }) =>
+      reverseReserveAdjustment(id, input),
     onSuccess: async () => {
       await invalidateCashRegisterQueries(queryClient);
     },

@@ -219,6 +219,11 @@ export type ReserveMovement = {
   amount: number;
   notes: string | null;
   createdAt: string;
+  reversesMovementId?: number | string | null;
+  reversedByMovementId?: number | string | null;
+  balanceBefore?: number;
+  balanceAfter?: number;
+  canReverse?: boolean;
 };
 
 export type ReserveSummary = {
@@ -239,6 +244,11 @@ export type ReserveBalanceAdjustmentInput = {
   method: CashRegisterPaymentMethod;
   amount: number;
   notes?: string;
+};
+
+export type ReverseReserveAdjustmentInput = {
+  reason: string;
+  replacement?: ReserveBalanceAdjustmentInput;
 };
 
 export type CashRegisterManualEntryInput = {

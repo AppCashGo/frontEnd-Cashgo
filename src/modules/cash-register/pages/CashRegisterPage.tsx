@@ -916,6 +916,9 @@ export function CashRegisterPage({
         description = `Salida por conciliación de reserva (${paymentMethod})`;
       }
 
+      if (movement.reversesMovementId != null) description = `Anulación de conciliación (${paymentMethod})`;
+      else if (movement.reversedByMovementId != null) description += " · Anulada";
+
       items.push({
         id: `reserve-${movement.id}`,
         kind: "RESERVE",
@@ -925,6 +928,7 @@ export function CashRegisterPage({
           session?.responsibleUserName ?? "Movimiento general del negocio",
         notes: movement.notes,
         createdAt: movement.createdAt,
+        reserveMovement: movement,
       });
     }
 
@@ -1806,7 +1810,9 @@ export function CashRegisterPage({
       />
 
       <MovementDetailDrawer
-        detail={detail}
+        detail={detail && "movement" in detail ? transferHistoryItems.find(item => item.id === detail.id) ?? detail : detail}
+        reserveSummary={reserveSummaryQuery.data}
+        canAdjustReserve={canAssignShift}
         onClose={() => setDetail(null)}
         onOpenSale={(id) => { setDetail(null); setSelectedSaleId(id); }}
       />

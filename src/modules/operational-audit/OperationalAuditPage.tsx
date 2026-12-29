@@ -58,6 +58,8 @@ const actionLabels: Record<string, string> = {
   CASH_TRANSFER: 'Traslado entre medios de pago',
   CASH_RESERVE_TRANSFER: 'Traslado de reserva',
   CASH_RESERVE_ADJUSTED: 'Reserva ajustada',
+  CASH_RESERVE_CORRECTED: 'Conciliación de reserva corregida',
+  CASH_RESERVE_REVERSED: 'Conciliación de reserva anulada',
 }
 
 const fieldLabels: Record<string, string> = {

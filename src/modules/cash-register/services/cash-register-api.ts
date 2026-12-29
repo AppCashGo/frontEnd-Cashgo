@@ -16,6 +16,7 @@ import type {
   PaymentMethodTransferInput,
   ReserveSummary,
   ReserveBalanceAdjustmentInput,
+  ReverseReserveAdjustmentInput,
   ReserveTransferInput,
   CashReconciliationInput,
   SimpleCashConfig,
@@ -229,6 +230,14 @@ export function adjustReserveBalance(input: ReserveBalanceAdjustmentInput) {
     {
       accessToken: getAuthAccessToken(),
     },
+  );
+}
+
+export function reverseReserveAdjustment(id: string, input: ReverseReserveAdjustmentInput) {
+  return postJson<ReserveSummary, ReverseReserveAdjustmentInput>(
+    `/cash-register/reserve/adjustments/${encodeURIComponent(id)}/reverse`,
+    input,
+    { accessToken: getAuthAccessToken() },
   );
 }
 
